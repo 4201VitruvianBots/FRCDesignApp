@@ -963,3 +963,48 @@ it.each([
     const depth = sharedEvaluator().eval(`rackFaceDepth({ "rackFaceAt" : MeasuredFrom.${faceAt} }, inch / 20)`, "released/gear/robotGear.fs");
     expectApprox(toPython(depth), (modules * 0.0254) / 20, { abs: 1e-12 });
 });
+
+const FAN_GRATE = "fanGrate/robotFanGrate.fs";
+
+function fanGrateSketch(pattern: "SLOTS" | "RINGS", mountingHoles: boolean, angleDegrees = 0): RecordedSketch {
+    const evaluator = sharedEvaluator();
+    const context = newContext();
+    const definition =
+        `{ "pattern" : FanGratePattern.${pattern}, "fanSize" : FanSize._80_MM, "slotWidth" : 0.25 * inch, ` +
+        `"webWidth" : 0.125 * inch, "spokes" : 4, "angle" : ${angleDegrees} * degree, "mountingHoles" : ${mountingHoles}, "fit" : Fit.FREE }`;
+    evaluator.eval(`sketchFanGrate(context, newId() + "grate", XY_PLANE, ${definition}, fanGrateLayout(${definition}))`, FAN_GRATE, { context });
+    return recordedSketch(context, "grate");
+}
+
+it.each([
+    ["SLOTS", 8, 0],
+    ["SLOTS", 8, 30],
+    ["RINGS", 12, 0],
+    ["RINGS", 12, 45]
+] as const)("fan grate %s are smooth closed slots inside the opening (%i, at %i degrees)", (pattern, slots, angle) => {
+    const sketch = fanGrateSketch(pattern, false, angle);
+    const loops = sketch.loops();
+    expect(loops.length).toBe(slots);
+    const halfWidth = 0.25 * 0.0254 * 0.5;
+    for (const loop of loops) {
+        expect(loop.closed).toBe(true);
+        for (const [before, after] of loop.joints()) expectTangent(before, after);
+        for (const curve of loop.curves) {
+            // Every concave corner is the end mill's own radius, and nothing reaches past the 76 mm opening
+            if (curve.kind === "arc" && curve.radius! < 0.01) expectApprox(curve.radius!, halfWidth, { abs: 1e-9 });
+            expect(Math.hypot(...curve.start)).toBeLessThanOrEqual(0.038 + 1e-9);
+        }
+    }
+});
+
+it("fan grate mounting holes are on the fan's 71.5 mm square", () => {
+    const sketch = fanGrateSketch("SLOTS", true, 30);
+    const holes = sketch.curves.filter((curve) => curve.kind === "circle");
+    expect(holes.length).toBe(4);
+    for (const hole of holes) {
+        expectApprox(Math.abs(hole.center![0]), 0.03575, { abs: 1e-9 });
+        expectApprox(Math.abs(hole.center![1]), 0.03575, { abs: 1e-9 });
+        // ISO's normal clearance hole for M4
+        expectApprox(hole.radius!, 0.0045 / 2, { abs: 1e-9 });
+    }
+});
