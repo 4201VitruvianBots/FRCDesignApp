@@ -100,6 +100,7 @@ Open the repo's root folder. VS Code offers the extensions it recommends (`.vsco
 ```
 npm run fs -- push               # push local changes to the backend document (and commit them)
 npm run fs -- push NAME --to enterprise   # push a FeatureScript, with what it imports, to another backend to try it
+npm run fs -- push NAME --to team         # push one to Team 4201's document, to try it
 npm run fs -- status             # what differs between the repo and Onshape
 npm run fs -- pull               # bring changes made in Onshape into the repo
 npm run fs -- check              # find problems in the FeatureScripts (--fix fixes the obvious ones)

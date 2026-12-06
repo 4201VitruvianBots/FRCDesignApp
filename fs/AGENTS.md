@@ -66,6 +66,9 @@ keys must be public or link-shared (link sharing is enough), as fs refuses other
 works for documents anyone with the link can open. To try a release in a test FRCDesignApp, `fs release NAME --to
 library` releases it to the library, from any branch.
 
+A new feature is written as `.claude/skills/new-feature/SKILL.md` says, and tried in Team 4201's document with
+`fs push NAME --to team`, never a plain `fs push`.
+
 Releases to a frontend are soft or hard (see `docs/featurescripts/fs-cli.md#soft-and-hard-releases`): a soft release
 updates the frontend's workspace but doesn't version it; a hard release versions it too, which is what people's
 documents update to. A release to a library is a test release. Use these terms, not "publish a release" or "finalize".

@@ -39,6 +39,10 @@ role = "backend"
 url = "https://frcdesign.onshape.com/documents/d52352ee99ffad3a0b87c80c/w/7f19e94456b15d1e8ca5715c"
 keys = "FRCDESIGN"
 
+[documents.team]   # Team 4201's document, to try new FeatureScripts in
+role = "backend"
+url = "https://cad.onshape.com/documents/7c62ccc72046d34b8c269680/w/8f6a232027cb153bae4e0740"
+
 [documents.library]   # FRCDesignLib Test Document, for a local FRCDesignApp
 role = "library"
 url = "https://cad.onshape.com/documents/b82fec8aded5d7a705a3d658"
