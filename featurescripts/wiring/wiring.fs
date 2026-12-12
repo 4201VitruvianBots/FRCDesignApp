@@ -47,21 +47,21 @@ export enum WireGauge
 }
 
 /**
- * Each gauge's number, and its insulated diameter. The diameters are placeholders, typical of silicone-insulated
+ * Each gauge's AWG number, and its insulated diameter. The diameters are placeholders, typical of silicone-insulated
  * wire, not from a datasheet.
  */
 export const GAUGES = {
-        WireGauge.AWG4 : { "number" : 4, "insulatedDiameter" : 8.8 * millimeter },
-        WireGauge.AWG6 : { "number" : 6, "insulatedDiameter" : 7.5 * millimeter },
-        WireGauge.AWG8 : { "number" : 8, "insulatedDiameter" : 5.8 * millimeter },
-        WireGauge.AWG10 : { "number" : 10, "insulatedDiameter" : 4.3 * millimeter },
-        WireGauge.AWG12 : { "number" : 12, "insulatedDiameter" : 3.5 * millimeter },
-        WireGauge.AWG14 : { "number" : 14, "insulatedDiameter" : 3 * millimeter },
-        WireGauge.AWG16 : { "number" : 16, "insulatedDiameter" : 2.4 * millimeter },
-        WireGauge.AWG18 : { "number" : 18, "insulatedDiameter" : 2 * millimeter },
-        WireGauge.AWG20 : { "number" : 20, "insulatedDiameter" : 1.7 * millimeter },
-        WireGauge.AWG22 : { "number" : 22, "insulatedDiameter" : 1.5 * millimeter },
-        WireGauge.AWG24 : { "number" : 24, "insulatedDiameter" : 1.3 * millimeter }
+        WireGauge.AWG4 : { "awg" : 4, "insulatedDiameter" : 8.8 * millimeter },
+        WireGauge.AWG6 : { "awg" : 6, "insulatedDiameter" : 7.5 * millimeter },
+        WireGauge.AWG8 : { "awg" : 8, "insulatedDiameter" : 5.8 * millimeter },
+        WireGauge.AWG10 : { "awg" : 10, "insulatedDiameter" : 4.3 * millimeter },
+        WireGauge.AWG12 : { "awg" : 12, "insulatedDiameter" : 3.5 * millimeter },
+        WireGauge.AWG14 : { "awg" : 14, "insulatedDiameter" : 3 * millimeter },
+        WireGauge.AWG16 : { "awg" : 16, "insulatedDiameter" : 2.4 * millimeter },
+        WireGauge.AWG18 : { "awg" : 18, "insulatedDiameter" : 2 * millimeter },
+        WireGauge.AWG20 : { "awg" : 20, "insulatedDiameter" : 1.7 * millimeter },
+        WireGauge.AWG22 : { "awg" : 22, "insulatedDiameter" : 1.5 * millimeter },
+        WireGauge.AWG24 : { "awg" : 24, "insulatedDiameter" : 1.3 * millimeter }
     };
 
 export const COPPER_DENSITY = 8.96 * gram / centimeter ^ 3;
@@ -159,11 +159,11 @@ export function wireSpec(wireType is WireType, gauge is WireGauge) returns WireS
     const gaugeSize = GAUGES[chosen];
     return {
             "name" : wire.name,
-            "gauge" : gaugeSize.number ~ " AWG",
+            "gauge" : gaugeSize.awg ~ " AWG",
             "conductorDiameter" : gaugeSize.insulatedDiameter,
             "colors" : wire.colors,
             "bendRadius" : gaugeSize.insulatedDiameter * wire.bendRatio,
-            "linearDensity" : conductorLinearDensity(gaugeSize.number, gaugeSize.insulatedDiameter) * size(wire.colors)
+            "linearDensity" : conductorLinearDensity(gaugeSize.awg, gaugeSize.insulatedDiameter) * size(wire.colors)
         } as WireSpec;
 }
 

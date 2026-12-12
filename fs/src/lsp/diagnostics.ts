@@ -91,6 +91,11 @@ export function diagnostics(parsed: ParsedProgram): Diagnostic[] {
                 hint.token,
                 `'${hint.token.value}' is a built-in type name, which FeatureScript reserves; rename it.`
             );
+        } else if (hint.type === "property" && RESERVED_TYPE_NAMES.has(hint.token.value)) {
+            error(
+                hint.token,
+                `'${hint.token.value}' is a built-in type name, which can't follow '.'; use ["${hint.token.value}"] or rename the key.`
+            );
         }
     }
 

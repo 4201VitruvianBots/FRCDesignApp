@@ -233,7 +233,7 @@ export function testGaugeDefaultsAndChoices()
     expectTrue(wireSpec(WireType.POWER, WireGauge.AWG10).linearDensity > power.linearDensity, "thicker wire is heavier");
     for (var gauge in keys(GAUGES))
     {
-        expectTrue(GAUGES[gauge].insulatedDiameter > awgDiameter(GAUGES[gauge].number), toString(gauge) ~ "'s insulation is outside its copper");
+        expectTrue(GAUGES[gauge].insulatedDiameter > awgDiameter(GAUGES[gauge].awg), toString(gauge) ~ "'s insulation is outside its copper");
     }
 }
 

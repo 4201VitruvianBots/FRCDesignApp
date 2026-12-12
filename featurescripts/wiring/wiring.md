@@ -134,5 +134,5 @@ document. Then, in one Part Studio there:
 - Insulated diameters, insulation density, bend ratios (5 diameters, 4 for Ethernet), and Ethernet's size and mass
   are typical values, not from a datasheet. The AWG copper diameters and copper's density are exact.
 - Connectors add no mass.
-- None of it has run in Onshape. The evaluator doesn't model `opPolyline`, `opFitSpline`, `opSweep`, instantiating a
+- It compiles in Team 4201's document, but no feature has run there yet. The evaluator doesn't model `opPolyline`, `opFitSpline`, `opSweep`, instantiating a
   Part Studio, face appearances or raycasts, so [Trying it in Onshape](#trying-it-in-onshape) is their first test.

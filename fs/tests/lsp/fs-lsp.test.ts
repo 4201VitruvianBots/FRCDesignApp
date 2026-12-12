@@ -442,6 +442,9 @@ describe("diagnostics", () => {
         expect(found.filter((m) => m.includes("reserves"))).toHaveLength(2);
         expect(messages("function f(value is box, other is map)\n{\n    return value[];\n}")).toEqual([]);
         expect(messages("const lookup = (name is string, data is map) => data[name];")).toEqual([]);
+        expect(messages("function f(gauge is map)\n{\n    return gauge.number + gauge[\"string\"];\n}")).toEqual([
+            `'number' is a built-in type name, which can't follow '.'; use ["number"] or rename the key.`
+        ]);
     });
 
     it("brackets and operators", () => {
