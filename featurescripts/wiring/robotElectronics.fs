@@ -145,16 +145,22 @@ export const robotElectronics = defineFeature(function(context is Context, id is
                 }
             }
 
-            step = "placing it";
+            step = "finding its location";
             var plane = getLocationPlane(context, definition);
+            step = "orienting it";
             plane = applyAngleReference(context, definition, plane);
             plane = applyAxisOrientation(definition, plane);
+            step = "measuring the merge scope";
             const hasScope = !isQueryEmpty(context, definition.scope);
             const depth = hasScope ? scopeDepth(context, definition, plane) : 0 * meter;
+            step = "reading its spec";
             const device = defined != undefined ? defined.spec :
                 isBulkhead(definition) ? bulkheadSpec(definition.connectors, definition.connectorSpacing, definition.passThroughDiameter,
                         definition.bulkheadLeadLength, definition.bulkheadExtraLength, depth) : deviceSpec(definition.device);
-            addAngleOffsetManipulator(context, id, definition, plane, 1.5 * deviceReach(device));
+            step = "measuring its size";
+            const reach = deviceReach(device);
+            step = "adding its angle handle";
+            addAngleOffsetManipulator(context, id, definition, plane, 1.5 * reach);
             plane = applyAngleOffset(definition, plane);
             const frame = coordSystem(plane);
 
