@@ -3,6 +3,8 @@
 Four features that place electronics, mark where wires are tied down, route wires between devices, and cut the zip
 tie holes. Use them in this order in a Part Studio:
 
+0. **Robot device definition**, once per kind of device, in the device's own Part Studio: marks its mounting
+   face, holes and ports on its model (see "Defining a device").
 1. **Robot electronics**, once per device: cuts its mounting holes and adds a mate connector for the device and one
    for each of its ports.
 2. **Robot wire mount**: marks sketch points on a part as zip tie mounts, each a mate connector.
@@ -15,7 +17,8 @@ The **Robot wires** table lists every wire with its gauge, ends, length, cut len
 | File | What it is |
 | --- | --- |
 | `wiring.fs` | Wire types and their sizes, the attributes linking the features, and the routing math |
-| `electronicsDevices.fs` | The devices: their holes and ports |
+| `electronicsDevices.fs` | The built-in devices' holes and ports, and how a defined device's are read |
+| `robotDeviceDefinition.fs` | Robot device definition, which defines a device on its model |
 | `robotElectronics.fs`, `robotWireMount.fs`, `robotWire.fs`, `robotWireMountHoles.fs` | The features |
 | `robotWireTable.fs` | The Robot wires table |
 
@@ -25,6 +28,7 @@ Everything goes through attributes on mate connectors, which later features read
 
 | Attribute | On | Set by | Holds |
 | --- | --- | --- | --- |
+| `wiringDeviceDefinition` (`DEVICE_DEFINITION_ATTRIBUTE`) | a device definition's mate connector, in the device's Part Studio | Robot device definition | a `DeviceDefinition`: its `DeviceSpec` and its frame |
 | `wiringPort` (`PORT_ATTRIBUTE`) | a port's mate connector | Robot electronics | a `WiringPort`: device, port, wire type, lead and extra length |
 | `wiringMount` (`MOUNT_ATTRIBUTE`) | a mount's mate connector | Robot wire mount | a `WiringMount`: its kind |
 | `wiringMountPart` (`MOUNT_PART_ATTRIBUTE`) | the part mounts are on | Robot wire mount | `true` |
@@ -35,16 +39,47 @@ A zip tie's width depends on how many wires go through it, which isn't known unt
 So mounts cut nothing. Each wire records itself on the mounts it passes through, beside the wires already there, and
 Robot wire mount holes, last in the feature list, reads them all and cuts the holes either side of them.
 
-## Adding a device
+## Defining a device
 
-Add a value to `ElectronicsDevice` in `electronicsDevices.fs`, then its entry to `ELECTRONICS_DEVICES`:
+Define each device once, on its vendor's model, in a Part Studio of its own. Every robot then places it with Robot
+electronics, from that Part Studio. No code changes.
+
+1. **Make the device's Part Studio.** Create a Part Studio for the device, such as "Kraken X60", and import or derive
+   the vendor's model into it. One device per Part Studio.
+2. **Add a mate connector on the mounting face.** Put it at the center of the face that sits against the plate, with
+   its z axis pointing out of the device toward the plate. Its x axis becomes the device's x when it's placed, so
+   point it somewhere easy to reason about, such as toward the connectors.
+3. **Add a mate connector at each port.** Put it where the wire leaves the connector, or where a lead leaves the
+   device, with its z axis the way the wire goes.
+4. **Add Robot device definition** and fill it in:
+   - **Name**: what wires and mate connectors are named with, such as "Kraken X60".
+   - **Mounting face**: the mate connector from step 2.
+   - **Holes**: the mounting holes' circular edges on the model, or sketch points at their centers. They must lie
+     on the mounting face. Pick the **Screw** they take.
+   - **Center hole**: optional, a circle for a pilot or boss that needs a hole through the plate.
+   - **Ports**: one per connector. Give it a name ("CAN", "Power", "Channel 1"), its mate connector from step 3, its
+     wire type, and three lengths:
+     - **Tie-down distance**: how far the wire runs straight out before its first zip tie. While the feature is
+       open, a cyan line shows each port's run and a point shows its tie-down.
+     - **Extra length**: wire to add for the crimp or connector.
+     - **Device lead**: how much of the wire comes with the device, such as a Kraken's own leads, which isn't cut.
+5. **Place it.** In a robot's Part Studio, add Robot electronics, set **Device from** to Part Studio, and pick the
+   device's Part Studio. **Include device model** brings its parts in too, to check the fit.
+
+A device's Part Studio can be in another document: Robot electronics picks it like any Part Studio reference, and a
+new version of that document updates every robot that uses it.
+
+### Built-in devices
+
+The devices in Robot electronics' list are entries in `ELECTRONICS_DEVICES`, in `electronicsDevices.fs`. Their
+numbers are placeholders but for the Krakens' holes. Prefer defining a device in a Part Studio. To add one to the list
+instead, add a value to `ElectronicsDevice` and its entry:
 
 - `holes`: each mounting hole's center on the mounting face (`boltCircle` and `rectangle` build the usual patterns),
   and `screw`, their size as std's hole tables name it (`"#10"`, `"M3"`). `pilotDiameter` adds a hole at the center.
 - `ports`: one `port(...)` per connector: its name, `WireType`, position, the direction its wire leaves in, how far
   the wire runs straight to its first tie-down (lead length), and the extra wire for its crimp or connector. A port
-  on the device's own lead (a Kraken's) takes a seventh argument, the lead's length, which isn't counted in the cut
-  length.
+  on the device's own lead takes a seventh argument, the lead's length.
 
 Positions are in the device's own frame: the origin is the center of its mounting face, z points out of the part into
 the device, and x is the device's right as placed. The test `testEveryDeviceIsDefined` checks every entry.

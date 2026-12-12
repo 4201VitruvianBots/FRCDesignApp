@@ -99,7 +99,7 @@ export predicate canBeDevicePort(value)
     isLength(value.deviceLead);
 }
 
-function port(name is string, wireType is WireType, position is Vector, direction is Vector, leadLength is ValueWithUnits, extraLength is ValueWithUnits) returns map
+function port(name is string, wireType is WireType, position is Vector, direction is Vector, leadLength is ValueWithUnits, extraLength is ValueWithUnits) returns DevicePort
 {
     return port(name, wireType, position, direction, leadLength, extraLength, 0 * meter);
 }
@@ -108,7 +108,7 @@ function port(name is string, wireType is WireType, position is Vector, directio
  * A port on a device's own lead: `deviceLead` of the wire comes with the device.
  */
 function port(name is string, wireType is WireType, position is Vector, direction is Vector, leadLength is ValueWithUnits, extraLength is ValueWithUnits,
-    deviceLead is ValueWithUnits) returns map
+    deviceLead is ValueWithUnits) returns DevicePort
 {
     return {
             "name" : name,
@@ -118,7 +118,7 @@ function port(name is string, wireType is WireType, position is Vector, directio
             "leadLength" : leadLength,
             "extraLength" : extraLength,
             "deviceLead" : deviceLead
-        };
+        } as DevicePort;
 }
 
 /**
@@ -237,4 +237,78 @@ export function bulkheadSpec(connectors is array, spacing is ValueWithUnits, hol
         ports = append(ports, port(connector.name ~ " back", connector.wireType, vector(x, 0 * meter, -thickness), vector(0, 0, -1), leadLength, extraLength));
     }
     return { "name" : "Bulkhead", "holes" : [], "screw" : "#10", "passThroughs" : passThroughs, "ports" : ports } as DeviceSpec;
+}
+
+/** On the mate connector Robot device definition makes: a `DeviceDefinition`. */
+export const DEVICE_DEFINITION_ATTRIBUTE = "wiringDeviceDefinition";
+
+/**
+ * A device defined on its own model by Robot device definition, read back by Robot electronics.
+ *
+ * @param value {{
+ *      @field spec {DeviceSpec} : The device, in its own frame.
+ *      @field frame {CoordSystem} : Its frame in its Part Studio, to place its model by.
+ * }}
+ */
+export type DeviceDefinition typecheck canBeDeviceDefinition;
+
+export predicate canBeDeviceDefinition(value)
+{
+    value is map;
+    canBeDeviceSpec(value.spec);
+    value.frame is CoordSystem;
+}
+
+/**
+ * A device's frame, from the mate connector on its mounting face: the same origin and x, its z flipped to point into
+ * the device, as `ELECTRONICS_DEVICES`' positions are.
+ */
+export function deviceFrame(mountingFace is CoordSystem) returns CoordSystem
+{
+    return coordSystem(mountingFace.origin, mountingFace.xAxis, -mountingFace.zAxis);
+}
+
+/**
+ * A device's spec from what's picked on its model, all in world coordinates: the mounting face's mate connector, the
+ * holes' centers, an optional center hole's diameter, and each port's mate connector (its z axis the way the wire
+ * leaves) with its name, wire type and lengths.
+ */
+export function definedDeviceSpec(name is string, screw is string, mountingFace is CoordSystem, holeCenters is array, pilotDiameter,
+    ports is array) returns DeviceSpec
+{
+    const frame = deviceFrame(mountingFace);
+    var spec = {
+        "name" : name,
+        "screw" : screw,
+        "holes" : mapArray(holeCenters, function(center is Vector) returns Vector
+            {
+                const local = fromWorld(frame, center);
+                return vector(local[0], local[1]);
+            }),
+        "ports" : mapArray(ports, devicePort => port(devicePort.name, devicePort.wireType,
+                    fromWorld(frame, devicePort.frame.origin),
+                    fromWorld(frame).linear * devicePort.frame.zAxis,
+                    devicePort.leadLength, devicePort.extraLength, devicePort.deviceLead))
+    };
+    if (pilotDiameter != undefined)
+    {
+        spec.pilotDiameter = pilotDiameter;
+    }
+    return spec as DeviceSpec;
+}
+
+/**
+ * Of the holes' centers, in world coordinates, the ones off the mounting face's plane.
+ */
+export function holesOffFace(mountingFace is CoordSystem, holeCenters is array) returns array
+{
+    var off = [];
+    for (var i, center in holeCenters)
+    {
+        if (!tolerantEqualsZero(fromWorld(mountingFace, center)[2]))
+        {
+            off = append(off, i);
+        }
+    }
+    return off;
 }

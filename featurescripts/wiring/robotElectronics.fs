@@ -17,8 +17,22 @@ const PASS_THROUGH_BOUNDS = { (meter) : [1e-5, 0.01905, 500], (inch) : 0.75, (mi
 const LEAD_LENGTH_BOUNDS = { (meter) : [0, 0.0254, 500], (inch) : 1, (millimeter) : 25 } as LengthBoundSpec;
 const EXTRA_LENGTH_BOUNDS = { (meter) : [0, 0.0127, 500], (inch) : 0.5, (millimeter) : 12 } as LengthBoundSpec;
 
+export enum DeviceSource
+{
+    annotation { "Name" : "List" }
+    LIST,
+    annotation { "Name" : "Part Studio" }
+    PART_STUDIO
+}
+
+predicate isFromPartStudio(definition is map)
+{
+    definition.deviceSource == DeviceSource.PART_STUDIO;
+}
+
 predicate isBulkhead(definition is map)
 {
+    definition.deviceSource == DeviceSource.LIST;
     definition.device == ElectronicsDevice.BULKHEAD;
 }
 
@@ -35,8 +49,23 @@ annotation { "Feature Type Name" : "Robot electronics",
 export const robotElectronics = defineFeature(function(context is Context, id is Id, definition is map)
     precondition
     {
-        annotation { "Name" : "Device", "UIHint" : ["REMEMBER_PREVIOUS_VALUE"] }
-        definition.device is ElectronicsDevice;
+        annotation { "Name" : "Device from", "UIHint" : ["HORIZONTAL_ENUM", "REMEMBER_PREVIOUS_VALUE"] }
+        definition.deviceSource is DeviceSource;
+
+        if (isFromPartStudio(definition))
+        {
+            annotation { "Name" : "Device Part Studio", "Filter" : PartStudioItemType.ENTIRE_PART_STUDIO, "MaxNumberOfPicks" : 1,
+                        "UIHint" : ["REMEMBER_PREVIOUS_VALUE"] }
+            definition.devicePartStudio is PartStudioData;
+
+            annotation { "Name" : "Include device model" }
+            definition.includeModel is boolean;
+        }
+        else
+        {
+            annotation { "Name" : "Device", "UIHint" : ["REMEMBER_PREVIOUS_VALUE"] }
+            definition.device is ElectronicsDevice;
+        }
 
         annotation { "Name" : "Label" }
         definition.label is string;
@@ -93,13 +122,15 @@ export const robotElectronics = defineFeature(function(context is Context, id is
         {
             throw regenError("Add connectors to the bulkhead.", ["connectors"]);
         }
+        const defined = isFromPartStudio(definition) ? readDeviceDefinition(context, id + "definition", definition.devicePartStudio) : undefined;
 
         var plane = getLocationPlane(context, definition);
         plane = applyAngleReference(context, definition, plane);
         plane = applyAxisOrientation(definition, plane);
         const hasScope = !isQueryEmpty(context, definition.scope);
         const depth = hasScope ? scopeDepth(context, definition, plane) : 0 * meter;
-        const device = isBulkhead(definition) ? bulkheadSpec(definition.connectors, definition.connectorSpacing, definition.passThroughDiameter,
+        const device = defined != undefined ? defined.spec :
+            isBulkhead(definition) ? bulkheadSpec(definition.connectors, definition.connectorSpacing, definition.passThroughDiameter,
                     definition.bulkheadLeadLength, definition.bulkheadExtraLength, depth) : deviceSpec(definition.device);
         addAngleOffsetManipulator(context, id, definition, plane, 1.5 * deviceReach(device));
         plane = applyAngleOffset(definition, plane);
@@ -136,8 +167,51 @@ export const robotElectronics = defineFeature(function(context is Context, id is
                     });
         }
 
+        if (defined != undefined && definition.includeModel)
+        {
+            placeDeviceModel(context, id + "model", definition.devicePartStudio, toWorld(frame) * fromWorld(defined.frame));
+        }
+
         cleanup(context, id + "delete", qCreatedBy(id, EntityType.BODY)->qSketchFilter(SketchObject.YES));
     });
+
+/**
+ * The device a Part Studio defines with Robot device definition: its definition's mate connector, brought in to read,
+ * then deleted.
+ */
+function readDeviceDefinition(context is Context, id is Id, partStudio is PartStudioData) returns DeviceDefinition
+{
+    if (partStudio.buildFunction == undefined)
+    {
+        throw regenError("Select a device Part Studio.", ["devicePartStudio"]);
+    }
+    var marker = partStudio;
+    marker.partQuery = qHasAttribute(DEVICE_DEFINITION_ATTRIBUTE)->qBodyType(BodyType.MATE_CONNECTOR);
+    const instantiator = newInstantiator(id);
+    addInstance(instantiator, marker);
+    instantiate(context, instantiator);
+    const markers = qCreatedBy(id, EntityType.BODY)->qHasAttribute(DEVICE_DEFINITION_ATTRIBUTE);
+    const found = evaluateQuery(context, markers);
+    if (size(found) != 1)
+    {
+        cleanup(context, id + "delete", qCreatedBy(id, EntityType.BODY));
+        throw regenError(found == [] ? "Device Part Studio has no Robot device definition." :
+                "Device Part Studio has more than one Robot device definition.", ["devicePartStudio"]);
+    }
+    const defined = getAttribute(context, { "entity" : found[0], "name" : DEVICE_DEFINITION_ATTRIBUTE }) as DeviceDefinition;
+    opDeleteBodies(context, id + "delete", { "entities" : qCreatedBy(id, EntityType.BODY) });
+    return defined;
+}
+
+/**
+ * The device's parts, from its Part Studio, moved by `transform` from where they're defined to where it's placed.
+ */
+function placeDeviceModel(context is Context, id is Id, partStudio is PartStudioData, transform is Transform)
+{
+    const instantiator = newInstantiator(id);
+    addInstance(instantiator, partStudio, { "transform" : transform });
+    instantiate(context, instantiator);
+}
 
 /**
  * Of the merge scope's parts, the one reaching nearest the plane from behind: the part the device sits on.

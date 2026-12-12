@@ -3,6 +3,7 @@ import(path : "onshape/std/common.fs", version : "2960.0");
 import(path : "wiring/robotElectronics.fs", version : "");
 import(path : "wiring/robotWire.fs", version : "");
 import(path : "wiring/robotWireTable.fs", version : "");
+import(path : "wiring/robotDeviceDefinition.fs", version : "");
 import(path : "testing.fs", version : "");
 
 function wireEnd(position is Vector, direction is Vector, lead is number) returns WireEnd
@@ -253,4 +254,46 @@ export function testWireTableOrder()
     expectTrue(wireOrder(record, power) < 0, "CAN before power");
     expectTrue(wireOrder(earlier, record) < 0, "by name within a type");
     expectEqual(wireRowCells(record).gauge, "22 AWG");
+}
+
+export function testDeviceDefinedOnItsModel()
+{
+    // The mounting face's mate connector at (1, 2, 3) in., its z axis out of the device along world -z
+    const mountingFace = coordSystem(vector(1, 2, 3) * inch, vector(1, 0, 0), vector(0, 0, -1));
+    const holes = [vector(2, 2, 3) * inch, vector(1, 3, 3) * inch];
+    // A CAN port 0.5 in. up into the device, its wire leaving along world +y
+    const ports = [{
+                "name" : "CAN",
+                "wireType" : WireType.CAN,
+                "frame" : coordSystem(vector(1, 2, 3.5) * inch, vector(1, 0, 0), vector(0, 1, 0)),
+                "leadLength" : 1 * inch,
+                "extraLength" : 0.5 * inch,
+                "deviceLead" : 6 * inch
+            }];
+    const spec = definedDeviceSpec("Test device", DEVICE_SCREWS[DeviceScrew.NO_10], mountingFace, holes, 0.75 * inch, ports);
+    expectTrue(spec is DeviceSpec, "it's a device");
+    expectEqual(spec.screw, "#10");
+    expectTolerantEquals(spec.pilotDiameter, 0.75 * inch);
+    // The device's frame has z into the device (world +z) and x along world x, so y along world y
+    expectTolerantEquals(spec.holes[0], vector(1, 0) * inch);
+    expectTolerantEquals(spec.holes[1], vector(0, 1) * inch);
+    expectTolerantEquals(spec.ports[0].position, vector(0, 0, 0.5) * inch);
+    expectTolerantEquals(spec.ports[0].direction, vector(0, 1, 0));
+    expectTolerantEquals(spec.ports[0].deviceLead, 6 * inch);
+    expectEqual(holesOffFace(mountingFace, holes), []);
+    expectEqual(holesOffFace(mountingFace, [vector(2, 2, 3.1) * inch]), [0]);
+}
+
+export function testDefinedDevicePlacesLikeTheModel()
+{
+    // Placed, a port is where its mate connector is on the model, moved as the device is
+    const mountingFace = coordSystem(vector(1, 2, 3) * inch, vector(0, 1, 0), vector(1, 0, 0));
+    const portFrameOnModel = coordSystem(vector(0, 2.5, 3.5) * inch, vector(0, 0, 1), vector(0, 1, 0));
+    const ports = [{ "name" : "Power", "wireType" : WireType.POWER, "frame" : portFrameOnModel, "leadLength" : 1 * inch, "extraLength" : 0 * inch, "deviceLead" : 0 * inch }];
+    const spec = definedDeviceSpec("Test", "#10", mountingFace, [], undefined, ports);
+    const placement = coordSystem(vector(10, 0, 0) * inch, vector(0, 0, 1), vector(0, 1, 0));
+    const moved = toWorld(placement) * fromWorld(deviceFrame(mountingFace));
+    const placed = portFrame(placement, spec.ports[0]);
+    expectTolerantEquals(placed.origin, moved * portFrameOnModel.origin);
+    expectTolerantEquals(placed.zAxis, moved.linear * portFrameOnModel.zAxis);
 }

@@ -2,7 +2,9 @@
 
 Places an electronics device at a sketch point: cuts its mounting holes into the part, and adds a mate connector for
 the device and one for each of its ports, which Robot wire routes between. The devices are in
-`electronicsDevices.fs`; see `wiring.md` for how to add one. A Bulkhead's connectors are listed in the dialog instead:
+`electronicsDevices.fs`; see `wiring.md` for how to add one. With Device from set to Part
+Studio, the device comes from a Part Studio defined with Robot device definition, and Include device model brings
+its parts in. A Bulkhead's connectors are listed in the dialog instead:
 each gets a hole through the part and a port on each side, so wires in two documents can meet at it.
 
 | File | What it is |
@@ -30,6 +32,9 @@ Unreleased.
 | Message | Kind | When | Highlights | Closest std error |
 | --- | --- | --- | --- | --- |
 | Add connectors to the bulkhead. | error | a Bulkhead with no connectors | `connectors` | none |
+| Select a device Part Studio. | error | Device from is Part Studio, and none is picked | `devicePartStudio` | none |
+| Device Part Studio has no Robot device definition. | error | the Part Studio has none | `devicePartStudio` | none |
+| Device Part Studio has more than one Robot device definition. | error | it has several | `devicePartStudio` | none |
 | Select a sketch point, circle, or mate connector to use. | error | no location | `location` | none |
 | `core/mounting.fs`'s angle reference errors | error | a bad angle reference | `location`, `angleReference` | none |
 | The parts to cut aren't behind the sketch point. Flip the primary axis. | error | no part of the merge scope behind the point | `oppositeDirection`, `scope` | none |
@@ -40,6 +45,8 @@ Unreleased.
 1. **Editing logic** (`robotElectronicsEditLogic`): `mountingEditLogic`, which sets the merge scope to the parts at the
    point and flips the axis into them, as Robot motor does.
 2. **Body**:
+   0. From a Part Studio, its definition (`readDeviceDefinition`): the Part Studio's mate connector carrying
+      `wiringDeviceDefinition`, instantiated, read, and deleted.
    1. The plane: the sketch point's, turned by Angle reference, Flip primary axis, Reorient secondary axis, then
       Angle (with its manipulator). Its normal points out of the part into the device.
    2. How deep the merge scope goes behind the plane (`scopeDepth`), or 0 without one. The device: its table entry, or
@@ -50,7 +57,9 @@ Unreleased.
    4. The device's mate connector, on the plane, named for the device.
    5. A mate connector per port (`portFrame`): at the port, its z axis the way the wire leaves, carrying a
       `WiringPort` attribute.
-   6. Sketches are deleted.
+   6. With Include device model, the device's Part Studio instantiated, moved from its frame there to the
+      placement (`placeDeviceModel`).
+   7. Sketches are deleted.
 3. **Manipulator change function**: `angleOffsetManipulatorChange`.
 
 One `try`, around the boolean, which throws "Failed to cut the mounting holes." showing the holes.
