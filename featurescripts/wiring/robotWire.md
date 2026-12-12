@@ -42,8 +42,12 @@ Unreleased.
       lengthened until it holds the bends at its ends; collinear corners dropped (`simplifyPolyline`); then each
       segment checked to hold its bends (`bentPath`), which also measures the length along the bends.
    4. `opPolyline` with every corner bent to the minimum bend radius.
-   5. Each conductor swept along it from a circle at the start (a pair's 0.9 of a diameter apart, so they overlap),
-      its faces colored, and a pair unioned into one part.
+   5. Each conductor swept along it from a circle at the start, its faces colored. A round cable is swept along the
+      polyline. A pair's conductors each get their own path (`pairConductorPaths`), 0.9 of a diameter apart so they
+      overlap: the centerline sampled every 5 mm and every 10° of a bend (`centerlineSamples`), its side-to-side
+      direction carried round each bend without twisting, then twisted evenly between mounts so the pair lies flat
+      across each mount (the least twist, either conductor first), and fitted with a spline (`opFitSpline`). At the
+      start the pair lies along the From mate connector's x axis. The two are unioned into one part.
    6. The part's name, color, description (its length plus both ports' extra lengths) and `wiringWire` attribute; each
       mount's `wiringMountedWires` gets this wire.
    7. The path and sketches are deleted.
@@ -53,6 +57,5 @@ is filled in.
 
 ## Issues found
 
-- A pair's conductors are oriented at the start by the From mate connector's x axis and follow the sweep's twist from
-  there, so they may not lie flat at mounts.
+- After the last mount a pair keeps its twist to the end port, so it may not line up with the port's connector.
 - Face colors set before the union are untried: the part may show one color.

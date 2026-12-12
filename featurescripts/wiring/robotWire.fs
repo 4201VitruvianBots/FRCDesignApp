@@ -10,6 +10,9 @@ const LEAD_LENGTH_BOUNDS = { (meter) : [0, 0.0254, 500], (inch) : 1, (millimeter
 const DIAMETER_BOUNDS = { (meter) : [1e-5, 0.002, 500], (inch) : 0.0625, (millimeter) : 2 } as LengthBoundSpec;
 const BEND_RADIUS_BOUNDS = { (meter) : [1e-5, 0.01, 500], (inch) : 0.375, (millimeter) : 10 } as LengthBoundSpec;
 
+// Fine enough that the fitted splines follow the bends and twist closely
+const CONDUCTOR_PATH_STEP = 5 * millimeter;
+
 predicate isCustomSize(definition is map)
 {
     definition.customSize;
@@ -78,6 +81,7 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
         // 1. Where the wire lies at each mount: on the part, beside the wires already through it
         var waypoints = [];
         var mountedWires = [];
+        var flatKeys = [];
         for (var i, item in definition.mounts)
         {
             if (isQueryEmpty(context, item.mount))
@@ -92,10 +96,9 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
             const mounted = getAttribute(context, { "entity" : item.mount, "name" : MOUNTED_WIRES_ATTRIBUTE }) ?? [];
             const offset = nextMountOffset(mounted, width);
             const across = cross(frame.zAxis, frame.xAxis);
-            waypoints = append(waypoints, {
-                        "position" : frame.origin + frame.zAxis * spec.conductorDiameter / 2 + across * offset,
-                        "run" : frame.xAxis
-                    } as WireWaypoint);
+            const position = frame.origin + frame.zAxis * spec.conductorDiameter / 2 + across * offset;
+            waypoints = append(waypoints, { "position" : position, "run" : frame.xAxis } as WireWaypoint);
+            flatKeys = append(flatKeys, { "position" : position, "across" : across } as FlatKey);
             mountedWires = append(mountedWires, append(mounted, { "wire" : toString(id), "offset" : offset, "width" : width } as MountedWire));
         }
 
@@ -117,18 +120,25 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
         }
         opPolyline(context, id + "path", { "points" : path.points, "bendRadii" : makeArray(size(path.points) - 2, spec.bendRadius) });
 
-        // 3. The conductors, swept along it, as one part
-        const pathEdges = qCreatedBy(id + "path", EntityType.EDGE);
+        // 3. The conductors, swept along it, as one part: a pair's each along its own path, lying flat at every mount
         const startDirection = normalize(path.points[1] - path.points[0]);
         const startFrame = evMateConnector(context, { "mateConnector" : definition.from });
-        const across = normalize(startFrame.xAxis - startDirection * dot(startFrame.xAxis, startDirection));
-        const spacing = conductorSpacing(spec);
+        const startAcross = normalize(startFrame.xAxis - startDirection * dot(startFrame.xAxis, startDirection));
+        const conductorPaths = size(spec.colors) == 1 ? [path.points] :
+            pairConductorPaths(path, startAcross, flatKeys, conductorSpacing(spec), CONDUCTOR_PATH_STEP);
         for (var i, conductorColor in spec.colors)
         {
             const conductorId = id + ("conductor" ~ i);
-            const sketch = newSketchOnPlane(context, conductorId + "sketch", { "sketchPlane" : plane(path.points[0], startDirection, across) });
-            const center = size(spec.colors) == 1 ? 0 * meter : (i == 0 ? -spacing / 2 : spacing / 2);
-            skCircle(sketch, "conductor", { "center" : vector(center, 0 * meter), "radius" : spec.conductorDiameter / 2 });
+            var pathEdges = qCreatedBy(id + "path", EntityType.EDGE);
+            var startTangent = startDirection;
+            if (size(spec.colors) == 2)
+            {
+                opFitSpline(context, conductorId + "spline", { "points" : conductorPaths[i] });
+                pathEdges = qCreatedBy(conductorId + "spline", EntityType.EDGE);
+                startTangent = normalize(conductorPaths[i][1] - conductorPaths[i][0]);
+            }
+            const sketch = newSketchOnPlane(context, conductorId + "sketch", { "sketchPlane" : plane(conductorPaths[i][0], startTangent) });
+            skCircle(sketch, "conductor", { "center" : vector(0, 0) * meter, "radius" : spec.conductorDiameter / 2 });
             skSolve(sketch);
             opSweep(context, conductorId + "sweep", { "profiles" : qSketchRegion(conductorId + "sketch"), "path" : pathEdges });
             setProperty(context, {
@@ -160,6 +170,8 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
 
         cleanup(context, id + "delete", qUnion([
                         qCreatedBy(id + "path", EntityType.BODY),
+                        qCreatedBy(id + "conductor0" + "spline", EntityType.BODY),
+                        qCreatedBy(id + "conductor1" + "spline", EntityType.BODY),
                         qCreatedBy(id, EntityType.BODY)->qSketchFilter(SketchObject.YES)
                     ]));
     });

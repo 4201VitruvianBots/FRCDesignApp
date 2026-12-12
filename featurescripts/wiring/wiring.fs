@@ -378,3 +378,160 @@ export function bentPath(points is array, radius is ValueWithUnits) returns Wire
     }
     return { "points" : points, "bendRadius" : radius, "length" : length } as WirePath;
 }
+
+/**
+ * Where a pair's conductors must lie flat: at `position` on the wire's centerline, side by side along `across`.
+ */
+export type FlatKey typecheck canBeFlatKey;
+
+export predicate canBeFlatKey(value)
+{
+    value is map;
+    is3dLengthVector(value.position);
+    is3dDirection(value.across);
+}
+
+/**
+ * Points along a bent path's centerline, at most `step` apart (and every 10° around a bend), each with its tangent,
+ * its distance along the path, and `lateral` carried along without twisting (rotated with each bend). Each key's
+ * position on a straight segment is a point of its own: `keyIndices` holds each key's point, in order.
+ */
+export function centerlineSamples(path is WirePath, lateral is Vector, keys is array, step is ValueWithUnits) returns map
+{
+    const points = path.points;
+    var samples = [];
+    var keyIndices = [];
+    var current = points[0];
+    var along = 0 * meter;
+    for (var i = 1; i < size(points); i += 1)
+    {
+        const isLast = i == size(points) - 1;
+        const incoming = normalize(points[i] - points[i - 1]);
+        var lineEnd = points[i];
+        var outgoing;
+        var turn = 0 * radian;
+        if (!isLast)
+        {
+            outgoing = normalize(points[i + 1] - points[i]);
+            turn = turnAngle(points, i);
+            lineEnd = points[i] - incoming * path.bendRadius * tan(turn / 2);
+        }
+
+        // The straight segment, with any key on it
+        const lineLength = norm(lineEnd - current);
+        const count = max(1, ceil(lineLength / step));
+        var parameters = mapArray(range(0, count - 1), k => k / count);
+        while (size(keyIndices) < size(keys))
+        {
+            const key = keys[size(keyIndices)];
+            const t = tolerantEqualsZero(lineLength) ? 0 : dot(key.position - current, incoming) / lineLength;
+            if (t < 0 || t > 1 || !tolerantEquals(current + incoming * lineLength * t, key.position))
+            {
+                break;
+            }
+            parameters = append(filter(parameters, p => !tolerantEquals(p * lineLength, t * lineLength)), t);
+            parameters = sort(parameters, function(a, b)
+                {
+                    return a - b;
+                });
+            keyIndices = append(keyIndices, size(samples) + indexOf(parameters, t));
+        }
+        for (var t in parameters)
+        {
+            samples = append(samples, { "position" : current + incoming * lineLength * t, "tangent" : incoming, "lateral" : lateral, "along" : along + lineLength * t });
+        }
+        along += lineLength;
+        current = lineEnd;
+        if (isLast)
+        {
+            samples = append(samples, { "position" : current, "tangent" : incoming, "lateral" : lateral, "along" : along });
+            break;
+        }
+
+        // The bend, around its center
+        if (tolerantEqualsZero(turn))
+        {
+            continue;
+        }
+        const axis = normalize(cross(incoming, outgoing));
+        const center = points[i] + normalize(outgoing - incoming) * path.bendRadius / cos(turn / 2);
+        const arcCount = max(1, ceil(turn / (10 * degree)));
+        for (var k = 0; k < arcCount; k += 1)
+        {
+            const rotation = rotationMatrix3d(axis, turn * k / arcCount);
+            samples = append(samples, {
+                        "position" : center + rotation * (current - center),
+                        "tangent" : rotation * incoming,
+                        "lateral" : rotation * lateral,
+                        "along" : along + path.bendRadius * turn * k / arcCount / radian
+                    });
+        }
+        const rotation = rotationMatrix3d(axis, turn);
+        current = center + rotation * (current - center);
+        lateral = rotation * lateral;
+        along += path.bendRadius * turn / radian;
+    }
+    return { "samples" : samples, "keyIndices" : keyIndices };
+}
+
+/**
+ * The angle from `from` to `to` about `axis`, counterclockwise looking against it.
+ */
+export function signedAngle(from is Vector, to is Vector, axis is Vector) returns ValueWithUnits
+{
+    return atan2(dot(cross(from, to), axis), dot(from, to));
+}
+
+/**
+ * The paths of a pair's two conductors, `spacing` apart either side of the centerline: side by side along `lateral`
+ * at the start, and along each key's `across` at its key, twisting evenly in between, the least way round (either
+ * side may come first). After the last key, they keep its twist.
+ *
+ * @returns {array} : Two arrays of points, the first conductor's on the side `lateral` points to.
+ */
+export function pairConductorPaths(path is WirePath, lateral is Vector, keys is array, spacing is ValueWithUnits, step is ValueWithUnits) returns array
+{
+    const centerline = centerlineSamples(path, lateral, keys, step);
+    const samples = centerline.samples;
+    if (size(centerline.keyIndices) != size(keys))
+    {
+        throw regenError("A mount isn't on the wire's path.");
+    }
+
+    // The twist at each key: none at the start, then the least from the twist before it
+    var twistIndices = [0];
+    var twists = [0 * radian];
+    for (var k, key in keys)
+    {
+        const sample = samples[centerline.keyIndices[k]];
+        const previous = twists[size(twists) - 1];
+        var twist = signedAngle(sample.lateral, key.across, sample.tangent);
+        // Either side first is flat, so any half turn
+        twist += round((previous - twist) / (PI * radian)) * PI * radian;
+        twistIndices = append(twistIndices, centerline.keyIndices[k]);
+        twists = append(twists, twist);
+    }
+
+    var first = [];
+    var second = [];
+    var segment = 0;
+    for (var i, sample in samples)
+    {
+        while (segment < size(twistIndices) - 1 && i > twistIndices[segment + 1])
+        {
+            segment += 1;
+        }
+        var twist = twists[segment];
+        if (segment < size(twistIndices) - 1)
+        {
+            const start = samples[twistIndices[segment]].along;
+            const span = samples[twistIndices[segment + 1]].along - start;
+            const fraction = tolerantEqualsZero(span) ? 1 : (sample.along - start) / span;
+            twist = twists[segment] + (twists[segment + 1] - twists[segment]) * fraction;
+        }
+        const side = rotationMatrix3d(sample.tangent, twist) * sample.lateral * spacing / 2;
+        first = append(first, sample.position + side);
+        second = append(second, sample.position - side);
+    }
+    return [first, second];
+}

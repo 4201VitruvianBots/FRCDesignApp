@@ -153,3 +153,60 @@ export function testBulkheadPortsOnBothSides()
     expectEqual(spec.ports[3].wireType, WireType.POWER);
     expectTolerantEquals(deviceReach(spec), 0.875 * inch);
 }
+
+function expectPairAt(paths is array, index is number, across is Vector, spacing is ValueWithUnits)
+{
+    const between = paths[0][index] - paths[1][index];
+    expectTolerantEquals(norm(between), spacing);
+    expectTrue(parallelVectors(between, across), "the pair lies along " ~ toString(across) ~ " at point " ~ index);
+}
+
+export function testPairLiesFlatAtAMount()
+{
+    const path = bentPath([vector(0, 0, 0) * inch, vector(10, 0, 0) * inch], 1 * inch);
+    const key = { "position" : vector(5, 0, 0) * inch, "across" : vector(0, 0, 1) } as FlatKey;
+    const spacing = 2 * millimeter;
+    const paths = pairConductorPaths(path, vector(0, 1, 0), [key], spacing, 0.5 * inch);
+    expectPairAt(paths, 0, vector(0, 1, 0), spacing);
+    const keyIndex = centerlineSamples(path, vector(0, 1, 0), [key], 0.5 * inch).keyIndices[0];
+    expectEqual(keyIndex, 10);
+    expectTolerantEquals((paths[0][keyIndex] + paths[1][keyIndex]) / 2, key.position);
+    expectPairAt(paths, keyIndex, vector(0, 0, 1), spacing);
+    // Halfway to the mount, it has turned halfway
+    const half = keyIndex / 2;
+    expectTolerantEquals(abs(dot(normalize(paths[0][half] - paths[1][half]), vector(0, 1, 0))), cos(45 * degree));
+}
+
+export function testPairKeepsItsSpacingRoundABend()
+{
+    const path = bentPath([vector(0, 0, 0) * inch, vector(5, 0, 0) * inch, vector(5, 5, 3) * inch], 1 * inch);
+    const spacing = 2 * millimeter;
+    const paths = pairConductorPaths(path, vector(0, 0, 1), [], spacing, 0.25 * inch);
+    for (var i = 0; i < size(paths[0]); i += 1)
+    {
+        expectTolerantEquals(norm(paths[0][i] - paths[1][i]), spacing);
+        if (i > 0)
+        {
+            expectTrue(!tolerantEquals(paths[0][i], paths[0][i - 1]), "points " ~ (i - 1) ~ " and " ~ i ~ " differ");
+        }
+    }
+    const last = size(paths[0]) - 1;
+    expectTolerantEquals((paths[0][last] + paths[1][last]) / 2, vector(5, 5, 3) * inch);
+}
+
+export function testPairFlatAfterABend()
+{
+    // Out along x, bent up to run along y, through a mount there whose across is z
+    const points = [vector(0, 0, 0) * inch, vector(5, 0, 0) * inch, vector(5, 10, 0) * inch];
+    const path = bentPath(points, 1 * inch);
+    const key = { "position" : vector(5, 6, 0) * inch, "across" : vector(0, 0, 1) } as FlatKey;
+    const paths = pairConductorPaths(path, vector(0, 1, 0), [key], 2 * millimeter, 0.25 * inch);
+    const keyIndex = centerlineSamples(path, vector(0, 1, 0), [key], 0.25 * inch).keyIndices[0];
+    expectPairAt(paths, keyIndex, vector(0, 0, 1), 2 * millimeter);
+}
+
+export function testSignedAngle()
+{
+    expectTolerantEquals(signedAngle(vector(1, 0, 0), vector(0, 1, 0), vector(0, 0, 1)), 90 * degree);
+    expectTolerantEquals(signedAngle(vector(1, 0, 0), vector(0, -1, 0), vector(0, 0, 1)), -90 * degree);
+}
