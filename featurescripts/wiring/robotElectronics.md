@@ -66,7 +66,7 @@ Unreleased.
    7. Sketches are deleted.
 3. **Manipulator change function**: `angleOffsetManipulatorChange`.
 
-Three `try`s: around the boolean, which throws "Failed to cut the mounting holes." showing the holes; around reading the definition, which throws its own error or "Failed to read the device's definition: `<error>`"; and around bringing in the model, which throws "Failed to bring in the device's model: `<error>`".
+The body runs in a `try` that passes on its own errors and turns any other into "Failed `<step>`: `<error>`", naming the step it was on. Inside it, three more `try`s: around the boolean, which throws "Failed to cut the mounting holes." showing the holes; around reading the definition, which throws its own error or "Failed to read the device's definition: `<error>`"; and around bringing in the model, which throws "Failed to bring in the device's model: `<error>`".
 
 ## Issues found
 

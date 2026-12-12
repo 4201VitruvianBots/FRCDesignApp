@@ -121,85 +121,104 @@ export const robotElectronics = defineFeature(function(context is Context, id is
         }
     }
     {
-        if (isBulkhead(definition) && definition.connectors == [])
+        // Names where an error that isn't ours came from, which Onshape shows only as "Error regenerating"
+        var step = "checking the dialog";
+        try
         {
-            throw regenError("Add connectors to the bulkhead.", ["connectors"]);
-        }
-        const partStudio = isFromPartStudio(definition) ? definition.devicePartStudio : libraryPartStudio(definition.device);
-        var defined;
-        if (partStudio != undefined)
-        {
-            try
+            if (isBulkhead(definition) && definition.connectors == [])
             {
-                defined = readDeviceDefinition(context, id + "definition", partStudio);
+                throw regenError("Add connectors to the bulkhead.", ["connectors"]);
             }
-            catch (error)
+            step = "reading the definition";
+            const partStudio = isFromPartStudio(definition) ? definition.devicePartStudio : libraryPartStudio(definition.device);
+            var defined;
+            if (partStudio != undefined)
             {
-                throw regenError(error is map && error.customMessage is string ? error.customMessage : "Failed to read the device's definition: " ~ toString(error),
-                    [isFromPartStudio(definition) ? "devicePartStudio" : "device"]);
+                try
+                {
+                    defined = readDeviceDefinition(context, id + "definition", partStudio);
+                }
+                catch (error)
+                {
+                    throw regenError(error is map && error.customMessage is string ? error.customMessage : "Failed to read the device's definition: " ~ toString(error),
+                        [isFromPartStudio(definition) ? "devicePartStudio" : "device"]);
+                }
             }
-        }
 
-        var plane = getLocationPlane(context, definition);
-        plane = applyAngleReference(context, definition, plane);
-        plane = applyAxisOrientation(definition, plane);
-        const hasScope = !isQueryEmpty(context, definition.scope);
-        const depth = hasScope ? scopeDepth(context, definition, plane) : 0 * meter;
-        const device = defined != undefined ? defined.spec :
-            isBulkhead(definition) ? bulkheadSpec(definition.connectors, definition.connectorSpacing, definition.passThroughDiameter,
-                    definition.bulkheadLeadLength, definition.bulkheadExtraLength, depth) : deviceSpec(definition.device);
-        addAngleOffsetManipulator(context, id, definition, plane, 1.5 * deviceReach(device));
-        plane = applyAngleOffset(definition, plane);
-        const frame = coordSystem(plane);
+            step = "placing it";
+            var plane = getLocationPlane(context, definition);
+            plane = applyAngleReference(context, definition, plane);
+            plane = applyAxisOrientation(definition, plane);
+            const hasScope = !isQueryEmpty(context, definition.scope);
+            const depth = hasScope ? scopeDepth(context, definition, plane) : 0 * meter;
+            const device = defined != undefined ? defined.spec :
+                isBulkhead(definition) ? bulkheadSpec(definition.connectors, definition.connectorSpacing, definition.passThroughDiameter,
+                        definition.bulkheadLeadLength, definition.bulkheadExtraLength, depth) : deviceSpec(definition.device);
+            addAngleOffsetManipulator(context, id, definition, plane, 1.5 * deviceReach(device));
+            plane = applyAngleOffset(definition, plane);
+            const frame = coordSystem(plane);
 
-        var owner;
-        if (hasScope)
-        {
-            cutDeviceHoles(context, id + "cut", definition, device, plane, depth);
-            owner = nearestPartBehind(context, definition.scope, plane);
-        }
-
-        const deviceName = definition.label == "" ? device.name : device.name ~ " (" ~ definition.label ~ ")";
-        const placed = { "key" : toString(id), "name" : deviceName, "spec" : device, "frame" : frame } as WiringDevice;
-        opMateConnector(context, id + "device", connectorDefinition(frame, owner));
-        const deviceConnector = qCreatedBy(id + "device", EntityType.BODY);
-        setProperty(context, { "entities" : deviceConnector, "propertyType" : PropertyType.NAME, "value" : deviceName });
-        setAttribute(context, { "entities" : deviceConnector, "name" : DEVICE_ATTRIBUTE, "attribute" : placed });
-
-        // A point at each port, to pick it by
-        for (var i, devicePort in device.ports)
-        {
-            const portId = id + ("port" ~ i);
-            const end = portEnd(placed, devicePort);
-            opPoint(context, portId, { "point" : end.frame.origin });
-            const point = qCreatedBy(portId, EntityType.BODY);
-            setProperty(context, { "entities" : point, "propertyType" : PropertyType.NAME, "value" : deviceName ~ " " ~ devicePort.name });
-            setAttribute(context, { "entities" : point, "name" : PORT_ATTRIBUTE, "attribute" : end });
-        }
-
-        if (defined != undefined && definition.includeModel)
-        {
-            try
+            var owner;
+            if (hasScope)
             {
-                placeDeviceModel(context, id + "model", partStudio, toWorld(frame) * fromWorld(defined.frame));
+                step = "cutting its holes";
+                cutDeviceHoles(context, id + "cut", definition, device, plane, depth);
+                owner = nearestPartBehind(context, definition.scope, plane);
             }
-            catch (error)
+
+            step = "adding its mate connector";
+            const deviceName = definition.label == "" ? device.name : device.name ~ " (" ~ definition.label ~ ")";
+            const placed = { "key" : toString(id), "name" : deviceName, "spec" : device, "frame" : frame } as WiringDevice;
+            opMateConnector(context, id + "device", connectorDefinition(frame, owner));
+            const deviceConnector = qCreatedBy(id + "device", EntityType.BODY);
+            setProperty(context, { "entities" : deviceConnector, "propertyType" : PropertyType.NAME, "value" : deviceName });
+            setAttribute(context, { "entities" : deviceConnector, "name" : DEVICE_ATTRIBUTE, "attribute" : placed });
+
+            step = "adding its ports";
+            // A point at each port, to pick it by
+            for (var i, devicePort in device.ports)
             {
-                throw regenError("Failed to bring in the device's model: " ~ toString(error), ["includeModel"]);
+                const portId = id + ("port" ~ i);
+                const end = portEnd(placed, devicePort);
+                opPoint(context, portId, { "point" : end.frame.origin });
+                const point = qCreatedBy(portId, EntityType.BODY);
+                setProperty(context, { "entities" : point, "propertyType" : PropertyType.NAME, "value" : deviceName ~ " " ~ devicePort.name });
+                setAttribute(context, { "entities" : point, "name" : PORT_ATTRIBUTE, "attribute" : end });
             }
-            setAttribute(context, {
-                        "entities" : qCreatedBy(id + "model", EntityType.BODY)->qBodyType(BodyType.SOLID),
-                        "name" : DEVICE_ATTRIBUTE,
-                        "attribute" : placed
-                    });
-        }
 
-        if (defined == undefined && !isBulkhead(definition))
+            step = "bringing in its model";
+            if (defined != undefined && definition.includeModel)
+            {
+                try
+                {
+                    placeDeviceModel(context, id + "model", partStudio, toWorld(frame) * fromWorld(defined.frame));
+                }
+                catch (error)
+                {
+                    throw regenError("Failed to bring in the device's model: " ~ toString(error), ["includeModel"]);
+                }
+                setAttribute(context, {
+                            "entities" : qCreatedBy(id + "model", EntityType.BODY)->qBodyType(BodyType.SOLID),
+                            "name" : DEVICE_ATTRIBUTE,
+                            "attribute" : placed
+                        });
+            }
+
+            if (defined == undefined && !isBulkhead(definition))
+            {
+                reportFeatureInfo(context, id, "The " ~ device.name ~ " isn't in the device library yet, so it has no model and its holes and ports are placeholders.");
+            }
+
+            cleanup(context, id + "delete", qCreatedBy(id, EntityType.BODY)->qSketchFilter(SketchObject.YES));
+        }
+        catch (error)
         {
-            reportFeatureInfo(context, id, "The " ~ device.name ~ " isn't in the device library yet, so it has no model and its holes and ports are placeholders.");
+            if (error is map && error.customMessage is string)
+            {
+                throw error;
+            }
+            throw regenError("Failed " ~ step ~ ": " ~ toString(error));
         }
-
-        cleanup(context, id + "delete", qCreatedBy(id, EntityType.BODY)->qSketchFilter(SketchObject.YES));
     });
 
 /**
