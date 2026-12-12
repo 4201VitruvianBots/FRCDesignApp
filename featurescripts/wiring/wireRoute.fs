@@ -673,12 +673,12 @@ export function wireRoute(start is WirePose, startLead is ValueWithUnits, mounts
 }
 
 /**
- * Points along a route, every bend sampled at most `bendStep` apart.
+ * Points along a route's pieces, every bend sampled at most `bendStep` apart.
  */
-export function routePoints(route is WireRoute, bendStep is ValueWithUnits) returns array
+export function routePoints(pieces is array, bendStep is ValueWithUnits) returns array
 {
     var points = [];
-    for (var piece in route.pieces)
+    for (var piece in pieces)
     {
         if (points == [] || !tolerantEquals(points[size(points) - 1], piece.start))
         {
@@ -710,4 +710,33 @@ export function pieceDirections(piece is RoutePiece) returns array
     const outward = normalize(piece.start - piece.center);
     const startDirection = cross(piece.axis, outward);
     return [startDirection, rotationMatrix3d(piece.axis, piece.angle) * startDirection];
+}
+
+/**
+ * A route as the corners of a polyline whose corners are each bent to the route's radius (a `WirePath`'s points): each
+ * bend's two tangents meet at its corner. A bend of more than a third of a turn is split into equal parts, as a corner
+ * can't bend half a turn or more.
+ */
+export function routeCorners(route is WireRoute) returns array
+{
+    var corners = [route.pieces[0].start];
+    for (var piece in route.pieces)
+    {
+        if (!isBend(piece) || tolerantEqualsZero(piece.angle))
+        {
+            continue;
+        }
+        const radius = norm(piece.start - piece.center);
+        const parts = ceil(piece.angle / (120 * degree));
+        const part = piece.angle / parts;
+        for (var k = 0; k < parts; k += 1)
+        {
+            const turned = rotationMatrix3d(piece.axis, part * k);
+            const start = piece.center + turned * (piece.start - piece.center);
+            const direction = turned * pieceDirections(piece)[0];
+            corners = append(corners, start + direction * radius * tan(part / 2));
+        }
+    }
+    const last = route.pieces[size(route.pieces) - 1].end;
+    return tolerantEquals(corners[size(corners) - 1], last) ? corners : append(corners, last);
 }

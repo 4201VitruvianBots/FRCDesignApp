@@ -148,8 +148,8 @@ document. Then, in one Part Studio there:
 5. **Holes.** Add Robot wire mount holes last. Each mount gets two holes, through the tube's top wall only, either
    side of both wires.
 6. **Table.** Open the Robot wires table: three rows, by type, with cut lengths and masses.
-7. **Break it.** Move a mount so the bend can't fit, and select mounts out of order: each wire shows its error and
-   highlights the points.
+7. **Break it.** Move a mount so the bend can't fit, and select mounts out of order: the wire is still built, with a
+   warning naming the stretch and the bad stretches highlighted.
 
 ## Issues found
 

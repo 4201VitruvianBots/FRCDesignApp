@@ -26,57 +26,10 @@ export function testRightAngleBendLength()
     expectTolerantEquals(path.length, 2 * inch - 2 * radius + radius * PI / 2);
 }
 
-export function testFacingPortsRouteStraight()
-{
-    const path = wirePath(wireEnd(vector(0, 0, 0), vector(1, 0, 0), 1), [], wireEnd(vector(10, 0, 0), vector(-1, 0, 0), 1), 0.5 * inch);
-    expectEqual(path.error, undefined);
-    expectEqual(size(path.points), 2);
-    expectTolerantEquals(path.length, 10 * inch);
-}
-
-export function testWaypointRunTurnsTowardTheNextPoint()
-{
-    // Its run points back toward the start, so it's turned around, and the wire stays straight
-    const waypoint = { "position" : vector(5, 0, 0) * inch, "run" : vector(-1, 0, 0) } as WireWaypoint;
-    const path = wirePath(wireEnd(vector(0, 0, 0), vector(1, 0, 0), 1), [waypoint], wireEnd(vector(10, 0, 0), vector(-1, 0, 0), 1), 0.5 * inch);
-    expectEqual(path.error, undefined);
-    expectEqual(size(path.points), 2);
-    expectTolerantEquals(path.length, 10 * inch);
-}
-
-export function testWaypointRunHoldsItsBends()
-{
-    // Ports straight up from y = 0, the mount 5 in. along x at y = 4, running along x
-    const radius = 1 * inch;
-    const waypoint = { "position" : vector(5, 4, 0) * inch, "run" : vector(1, 0, 0) } as WireWaypoint;
-    const path = wirePath(wireEnd(vector(0, 0, 0), vector(0, 1, 0), 1), [waypoint], wireEnd(vector(10, 0, 0), vector(0, 1, 0), 1), radius);
-    expectEqual(path.error, undefined);
-    for (var i = 0; i < size(path.points) - 1; i += 1)
-    {
-        const reachBefore = i == 0 ? 0 * meter : bendReach(path.points, i, radius);
-        const reachAfter = i + 1 == size(path.points) - 1 ? 0 * meter : bendReach(path.points, i + 1, radius);
-        expectTrue(tolerantGreaterThanOrEqual(norm(path.points[i + 1] - path.points[i]), reachBefore + reachAfter), "segment " ~ i ~ " holds its bends");
-    }
-}
-
 export function testBendTooBigToFit()
 {
     const path = bentPath([vector(0, 0, 0) * inch, vector(1, 0, 0) * inch, vector(1, 0.5, 0) * inch, vector(2, 0.5, 0) * inch], 1 * inch);
     expectEqual(path.error, { "segment" : 1 });
-}
-
-export function testWireTurningBack()
-{
-    // The end's lead runs back past the start's
-    const path = wirePath(wireEnd(vector(0, 0, 0), vector(1, 0, 0), 1), [], wireEnd(vector(2, 0, 0), vector(1, 0, 0), 1), 0.5 * inch);
-    expectTolerantEquals(path.points[path.error.point], vector(3, 0, 0) * inch);
-}
-
-export function testSimplifyKeepsTheEnds()
-{
-    const points = simplifyPolyline([vector(0, 0, 0) * inch, vector(0, 0, 0) * inch, vector(1, 0, 0) * inch, vector(2, 0, 0) * inch]);
-    expectEqual(size(points), 2);
-    expectTolerantEquals(points[1], vector(2, 0, 0) * inch);
 }
 
 export function testWiresLieSideBySideAtAMount()
@@ -414,22 +367,3 @@ export function testForeignWireTypeTaggedAgain()
     expectEqual(asWireType(WireType.CAN), WireType.CAN);
 }
 
-export function testWireWithNoLead()
-{
-    const path = wirePath(wireEnd(vector(0, 0, 0), vector(0, 0, 1), 0), [], wireEnd(vector(10, 0, 0), vector(0, 0, 1), 0), 0.5 * inch);
-    expectEqual(path.error, undefined);
-    expectTolerantEquals(path.points[0], vector(0, 0, 0) * inch);
-}
-
-export function testBentPreviewFitsTightCorners()
-{
-    // A 90° corner with 1 in. legs and a 2 in. radius: bent at the 0.5 in. that fits
-    const points = [vector(0, 0, 0) * inch, vector(1, 0, 0) * inch, vector(1, 1, 0) * inch];
-    const preview = bentPreview(points, 2 * inch);
-    expectTolerantEquals(preview[1], vector(0.5, 0, 0) * inch);
-    expectTolerantEquals(preview[size(preview) - 2], vector(1, 0.5, 0) * inch);
-    for (var point in preview)
-    {
-        expectTrue(norm(point - vector(0.5, 0.5, 0) * inch) < 0.5 * inch + 1e-9 * meter || point == points[0] || point == points[2], "on the arc");
-    }
-}

@@ -6,6 +6,7 @@ import(path : "core/robotFeature.fs", version : "");
 import(path : "core/motorRecord.fs", version : "");
 // Exports WireType, a parameter type
 export import(path : "wiring/electronicsDevices.fs", version : "");
+import(path : "wiring/wireRoute.fs", version : "");
 
 const LEAD_LENGTH_BOUNDS = { (meter) : [0, 0.0254, 500], (inch) : 1, (millimeter) : 25 } as LengthBoundSpec;
 const DIAMETER_BOUNDS = { (meter) : [1e-5, 0.002, 500], (inch) : 0.0625, (millimeter) : 2 } as LengthBoundSpec;
@@ -102,7 +103,7 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
         const to = wireEndOf(definition, ends.to);
 
         // 1. Where the wire lies at each mount: on the part, beside the wires already through it
-        var waypoints = [];
+        var routeMounts = [];
         var mountedWires = [];
         var flatKeys = [];
         var mounts = [];
@@ -115,33 +116,19 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
             const offset = nextMountOffset(mounted, width);
             const across = cross(frame.zAxis, frame.xAxis);
             const position = frame.origin + frame.zAxis * spec.conductorDiameter / 2 + across * offset;
-            waypoints = append(waypoints, { "position" : position, "run" : frame.xAxis } as WireWaypoint);
+            routeMounts = append(routeMounts, routeMount(position, frame.xAxis, ZIP_TIE_WIDTH / 2));
             flatKeys = append(flatKeys, { "position" : position, "across" : across } as FlatKey);
             mountedWires = append(mountedWires, append(mounted, { "wire" : toString(id), "offset" : offset, "width" : width, "height" : spec.conductorDiameter } as MountedWire));
         }
 
-        // 2. The path
-        const path = wirePath(from.end, waypoints, to.end, spec.bendRadius);
+        // 2. The route: straight out of each port and through each zip tie, bent at the bend radius between
+        const route = wireRoute(wirePose(from.end.position, from.end.direction), from.end.leadLength, routeMounts,
+            wirePose(to.end.position, -to.end.direction), to.end.leadLength, spec.bendRadius);
+        const path = bentPath(routeCorners(route), spec.bendRadius);
         if (path.error != undefined)
         {
-            // The whole wire, bent where it fits, and only the bad corner or segment highlighted
-            const bad = path.error.point != undefined ?
-                [path.points[path.error.point - 1], path.points[path.error.point], path.points[path.error.point + 1]] :
-                [path.points[path.error.segment], path.points[path.error.segment + 1]];
-            const preview = bentPreview(path.points, spec.bendRadius);
-            for (var i = 1; i < size(preview); i += 1)
-            {
-                if (!tolerantEquals(preview[i - 1], preview[i]))
-                {
-                    addDebugLine(context, preview[i - 1], preview[i], DebugColor.BLUE);
-                }
-            }
-            opPolyline(context, id + "errorPath", { "points" : bad });
-            setErrorEntities(context, id, { "entities" : qCreatedBy(id + "errorPath", EntityType.EDGE) });
-            throw regenError(path.error.point != undefined ?
-                    "Wire turns back on itself at the highlighted corner. Select mounts in order." :
-                    "Minimum bend radius doesn't fit along the highlighted segment. Move its mounts apart.",
-                ["mounts"]);
+            showPath(context, id, path.points);
+            throw regenError("Failed to bend the wire along the highlighted path.", ["mounts"]);
         }
         // 3. The conductors along it; a failure shows the path it was building on
         var splitLength = 0 * meter;
@@ -236,7 +223,30 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
         {
             setAttribute(context, { "entities" : mount, "name" : MOUNTED_WIRES_ATTRIBUTE, "attribute" : mountedWires[i] });
         }
-        reportFeatureInfo(context, id, "Wire length " ~ lengthText(record.length) ~ ", cut length " ~ lengthText(record.cutLength) ~ ".");
+        if (route.problems == [])
+        {
+            reportFeatureInfo(context, id, "Wire length " ~ lengthText(record.length) ~ ", cut length " ~ lengthText(record.cutLength) ~ ".");
+        }
+        else
+        {
+            // Built anyway, with each leg that doesn't fit shown; the display outlasts the lines
+            var shown = [];
+            for (var i, problem in route.problems)
+            {
+                const points = routePoints(route.legs[problem.leg].pieces, 10 * degree);
+                if (size(points) > 1 && size(distinctPoints(points)) > 1)
+                {
+                    opPolyline(context, id + ("problem" ~ i), { "points" : distinctPoints(points) });
+                    shown = append(shown, qCreatedBy(id + ("problem" ~ i), EntityType.BODY));
+                }
+            }
+            shown = qUnion(shown);
+            setErrorEntities(context, id, { "entities" : shown });
+            opDeleteBodies(context, id + "deleteProblems", { "entities" : shown });
+            const more = size(route.problems) - 1;
+            reportFeatureWarning(context, id, problemText(route.problems[0], size(routeMounts)) ~
+                    (more == 0 ? "" : " " ~ more ~ (more == 1 ? " more place is" : " more places are") ~ " highlighted."), ["mounts"]);
+        }
 
         cleanup(context, id + "delete", qUnion([
                         qCreatedBy(id + "path", EntityType.BODY),
@@ -245,6 +255,26 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
                         qCreatedBy(id, EntityType.BODY)->qSketchFilter(SketchObject.YES)
                     ]));
     });
+
+/**
+ * What's wrong with a leg of the route, naming its ends as the dialog does.
+ */
+function problemText(problem is RouteProblem, mountCount is number) returns string
+{
+    const from = problem.leg == 0 ? "From" : "mount " ~ problem.leg;
+    const to = problem.leg == mountCount ? "To" : "mount " ~ (problem.leg + 1);
+    const pair = from ~ " and " ~ to;
+    const room = problem.neededRoom == undefined ? "" : " About " ~ lengthText(problem.neededRoom) ~ " apart would fit.";
+    if (problem.reason == RouteProblemReason.OVERLAP)
+    {
+        return pair ~ " overlap." ~ room;
+    }
+    if (problem.reason == RouteProblemReason.LOOPS)
+    {
+        return "Wire loops round between " ~ pair ~ ": too close for the bend radius, or facing the wrong way." ~ room;
+    }
+    return "Wire can't bend between " ~ pair ~ " at the bend radius." ~ room;
+}
 
 /**
  * A length in inches and millimeters, as parts and info show it.
@@ -309,6 +339,19 @@ function endsOf(context is Context, definition is map, parameter is string) retu
  */
 function showPath(context is Context, id is Id, points is array)
 {
+    const distinct = distinctPoints(points);
+    if (size(distinct) > 1)
+    {
+        opPolyline(context, id + "errorPath", { "points" : distinct });
+    }
+    setErrorEntities(context, id, { "entities" : qUnion([qCreatedBy(id + "errorPath", EntityType.EDGE), qCreatedBy(id, EntityType.VERTEX)]) });
+}
+
+/**
+ * `points` without any that repeat the one before.
+ */
+function distinctPoints(points is array) returns array
+{
     var distinct = [points[0]];
     for (var point in points)
     {
@@ -317,11 +360,7 @@ function showPath(context is Context, id is Id, points is array)
             distinct = append(distinct, point);
         }
     }
-    if (size(distinct) > 1)
-    {
-        opPolyline(context, id + "errorPath", { "points" : distinct });
-    }
-    setErrorEntities(context, id, { "entities" : qUnion([qCreatedBy(id + "errorPath", EntityType.EDGE), qCreatedBy(id, EntityType.VERTEX)]) });
+    return distinct;
 }
 
 /**

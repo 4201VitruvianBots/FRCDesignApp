@@ -2,7 +2,9 @@
 // pieces join end to end without a kink, every bend is at the bend radius, it leaves and enters its ports along their
 // directions, and it runs straight through each zip tie along the tie's run
 import { describe, expect, it } from "vitest";
-import { INCH, ROUTE_SCENARIOS, routeProblems, routeScenario, unit, type RouteScenario, type Vec, norm, sub } from "./wire-route-scenarios.ts";
+import { toPython } from "../../src/eval/index.ts";
+import { sharedEvaluator } from "../../src/eval/testing.ts";
+import { INCH, ROUTE_SCENARIOS, routeExpression, routeProblems, routeScenario, unit, type RouteScenario, type Vec, norm, sub } from "./wire-route-scenarios.ts";
 
 describe("wire routes", () => {
     it.each(ROUTE_SCENARIOS.map((s) => [s.name, s] as const))("%s", (_name, scenario) => {
@@ -27,6 +29,21 @@ describe("wire routes", () => {
         const moved = { ...far!, position: near!.position.map((x, k) => x + away[k]! * (needed + 0.01)) as Vec };
         expect(routeScenario({ ...scenario, mounts: [near!, moved] }).problems).toEqual([]);
     });
+
+    it.each(ROUTE_SCENARIOS.filter((s) => s.bendRadius > 0).map((s) => [s.name, s] as const))(
+        "%s as a bent polyline",
+        (_name, scenario) => {
+            const route = routeScenario(scenario);
+            if (route.legs.some((leg) => !leg.solved)) return;
+            // Its corners, bent as a wire's path is, are the same length as the route
+            const path = toPython(sharedEvaluator().eval(`bentPath(routeCorners(${routeExpression(scenario)}), ${scenario.bendRadius} * inch)`, "wiring/robotWire.fs")) as {
+                length: number;
+                error?: unknown;
+            };
+            expect(path.error).toBeUndefined();
+            expect(path.length).toBeCloseTo(route.length, 8);
+        }
+    );
 
     it("a quarter turn cuts the corner", () => {
         const route = routeScenario(ROUTE_SCENARIOS.find((s) => s.name === "Quarter turn, no mounts")!);

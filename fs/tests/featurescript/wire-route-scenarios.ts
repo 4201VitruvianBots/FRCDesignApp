@@ -215,13 +215,18 @@ export interface Route {
 
 const vec = (v: Vec): string => `vector(${v.join(", ")})`;
 
-/** The route for a scenario, from the evaluator, in meters. */
-export function routeScenario(scenario: RouteScenario): Route {
+/** The FeatureScript expression routing a scenario. */
+export function routeExpression(scenario: RouteScenario): string {
     const mounts = scenario.mounts.map((m) => `routeMount(${vec(m.position)} * inch, ${vec(m.run)}, ${m.width / 2} * inch)`);
     const { start, end } = scenario;
-    const expression = `wireRoute(wirePose(${vec(start.position)} * inch, ${vec(start.direction)}), ${start.lead} * inch,
+    return `wireRoute(wirePose(${vec(start.position)} * inch, ${vec(start.direction)}), ${start.lead} * inch,
         [${mounts.join(", ")}], wirePose(${vec(end.position)} * inch, -${vec(end.direction)}), ${end.lead} * inch,
         ${scenario.bendRadius} * inch)`;
+}
+
+/** The route for a scenario, from the evaluator, in meters. */
+export function routeScenario(scenario: RouteScenario): Route {
+    const expression = routeExpression(scenario);
     const route = toPython(sharedEvaluator().eval(expression, "wiring/wireRoute.fs")) as Route;
     // Enum values come back as the evaluator's own, so name them
     route.problems = route.problems.map((problem) => ({ ...problem, reason: (problem.reason as unknown as { name: string }).name }));

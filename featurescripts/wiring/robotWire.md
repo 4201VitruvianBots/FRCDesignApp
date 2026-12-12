@@ -1,7 +1,7 @@
 # Robot wire
 
-Routes one cable between two devices (or ports, or any two mate connectors), through wire mounts, with straight runs and bends no
-tighter than its minimum bend radius, and builds it as one part: two conductors side by side for CAN and power, one
+Routes one cable between two devices (or ports, or any two mate connectors), straight out of each port and straight
+through each zip tie, bending at its minimum bend radius between, and builds it as one part: two conductors side by side for CAN and power, one
 for Ethernet, in the wire type's colors, at its gauge, with its mass (see `wiring.md`). Picking a whole device (its
 mate connector or model, or a Robot motor's motor) routes to its closest port of the wire's type that no earlier wire
 uses.
@@ -35,10 +35,13 @@ Unreleased.
 | Wire type doesn't match the highlighted port. | error | a port takes another wire type | `from` or `to`, `wireType` | none |
 | Select a mount. | error | an empty mount | the mount | none |
 | Selected part is not a zip tie or wire mount. | error | a mount pick without `wiringZipTie` or `wiringMount` | the mount | none |
-| Wire turns back on itself at the highlighted corner. Select mounts in order. | error | a corner turns 180° | `mounts`, the corner's two segments | none |
-| Minimum bend radius doesn't fit along the highlighted segment. Move its mounts apart. | error | a segment shorter than its bends | `mounts`, the segment | `SWEEP_PATH_FAILED`'s kind |
+| `<From or mount n>` and `<mount n or To>` overlap. About `<length>` apart would fit. | warning | two mounts, or a mount and a port's lead, take up the same place | `mounts`, every leg that doesn't fit | none |
+| Wire loops round between `<From or mount n>` and `<mount n or To>`: too close for the bend radius, or facing the wrong way. About `<length>` apart would fit. | warning | a leg turns more than 270° | `mounts`, every leg that doesn't fit | none |
+| Wire can't bend between `<From or mount n>` and `<mount n or To>` at the bend radius. About `<length>` apart would fit. | warning | no leg joins them | `mounts`, every leg that doesn't fit | none |
+| `<the first of those>` `<n>` more place(s) is/are highlighted. | warning | more than one leg doesn't fit | `mounts`, every leg that doesn't fit | none |
+| Failed to bend the wire along the highlighted path. | error | the route's corners don't hold their bends (not seen) | `mounts`, the path | none |
 | Failed to build the wire along the highlighted path: `<error>` | error | an operation building it fails | `from`, `to`, the path | `SWEEP_FAILED`'s kind |
-| Wire length `<length>`, cut length `<length>`. | info | always | | none |
+| Wire length `<length>`, cut length `<length>`. | info | every leg fits | | none |
 
 ## How it works
 
@@ -50,11 +53,16 @@ Unreleased.
       (`robotMotor`, `motorDevice`) gives its ports of the wire's type (`freePorts`), less those in an earlier wire's
       `WireRecord` (`usedPorts`). Any other mate connector is a plain end. Each end (`wireEndOf`) is its frame's
       origin and z axis, with its port's lead, extra length and device lead, or Lead length and none for a plain end.
-   2. Each mount (`mountOf`: a zip tie's mount by its key, or the mount's mate connector), and its waypoint: on the part (half a conductor above its mate connector), beside the wires already
-      through it (`nextMountOffset`, along the mount's y), running along its x.
-   3. The path (`wirePath`): the ends' leads, then each waypoint's straight run, turned toward the next waypoint and
-      lengthened until it holds the bends at its ends; collinear corners dropped (`simplifyPolyline`); then each
-      segment checked to hold its bends (`bentPath`), which also measures the length along the bends.
+   2. Each mount (`mountOf`: a zip tie's mount by its key, or the mount's mate connector), and where the wire passes
+      through it (`routeMount`): on the part (half a conductor above its mate connector), beside the wires already
+      through it (`nextMountOffset`, along the mount's y), running along its x, straight for the zip tie's width.
+   3. The route (`wireRoute`, in `wireRoute.fs`): straight out of each port for its lead and straight through each
+      mount, either way along its run, with a leg between each: a bend at the minimum bend radius, a straight, and a
+      bend (the shortest such path, a 3D Dubins curve). Each mount is tried first the way it faces along the route;
+      only if a leg there doesn't fit are both ways searched for the shortest route. A leg that overlaps, loops round
+      (more than 270°) or can't be joined is a problem, with how far apart its ends are and about how far apart would
+      fit; the rest is routed as usual. `routeCorners` turns it into a polyline whose corners hold its bends, and
+      `bentPath` measures it.
    4. `opPolyline` with every corner bent to the minimum bend radius.
    5. Each conductor swept along it from a circle at the start, its faces colored. A round cable is swept along the
       polyline. A pair's conductors each get their own path (`pairConductorPaths`), 0.9 of a diameter apart so they
@@ -69,7 +77,7 @@ Unreleased.
       `wiringMountedWires` gets this wire.
    7. The path and sketches are deleted.
 
-One `try`, around building the path and conductors: a failure shows the path, unbent (`showPath`), and throws "Failed to build the wire along the highlighted path: `<error>`". A path error draws the whole path in blue debug lines, bent as far as fits (`bentPreview`), and highlights only the bad corner or segment. Editing logic reads the port's attribute in a `try silent`, as it mustn't throw while the dialog
+One `try`, around building the path and conductors: a failure shows the path, unbent (`showPath`), and throws "Failed to build the wire along the highlighted path: `<error>`". A route with problems is built anyway, with a warning naming the first and how many more, and each problem leg drawn and highlighted (its lines then deleted: the highlight stays). Editing logic reads the port's attribute in a `try silent`, as it mustn't throw while the dialog
 is filled in.
 
 ## Issues found
