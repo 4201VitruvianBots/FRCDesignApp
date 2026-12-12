@@ -36,6 +36,8 @@ Unreleased.
 | Device Part Studio has no Robot device definition. | error | the Part Studio has none | `devicePartStudio` | none |
 | Device Part Studio has more than one Robot device definition. | error | it has several | `devicePartStudio` | none |
 | Select a sketch point, circle, or mate connector to use. | error | no location | `location` | none |
+| Failed to read the device's definition: `<error>` | error | reading the definition fails | `devicePartStudio` or `device` | none |
+| Failed to bring in the device's model: `<error>` | error | instantiating the model fails | `includeModel` | none |
 | The `<device>` isn't in the device library yet, so it has no model and its holes and ports are placeholders. | info | a list device without a `DEVICE_LIBRARY` entry | | none |
 | `core/mounting.fs`'s angle reference errors | error | a bad angle reference | `location`, `angleReference` | none |
 | The parts to cut aren't behind the sketch point. Flip the primary axis. | error | no part of the merge scope behind the point | `oppositeDirection`, `scope` | none |
@@ -64,7 +66,7 @@ Unreleased.
    7. Sketches are deleted.
 3. **Manipulator change function**: `angleOffsetManipulatorChange`.
 
-One `try`, around the boolean, which throws "Failed to cut the mounting holes." showing the holes.
+Three `try`s: around the boolean, which throws "Failed to cut the mounting holes." showing the holes; around reading the definition, which throws its own error or "Failed to read the device's definition: `<error>`"; and around bringing in the model, which throws "Failed to bring in the device's model: `<error>`".
 
 ## Issues found
 

@@ -130,68 +130,77 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
             {
                 opPoint(context, id + ("errorPoint" ~ i), { "point" : point });
             }
-            setErrorEntities(context, id, { "entities" : qCreatedBy(id, EntityType.VERTEX) });
+            showPath(context, id, path.points);
             throw regenError(path.error.point != undefined ?
                     "Wire turns back on itself at the highlighted point. Select mounts in order." :
                     "Minimum bend radius doesn't fit between the highlighted points. Move the mounts apart.",
                 ["mounts"]);
         }
-        opPolyline(context, id + "path", { "points" : path.points, "bendRadii" : makeArray(size(path.points) - 2, spec.bendRadius) });
-
-        // 3. The conductors, swept along it, as one part: a pair's each along its own path, lying flat at every mount
-        const startDirection = normalize(path.points[1] - path.points[0]);
-        // At the start the pair lies with its first conductor toward its terminal, if apart
-        const startSide = ends.from.terminals == undefined ? ends.from.frame.xAxis : ends.from.terminals[0] - ends.from.terminals[1];
-        const startAcross = normalize(startSide - startDirection * dot(startSide, startDirection));
-        var conductorPaths = size(spec.colors) == 1 ? [path.points] :
-            pairConductorPaths(path, startAcross, flatKeys, conductorSpacing(spec), CONDUCTOR_PATH_STEP);
-        // Each conductor on to its own terminal
+        // 3. The conductors along it; a failure shows the path it was building on
         var splitLength = 0 * meter;
-        if (size(spec.colors) == 2)
+        const conductors = qCreatedBy(id, EntityType.BODY)->qBodyType(BodyType.SOLID);
+        try
         {
-            for (var end in [ends.from, ends.to])
-            {
-                if (end.terminals == undefined)
-                {
-                    continue;
-                }
-                const atStart = end == ends.from;
-                var longest = 0 * meter;
-                for (var i in [0, 1])
-                {
-                    const points = conductorPaths[i];
-                    longest = max(longest, norm(end.terminals[i] - (atStart ? points[0] : points[size(points) - 1])));
-                    conductorPaths[i] = atStart ? concatenateArrays([[end.terminals[i]], points]) : append(points, end.terminals[i]);
-                }
-                splitLength += longest;
-            }
-        }
-        for (var i, conductorColor in spec.colors)
-        {
-            const conductorId = id + ("conductor" ~ i);
-            var pathEdges = qCreatedBy(id + "path", EntityType.EDGE);
-            var startTangent = startDirection;
+            opPolyline(context, id + "path", { "points" : path.points, "bendRadii" : makeArray(size(path.points) - 2, spec.bendRadius) });
+
+            // A pair's conductors each along its own path, lying flat at every mount
+            const startDirection = normalize(path.points[1] - path.points[0]);
+            // At the start the pair lies with its first conductor toward its terminal, if apart
+            const startSide = ends.from.terminals == undefined ? ends.from.frame.xAxis : ends.from.terminals[0] - ends.from.terminals[1];
+            const startAcross = normalize(startSide - startDirection * dot(startSide, startDirection));
+            var conductorPaths = size(spec.colors) == 1 ? [path.points] :
+                pairConductorPaths(path, startAcross, flatKeys, conductorSpacing(spec), CONDUCTOR_PATH_STEP);
+            // Each conductor on to its own terminal
             if (size(spec.colors) == 2)
             {
-                opFitSpline(context, conductorId + "spline", { "points" : conductorPaths[i] });
-                pathEdges = qCreatedBy(conductorId + "spline", EntityType.EDGE);
-                startTangent = normalize(conductorPaths[i][1] - conductorPaths[i][0]);
+                for (var end in [ends.from, ends.to])
+                {
+                    if (end.terminals == undefined)
+                    {
+                        continue;
+                    }
+                    const atStart = end == ends.from;
+                    var longest = 0 * meter;
+                    for (var i in [0, 1])
+                    {
+                        const points = conductorPaths[i];
+                        longest = max(longest, norm(end.terminals[i] - (atStart ? points[0] : points[size(points) - 1])));
+                        conductorPaths[i] = atStart ? concatenateArrays([[end.terminals[i]], points]) : append(points, end.terminals[i]);
+                    }
+                    splitLength += longest;
+                }
             }
-            const sketch = newSketchOnPlane(context, conductorId + "sketch", { "sketchPlane" : plane(conductorPaths[i][0], startTangent) });
-            skCircle(sketch, "conductor", { "center" : vector(0, 0) * meter, "radius" : spec.conductorDiameter / 2 });
-            skSolve(sketch);
-            opSweep(context, conductorId + "sweep", { "profiles" : qSketchRegion(conductorId + "sketch"), "path" : pathEdges });
-            setProperty(context, {
-                        "entities" : qCreatedBy(conductorId + "sweep", EntityType.FACE),
-                        "propertyType" : PropertyType.APPEARANCE,
-                        "value" : conductorColor
-                    });
+            for (var i, conductorColor in spec.colors)
+            {
+                const conductorId = id + ("conductor" ~ i);
+                var pathEdges = qCreatedBy(id + "path", EntityType.EDGE);
+                var startTangent = startDirection;
+                if (size(spec.colors) == 2)
+                {
+                    opFitSpline(context, conductorId + "spline", { "points" : conductorPaths[i] });
+                    pathEdges = qCreatedBy(conductorId + "spline", EntityType.EDGE);
+                    startTangent = normalize(conductorPaths[i][1] - conductorPaths[i][0]);
+                }
+                const sketch = newSketchOnPlane(context, conductorId + "sketch", { "sketchPlane" : plane(conductorPaths[i][0], startTangent) });
+                skCircle(sketch, "conductor", { "center" : vector(0, 0) * meter, "radius" : spec.conductorDiameter / 2 });
+                skSolve(sketch);
+                opSweep(context, conductorId + "sweep", { "profiles" : qSketchRegion(conductorId + "sketch"), "path" : pathEdges });
+                setProperty(context, {
+                            "entities" : qCreatedBy(conductorId + "sweep", EntityType.FACE),
+                            "propertyType" : PropertyType.APPEARANCE,
+                            "value" : conductorColor
+                        });
+            }
+            // The wire's only solid: a pair's union may keep either conductor's identity
+            if (size(spec.colors) == 2)
+            {
+                opBoolean(context, id + "union", { "tools" : conductors, "operationType" : BooleanOperationType.UNION });
+            }
         }
-        // The wire's only solid: a pair's union may keep either conductor's identity
-        const conductors = qCreatedBy(id, EntityType.BODY)->qBodyType(BodyType.SOLID);
-        if (size(spec.colors) == 2)
+        catch (error)
         {
-            opBoolean(context, id + "union", { "tools" : conductors, "operationType" : BooleanOperationType.UNION });
+            showPath(context, id, path.points);
+            throw regenError("Failed to build the wire along the highlighted path: " ~ toString(error), ["from", "to"]);
         }
 
         // 4. Its name, lengths, mass, and the mounts it's through
@@ -286,6 +295,26 @@ function endsOf(context is Context, definition is map, parameter is string) retu
         throw regenError("The highlighted part or point isn't a device, motor or port.", [parameter], selection);
     }
     return [{ "frame" : evMateConnector(context, { "mateConnector" : selection }) } as PortEnd];
+}
+
+/**
+ * Shows the wire's path, unbent, and any error points, highlighted as the feature's error.
+ */
+function showPath(context is Context, id is Id, points is array)
+{
+    var distinct = [points[0]];
+    for (var point in points)
+    {
+        if (!tolerantEquals(point, distinct[size(distinct) - 1]))
+        {
+            distinct = append(distinct, point);
+        }
+    }
+    if (size(distinct) > 1)
+    {
+        opPolyline(context, id + "errorPath", { "points" : distinct });
+    }
+    setErrorEntities(context, id, { "entities" : qUnion([qCreatedBy(id + "errorPath", EntityType.EDGE), qCreatedBy(id, EntityType.VERTEX)]) });
 }
 
 /**

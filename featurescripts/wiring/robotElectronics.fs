@@ -126,7 +126,19 @@ export const robotElectronics = defineFeature(function(context is Context, id is
             throw regenError("Add connectors to the bulkhead.", ["connectors"]);
         }
         const partStudio = isFromPartStudio(definition) ? definition.devicePartStudio : libraryPartStudio(definition.device);
-        const defined = partStudio == undefined ? undefined : readDeviceDefinition(context, id + "definition", partStudio);
+        var defined;
+        if (partStudio != undefined)
+        {
+            try
+            {
+                defined = readDeviceDefinition(context, id + "definition", partStudio);
+            }
+            catch (error)
+            {
+                throw regenError(error is map && error.customMessage is string ? error.customMessage : "Failed to read the device's definition: " ~ toString(error),
+                    [isFromPartStudio(definition) ? "devicePartStudio" : "device"]);
+            }
+        }
 
         var plane = getLocationPlane(context, definition);
         plane = applyAngleReference(context, definition, plane);
@@ -167,7 +179,14 @@ export const robotElectronics = defineFeature(function(context is Context, id is
 
         if (defined != undefined && definition.includeModel)
         {
-            placeDeviceModel(context, id + "model", partStudio, toWorld(frame) * fromWorld(defined.frame));
+            try
+            {
+                placeDeviceModel(context, id + "model", partStudio, toWorld(frame) * fromWorld(defined.frame));
+            }
+            catch (error)
+            {
+                throw regenError("Failed to bring in the device's model: " ~ toString(error), ["includeModel"]);
+            }
             setAttribute(context, {
                         "entities" : qCreatedBy(id + "model", EntityType.BODY)->qBodyType(BodyType.SOLID),
                         "name" : DEVICE_ATTRIBUTE,
