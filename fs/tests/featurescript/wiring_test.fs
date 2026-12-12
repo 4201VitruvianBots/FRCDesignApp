@@ -134,6 +134,21 @@ export function testPairLiesFlatAtAMount()
     expectTolerantEquals(abs(dot(normalize(paths[0][half] - paths[1][half]), vector(0, 1, 0))), cos(45 * degree));
 }
 
+export function testTouchingBendsSampleEachPointOnce()
+{
+    // The bends at (2, 0) and (2, 1) meet with no straight between them, as a bend split in parts does
+    const path = bentPath([vector(0, 0, 0) * inch, vector(2, 0, 0) * inch, vector(2, 1, 0) * inch, vector(0, 1, 0) * inch], 0.5 * inch);
+    expectTrue(path.error == undefined, "the bends fit");
+    const key = { "position" : vector(2, 0.5, 0) * inch, "across" : vector(0, 0, 1) } as FlatKey;
+    const centerline = centerlineSamples(path, vector(0, 0, 1), [key], 0.25 * inch);
+    const samples = centerline.samples;
+    for (var i = 1; i < size(samples); i += 1)
+    {
+        expectTrue(!tolerantEquals(samples[i].position, samples[i - 1].position), "samples " ~ (i - 1) ~ " and " ~ i ~ " differ");
+    }
+    expectTolerantEquals(samples[centerline.keyIndices[0]].position, key.position);
+}
+
 export function testPairKeepsItsSpacingRoundABend()
 {
     const path = bentPath([vector(0, 0, 0) * inch, vector(5, 0, 0) * inch, vector(5, 5, 3) * inch], 1 * inch);

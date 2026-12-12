@@ -560,7 +560,8 @@ export function centerlineSamples(path is WirePath, lateral is Vector, keys is a
         // The straight segment, with any key on it
         const lineLength = norm(lineEnd - current);
         const count = max(1, ceil(lineLength / step));
-        var parameters = mapArray(range(0, count - 1), k => k / count);
+        // A bend split in parts leaves no straight between them: the bend's first sample is this point
+        var parameters = tolerantEqualsZero(lineLength) ? [] : mapArray(range(0, count - 1), k => k / count);
         while (size(keyIndices) < size(keys))
         {
             const key = keys[size(keyIndices)];
@@ -568,6 +569,11 @@ export function centerlineSamples(path is WirePath, lateral is Vector, keys is a
             if (t < 0 || t > 1 || !tolerantEquals(current + incoming * lineLength * t, key.position))
             {
                 break;
+            }
+            if (tolerantEqualsZero(lineLength))
+            {
+                keyIndices = append(keyIndices, size(samples));
+                continue;
             }
             parameters = append(filter(parameters, p => !tolerantEquals(p * lineLength, t * lineLength)), t);
             parameters = sort(parameters, function(a, b)

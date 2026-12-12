@@ -135,7 +135,7 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
         const conductors = qCreatedBy(id, EntityType.BODY)->qBodyType(BodyType.SOLID);
         try
         {
-            opPolyline(context, id + "path", { "points" : path.points, "bendRadii" : makeArray(size(path.points) - 2, spec.bendRadius) });
+            routePath(context, id + "path", route.pieces);
 
             // A pair's conductors each along its own path, lying flat at every mount
             const startDirection = normalize(path.points[1] - path.points[0]);
@@ -337,6 +337,38 @@ function endsOf(context is Context, definition is map, parameter is string) retu
 /**
  * Shows the wire's path, unbent, and any error points, highlighted as the feature's error.
  */
+/**
+ * The route's centerline as edges: a line for each straight, an arc for each bend.
+ */
+function routePath(context is Context, id is Id, pieces is array)
+{
+    for (var i, piece in pieces)
+    {
+        const pieceId = id + ("piece" ~ i);
+        if (!isBend(piece))
+        {
+            if (!tolerantEquals(piece.start, piece.end))
+            {
+                opPolyline(context, pieceId, { "points" : [piece.start, piece.end] });
+            }
+            continue;
+        }
+        if (tolerantEqualsZero(piece.angle))
+        {
+            continue;
+        }
+        const outward = piece.start - piece.center;
+        const radius = norm(outward);
+        const sketch = newSketchOnPlane(context, pieceId, { "sketchPlane" : plane(piece.center, piece.axis, outward / radius) });
+        const at = function(angle)
+            {
+                return vector(cos(angle), sin(angle)) * radius;
+            };
+        skArc(sketch, "bend", { "start" : at(0 * radian), "mid" : at(piece.angle / 2), "end" : at(piece.angle) });
+        skSolve(sketch);
+    }
+}
+
 function showPath(context is Context, id is Id, points is array)
 {
     const distinct = distinctPoints(points);
