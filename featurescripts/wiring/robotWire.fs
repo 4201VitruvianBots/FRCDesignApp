@@ -13,6 +13,12 @@ const BEND_RADIUS_BOUNDS = { (meter) : [1e-5, 0.01, 500], (inch) : 0.375, (milli
 // Fine enough that the fitted splines follow the bends and twist closely
 const CONDUCTOR_PATH_STEP = 5 * millimeter;
 
+// Every wire type but a cable sold whole (`hasGauge`)
+predicate hasGaugeChoice(definition is map)
+{
+    definition.wireType != WireType.ETHERNET;
+}
+
 predicate isCustomSize(definition is map)
 {
     definition.customSize;
@@ -38,6 +44,12 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
 
         annotation { "Name" : "Wire type", "UIHint" : ["REMEMBER_PREVIOUS_VALUE"] }
         definition.wireType is WireType;
+
+        if (hasGaugeChoice(definition))
+        {
+            annotation { "Name" : "Gauge", "UIHint" : ["REMEMBER_PREVIOUS_VALUE"] }
+            definition.gauge is WireGauge;
+        }
 
         annotation { "Name" : "Mounts", "Item name" : "mount", "Item label template" : "#mount" }
         definition.mounts is array;
@@ -67,9 +79,11 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
         }
     }
     {
-        var spec = wireSpec(definition.wireType);
+        var spec = wireSpec(definition.wireType, definition.gauge);
         if (isCustomSize(definition))
         {
+            // The same materials, at the custom size
+            spec.linearDensity *= (definition.conductorDiameter / spec.conductorDiameter) ^ 2;
             spec.conductorDiameter = definition.conductorDiameter;
             spec.bendRadius = definition.bendRadius;
         }
@@ -156,17 +170,32 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
                     });
         }
 
-        // 4. Its name, length, and the mounts it's through
+        // 4. Its name, lengths, mass, and the mounts it's through
         const length = path.length + from.extraLength + to.extraLength;
-        setProperty(context, { "entities" : conductors, "propertyType" : PropertyType.NAME, "value" : spec.name ~ ": " ~ from.name ~ " to " ~ to.name });
+        const record = {
+                "name" : spec.name ~ ": " ~ from.name ~ " to " ~ to.name,
+                "wireType" : definition.wireType,
+                "gauge" : spec.gauge ?? "",
+                "from" : from.name,
+                "to" : to.name,
+                "length" : length,
+                "cutLength" : cutLength(length, from.deviceLead, to.deviceLead),
+                "mass" : spec.linearDensity * length
+            } as WireRecord;
+        setProperty(context, { "entities" : conductors, "propertyType" : PropertyType.NAME, "value" : record.name });
         setProperty(context, { "entities" : conductors, "propertyType" : PropertyType.APPEARANCE, "value" : spec.colors[0] });
-        setProperty(context, { "entities" : conductors, "propertyType" : PropertyType.DESCRIPTION, "value" : "Length " ~ lengthText(length) });
-        setAttribute(context, { "entities" : conductors, "name" : WIRE_ATTRIBUTE, "attribute" : { "wireType" : definition.wireType, "length" : length } });
+        setProperty(context, {
+                    "entities" : conductors,
+                    "propertyType" : PropertyType.DESCRIPTION,
+                    "value" : "Length " ~ lengthText(record.length) ~ ", cut " ~ lengthText(record.cutLength)
+                });
+        setProperty(context, { "entities" : conductors, "propertyType" : PropertyType.MASS_OVERRIDE, "value" : record.mass });
+        setAttribute(context, { "entities" : conductors, "name" : WIRE_ATTRIBUTE, "attribute" : record });
         for (var i, item in definition.mounts)
         {
             setAttribute(context, { "entities" : item.mount, "name" : MOUNTED_WIRES_ATTRIBUTE, "attribute" : mountedWires[i] });
         }
-        reportFeatureInfo(context, id, "Wire length " ~ lengthText(length) ~ ".");
+        reportFeatureInfo(context, id, "Wire length " ~ lengthText(record.length) ~ ", cut length " ~ lengthText(record.cutLength) ~ ".");
 
         cleanup(context, id + "delete", qUnion([
                         qCreatedBy(id + "path", EntityType.BODY),
@@ -185,7 +214,8 @@ export function lengthText(length is ValueWithUnits) returns string
 }
 
 /**
- * One end of the wire: the selected mate connector, with its port's lead and extra length if it's a device's port.
+ * One end of the wire: the selected mate connector, with its port's lead, extra length and device lead if it's a
+ * device's port.
  */
 function wireEndOf(context is Context, definition is map, parameter is string) returns map
 {
@@ -203,6 +233,7 @@ function wireEndOf(context is Context, definition is map, parameter is string) r
     return {
             "end" : { "position" : frame.origin, "direction" : frame.zAxis, "leadLength" : wiringPort == undefined ? definition.leadLength : wiringPort.leadLength } as WireEnd,
             "extraLength" : wiringPort == undefined ? 0 * meter : wiringPort.extraLength,
+            "deviceLead" : wiringPort == undefined ? 0 * meter : wiringPort.deviceLead,
             "name" : wiringPort == undefined ? "mate connector" : wiringPort.device ~ " " ~ wiringPort.port
         };
 }

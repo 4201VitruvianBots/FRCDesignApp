@@ -2,7 +2,7 @@
 
 Routes one cable between two ports (or any two mate connectors), through wire mounts, with straight runs and bends no
 tighter than its minimum bend radius, and builds it as one part: two conductors side by side for CAN and power, one
-for Ethernet, in the wire type's colors (see `wiring.md`).
+for Ethernet, in the wire type's colors, at its gauge, with its mass (see `wiring.md`).
 
 ## Changelog
 
@@ -16,7 +16,8 @@ Unreleased.
 | Route a wire between two devices' ports, through wire mounts. `<CREDIT>` | feature description |
 | How far the wire runs straight out of a mate connector that isn't a device's port. | Lead length's description |
 | `<wire type>: <from device> <port> to <to device> <port>` (`mate connector` for one that isn't a port) | the part's name |
-| `Length <in.> in. (<mm> mm)` | the part's description |
+| `Length <in.> in. (<mm> mm), cut <in.> in. (<mm> mm)` | the part's description |
+| its length times its mass per length | the part's mass |
 
 ### Errors, warnings, and info
 
@@ -28,14 +29,15 @@ Unreleased.
 | Selected mate connector is not a wire mount. | error | a mount without `wiringMount` | the mount | none |
 | Wire turns back on itself at the highlighted point. Select mounts in order. | error | a corner turns 180° | `mounts`, the point | none |
 | Minimum bend radius doesn't fit between the highlighted points. Move the mounts apart. | error | a segment shorter than its bends | `mounts`, its ends | `SWEEP_PATH_FAILED`'s kind |
-| Wire length `<length>`. | info | always | | none |
+| Wire length `<length>`, cut length `<length>`. | info | always | | none |
 
 ## How it works
 
 1. **Editing logic** (`robotWireEditLogic`): when From or To changes to a port, sets Wire type to the port's.
 2. **Body**:
-   1. The ends (`wireEndOf`): each mate connector's origin and z axis, with its port's lead and extra length, or Lead
-      length and none for a plain mate connector.
+   1. The cable (`wireSpec`): its type at Gauge, or Custom size's diameter and bend radius (its mass per length
+      scaled to the custom diameter). The ends (`wireEndOf`): each mate connector's origin and z axis, with its port's
+      lead, extra length and device lead, or Lead length and none for a plain mate connector.
    2. Each mount's waypoint: on the part (half a conductor above its mate connector), beside the wires already
       through it (`nextMountOffset`, along the mount's y), running along its x.
    3. The path (`wirePath`): the ends' leads, then each waypoint's straight run, turned toward the next waypoint and
@@ -48,8 +50,9 @@ Unreleased.
       direction carried round each bend without twisting, then twisted evenly between mounts so the pair lies flat
       across each mount (the least twist, either conductor first), and fitted with a spline (`opFitSpline`). At the
       start the pair lies along the From mate connector's x axis. The two are unioned into one part.
-   6. The part's name, color, description (its length plus both ports' extra lengths) and `wiringWire` attribute; each
-      mount's `wiringMountedWires` gets this wire.
+   6. Its `WireRecord`: its length (the path plus both ports' extra lengths), cut length (less both device leads) and
+      mass. The part's name, color, description, mass and `wiringWire` attribute come from it; each mount's
+      `wiringMountedWires` gets this wire.
    7. The path and sketches are deleted.
 
 No `try`s in the body. Editing logic reads the port's attribute in a `try silent`, as it mustn't throw while the dialog

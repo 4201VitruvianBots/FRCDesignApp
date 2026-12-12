@@ -18,14 +18,85 @@ export enum WireType
     ETHERNET
 }
 
+export enum WireGauge
+{
+    annotation { "Name" : "Wire type's default" }
+    DEFAULT,
+    annotation { "Name" : "4 AWG" }
+    AWG4,
+    annotation { "Name" : "6 AWG" }
+    AWG6,
+    annotation { "Name" : "8 AWG" }
+    AWG8,
+    annotation { "Name" : "10 AWG" }
+    AWG10,
+    annotation { "Name" : "12 AWG" }
+    AWG12,
+    annotation { "Name" : "14 AWG" }
+    AWG14,
+    annotation { "Name" : "16 AWG" }
+    AWG16,
+    annotation { "Name" : "18 AWG" }
+    AWG18,
+    annotation { "Name" : "20 AWG" }
+    AWG20,
+    annotation { "Name" : "22 AWG" }
+    AWG22,
+    annotation { "Name" : "24 AWG" }
+    AWG24
+}
+
 /**
- * A wire type's cable.
+ * Each gauge's number, and its insulated diameter. The diameters are placeholders, typical of silicone-insulated
+ * wire, not from a datasheet.
+ */
+export const GAUGES = {
+        WireGauge.AWG4 : { "number" : 4, "insulatedDiameter" : 8.8 * millimeter },
+        WireGauge.AWG6 : { "number" : 6, "insulatedDiameter" : 7.5 * millimeter },
+        WireGauge.AWG8 : { "number" : 8, "insulatedDiameter" : 5.8 * millimeter },
+        WireGauge.AWG10 : { "number" : 10, "insulatedDiameter" : 4.3 * millimeter },
+        WireGauge.AWG12 : { "number" : 12, "insulatedDiameter" : 3.5 * millimeter },
+        WireGauge.AWG14 : { "number" : 14, "insulatedDiameter" : 3 * millimeter },
+        WireGauge.AWG16 : { "number" : 16, "insulatedDiameter" : 2.4 * millimeter },
+        WireGauge.AWG18 : { "number" : 18, "insulatedDiameter" : 2 * millimeter },
+        WireGauge.AWG20 : { "number" : 20, "insulatedDiameter" : 1.7 * millimeter },
+        WireGauge.AWG22 : { "number" : 22, "insulatedDiameter" : 1.5 * millimeter },
+        WireGauge.AWG24 : { "number" : 24, "insulatedDiameter" : 1.3 * millimeter }
+    };
+
+export const COPPER_DENSITY = 8.96 * gram / centimeter ^ 3;
+// A placeholder, typical of silicone rubber
+export const INSULATION_DENSITY = 1.2 * gram / centimeter ^ 3;
+
+/**
+ * A bare conductor's diameter, by the AWG definition: 0.005 in. at 36 AWG, 92 times that at 0000 AWG, geometrically
+ * in between.
+ */
+export function awgDiameter(gaugeNumber is number) returns ValueWithUnits
+{
+    return 0.005 * inch * 92 ^ ((36 - gaugeNumber) / 39);
+}
+
+/**
+ * The mass of a length of one insulated conductor: its copper and its insulation.
+ */
+export function conductorLinearDensity(gaugeNumber is number, insulatedDiameter is ValueWithUnits) returns ValueWithUnits
+{
+    const copper = PI * (awgDiameter(gaugeNumber) / 2) ^ 2;
+    const insulation = PI * (insulatedDiameter / 2) ^ 2 - copper;
+    return copper * COPPER_DENSITY + insulation * INSULATION_DENSITY;
+}
+
+/**
+ * A wire type's cable, at its gauge.
  *
  * @param value {{
  *      @field name {string} : What wire parts are named with.
+ *      @field gauge {string} : @optional Its gauge's name (`"12 AWG"`), for the wire table; none for a cable sold whole.
  *      @field conductorDiameter {ValueWithUnits} : Each conductor's diameter, over its insulation.
  *      @field colors {array} : One `Color` per conductor: one for a round cable, two for a pair.
  *      @field bendRadius {ValueWithUnits} : The minimum bend radius of the cable's centerline.
+ *      @field linearDensity {ValueWithUnits} : The whole cable's mass per length.
  * }}
  */
 export type WireSpec typecheck canBeWireSpec;
@@ -34,10 +105,12 @@ export predicate canBeWireSpec(value)
 {
     value is map;
     value.name is string;
+    value.gauge == undefined || value.gauge is string;
     isLength(value.conductorDiameter);
     value.colors is array;
     size(value.colors) == 1 || size(value.colors) == 2;
     isLength(value.bendRadius);
+    value.linearDensity is ValueWithUnits;
 }
 
 export const CAN_YELLOW = color(240 / 255, 200 / 255, 30 / 255);
@@ -46,24 +119,64 @@ export const WIRE_RED = color(200 / 255, 30 / 255, 30 / 255);
 export const WIRE_BLACK = color(40 / 255, 40 / 255, 40 / 255);
 export const ETHERNET_BLUE = color(40 / 255, 90 / 255, 200 / 255);
 
-// Placeholders, not measured: typical silicone-insulated wire, with bend radii of about 5 diameters (4 for Ethernet)
-export const WIRE_SPECS = {
-        WireType.CAN : { "name" : "CAN", "conductorDiameter" : 1.6 * millimeter, "colors" : [CAN_YELLOW, CAN_GREEN], "bendRadius" : 8 * millimeter },
-        WireType.POWER : { "name" : "Power", "conductorDiameter" : 3.5 * millimeter, "colors" : [WIRE_RED, WIRE_BLACK], "bendRadius" : 18 * millimeter },
-        WireType.BATTERY : { "name" : "Battery power", "conductorDiameter" : 7.5 * millimeter, "colors" : [WIRE_RED, WIRE_BLACK], "bendRadius" : 38 * millimeter },
-        WireType.ETHERNET : { "name" : "Ethernet", "conductorDiameter" : 6 * millimeter, "colors" : [ETHERNET_BLUE], "bendRadius" : 24 * millimeter }
+/**
+ * Each wire type: its conductors' colors, its default gauge (none for Ethernet, a cable sold whole, with its own size
+ * and mass), and its minimum bend radius in conductor diameters. Bend ratios and Ethernet's size and mass are
+ * placeholders.
+ */
+export const WIRE_TYPES = {
+        WireType.CAN : { "name" : "CAN", "colors" : [CAN_YELLOW, CAN_GREEN], "gauge" : WireGauge.AWG22, "bendRatio" : 5 },
+        WireType.POWER : { "name" : "Power", "colors" : [WIRE_RED, WIRE_BLACK], "gauge" : WireGauge.AWG12, "bendRatio" : 5 },
+        WireType.BATTERY : { "name" : "Battery power", "colors" : [WIRE_RED, WIRE_BLACK], "gauge" : WireGauge.AWG6, "bendRatio" : 5 },
+        WireType.ETHERNET : { "name" : "Ethernet", "colors" : [ETHERNET_BLUE], "conductorDiameter" : 6 * millimeter, "linearDensity" : 40 * gram / meter, "bendRatio" : 4 }
     };
+
+/**
+ * Whether a wire type is chosen by gauge: everything but a cable sold whole.
+ */
+export function hasGauge(wireType is WireType) returns boolean
+{
+    return WIRE_TYPES[wireType].gauge != undefined;
+}
+
+/**
+ * A wire type's cable at `gauge` (its own default for `WireGauge.DEFAULT`; ignored for a cable sold whole).
+ */
+export function wireSpec(wireType is WireType, gauge is WireGauge) returns WireSpec
+{
+    const wire = WIRE_TYPES[wireType];
+    if (wire.gauge == undefined)
+    {
+        return {
+                "name" : wire.name,
+                "conductorDiameter" : wire.conductorDiameter,
+                "colors" : wire.colors,
+                "bendRadius" : wire.conductorDiameter * wire.bendRatio,
+                "linearDensity" : wire.linearDensity
+            } as WireSpec;
+    }
+    const chosen = gauge == WireGauge.DEFAULT ? wire.gauge : gauge;
+    const gaugeSize = GAUGES[chosen];
+    return {
+            "name" : wire.name,
+            "gauge" : gaugeSize.number ~ " AWG",
+            "conductorDiameter" : gaugeSize.insulatedDiameter,
+            "colors" : wire.colors,
+            "bendRadius" : gaugeSize.insulatedDiameter * wire.bendRatio,
+            "linearDensity" : conductorLinearDensity(gaugeSize.number, gaugeSize.insulatedDiameter) * size(wire.colors)
+        } as WireSpec;
+}
+
+export function wireSpec(wireType is WireType) returns WireSpec
+{
+    return wireSpec(wireType, WireGauge.DEFAULT);
+}
 
 /**
  * How far apart a pair's conductors are, center to center: a little less than a diameter, so the two overlap and
  * sweep into one part.
  */
 export const PAIR_SPACING_RATIO = 0.9;
-
-export function wireSpec(wireType is WireType) returns WireSpec
-{
-    return WIRE_SPECS[wireType] as WireSpec;
-}
 
 /**
  * How far apart a cable's conductors are, center to center: 0 for a round cable.
@@ -97,7 +210,7 @@ export const MOUNT_ATTRIBUTE = "wiringMount";
 export const MOUNTED_WIRES_ATTRIBUTE = "wiringMountedWires";
 /** On the part a wire mount is on: `true`, so the mount holes feature can find it by history. */
 export const MOUNT_PART_ATTRIBUTE = "wiringMountPart";
-/** On a wire's part: a map of its type and length. */
+/** On a wire's part: a `WireRecord`. */
 export const WIRE_ATTRIBUTE = "wiringWire";
 
 /**
@@ -109,6 +222,7 @@ export const WIRE_ATTRIBUTE = "wiringWire";
  *      @field wireType {WireType} : The wire that plugs into it.
  *      @field leadLength {ValueWithUnits} : How far the wire runs straight out of the connector to its first tie-down.
  *      @field extraLength {ValueWithUnits} : Wire to add to the routed length for the crimp or connector.
+ *      @field deviceLead {ValueWithUnits} : How much of the wire is the device's own lead, which isn't cut.
  * }}
  */
 export type WiringPort typecheck canBeWiringPort;
@@ -121,6 +235,44 @@ export predicate canBeWiringPort(value)
     value.wireType is WireType;
     isLength(value.leadLength);
     isLength(value.extraLength);
+    isLength(value.deviceLead);
+}
+
+/**
+ * A wire's length to cut: its whole length less the devices' own leads at each end, or 0 where the leads reach.
+ */
+export function cutLength(length is ValueWithUnits, fromLead is ValueWithUnits, toLead is ValueWithUnits) returns ValueWithUnits
+{
+    return max(0 * meter, length - fromLead - toLead);
+}
+
+/**
+ * A wire, as Robot wire records it on its part, for the wire table.
+ *
+ * @param value {{
+ *      @field name {string} : The part's name.
+ *      @field wireType {WireType}
+ *      @field gauge {string} : Its gauge's name, or `""` for a cable sold whole.
+ *      @field from {string} : Its start's device and port.
+ *      @field to {string} : Its end's.
+ *      @field length {ValueWithUnits} : Along its path, plus both ports' extra lengths.
+ *      @field cutLength {ValueWithUnits} : What's cut: its length less the devices' own leads.
+ *      @field mass {ValueWithUnits}
+ * }}
+ */
+export type WireRecord typecheck canBeWireRecord;
+
+export predicate canBeWireRecord(value)
+{
+    value is map;
+    value.name is string;
+    value.wireType is WireType;
+    value.gauge is string;
+    value.from is string;
+    value.to is string;
+    isLength(value.length);
+    isLength(value.cutLength);
+    value.mass is ValueWithUnits;
 }
 
 /**

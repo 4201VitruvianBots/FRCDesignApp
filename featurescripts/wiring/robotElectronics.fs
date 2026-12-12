@@ -130,7 +130,8 @@ export const robotElectronics = defineFeature(function(context is Context, id is
                                 "port" : devicePort.name,
                                 "wireType" : devicePort.wireType,
                                 "leadLength" : devicePort.leadLength,
-                                "extraLength" : devicePort.extraLength
+                                "extraLength" : devicePort.extraLength,
+                                "deviceLead" : devicePort.deviceLead
                             } as WiringPort
                     });
         }

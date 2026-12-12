@@ -82,6 +82,7 @@ export predicate canBeDeviceSpec(value)
  *      @field direction {Vector} : Which way the wire leaves it, a unit vector.
  *      @field leadLength {ValueWithUnits} : How far the wire runs straight to its first tie-down.
  *      @field extraLength {ValueWithUnits} : Wire to add for the crimp or connector.
+ *      @field deviceLead {ValueWithUnits} : How much of the wire is the device's own lead, which isn't cut.
  * }}
  */
 export type DevicePort typecheck canBeDevicePort;
@@ -95,11 +96,29 @@ export predicate canBeDevicePort(value)
     is3dDirection(value.direction);
     isLength(value.leadLength);
     isLength(value.extraLength);
+    isLength(value.deviceLead);
 }
 
 function port(name is string, wireType is WireType, position is Vector, direction is Vector, leadLength is ValueWithUnits, extraLength is ValueWithUnits) returns map
 {
-    return { "name" : name, "wireType" : wireType, "position" : position, "direction" : normalize(direction), "leadLength" : leadLength, "extraLength" : extraLength };
+    return port(name, wireType, position, direction, leadLength, extraLength, 0 * meter);
+}
+
+/**
+ * A port on a device's own lead: `deviceLead` of the wire comes with the device.
+ */
+function port(name is string, wireType is WireType, position is Vector, direction is Vector, leadLength is ValueWithUnits, extraLength is ValueWithUnits,
+    deviceLead is ValueWithUnits) returns map
+{
+    return {
+            "name" : name,
+            "wireType" : wireType,
+            "position" : position,
+            "direction" : normalize(direction),
+            "leadLength" : leadLength,
+            "extraLength" : extraLength,
+            "deviceLead" : deviceLead
+        };
 }
 
 /**
@@ -128,8 +147,8 @@ export const ELECTRONICS_DEVICES = {
                 "screw" : "#10",
                 "pilotDiameter" : 0.75 * inch,
                 "ports" : [
-                    port("Power", WireType.POWER, vector(0, -1.2, 2.6) * inch, vector(0, -1, 0), 2 * inch, 1 * inch),
-                    port("CAN", WireType.CAN, vector(0.4, -1.2, 2.6) * inch, vector(0, -1, 0), 2 * inch, 1 * inch)
+                    port("Power", WireType.POWER, vector(0, -1.2, 2.6) * inch, vector(0, -1, 0), 2 * inch, 1 * inch, 12 * inch),
+                    port("CAN", WireType.CAN, vector(0.4, -1.2, 2.6) * inch, vector(0, -1, 0), 2 * inch, 1 * inch, 12 * inch)
                 ]
             },
         ElectronicsDevice.KRAKEN_X44 : {
@@ -138,8 +157,8 @@ export const ELECTRONICS_DEVICES = {
                 "screw" : "#10",
                 "pilotDiameter" : 0.75 * inch,
                 "ports" : [
-                    port("Power", WireType.POWER, vector(0, -1, 2) * inch, vector(0, -1, 0), 2 * inch, 1 * inch),
-                    port("CAN", WireType.CAN, vector(0.4, -1, 2) * inch, vector(0, -1, 0), 2 * inch, 1 * inch)
+                    port("Power", WireType.POWER, vector(0, -1, 2) * inch, vector(0, -1, 0), 2 * inch, 1 * inch, 12 * inch),
+                    port("CAN", WireType.CAN, vector(0.4, -1, 2) * inch, vector(0, -1, 0), 2 * inch, 1 * inch, 12 * inch)
                 ]
             },
         ElectronicsDevice.SYSTEMCORE : {

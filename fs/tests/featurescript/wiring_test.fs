@@ -2,6 +2,7 @@ FeatureScript 2960;
 import(path : "onshape/std/common.fs", version : "2960.0");
 import(path : "wiring/robotElectronics.fs", version : "");
 import(path : "wiring/robotWire.fs", version : "");
+import(path : "wiring/robotWireTable.fs", version : "");
 import(path : "testing.fs", version : "");
 
 function wireEnd(position is Vector, direction is Vector, lead is number) returns WireEnd
@@ -132,7 +133,8 @@ export function testPortFrameFollowsTheDevice()
             "position" : vector(1, 0, 0) * inch,
             "direction" : vector(1, 0, 0),
             "leadLength" : 1 * inch,
-            "extraLength" : 0 * inch
+            "extraLength" : 0 * inch,
+            "deviceLead" : 0 * inch
         } as DevicePort;
     const frame = portFrame(deviceFrame, devicePort);
     expectTolerantEquals(frame.origin, vector(1, 3, 3) * inch);
@@ -209,4 +211,46 @@ export function testSignedAngle()
 {
     expectTolerantEquals(signedAngle(vector(1, 0, 0), vector(0, 1, 0), vector(0, 0, 1)), 90 * degree);
     expectTolerantEquals(signedAngle(vector(1, 0, 0), vector(0, -1, 0), vector(0, 0, 1)), -90 * degree);
+}
+
+export function testAwgDiameters()
+{
+    // Published to 4 places (ASTM B258)
+    expectTolerantEquals(roundToPrecision(awgDiameter(10) / inch, 4), 0.1019);
+    expectTolerantEquals(roundToPrecision(awgDiameter(22) / inch, 4), 0.0253);
+}
+
+export function testGaugeDefaultsAndChoices()
+{
+    expectEqual(wireSpec(WireType.CAN).gauge, "22 AWG");
+    expectEqual(wireSpec(WireType.POWER, WireGauge.AWG10).gauge, "10 AWG");
+    expectEqual(wireSpec(WireType.ETHERNET, WireGauge.AWG10).gauge, undefined);
+    expectTrue(!hasGauge(WireType.ETHERNET), "Ethernet is sold whole");
+    // A pair weighs twice one conductor
+    const power = wireSpec(WireType.POWER, WireGauge.AWG12);
+    expectTolerantEquals(power.linearDensity, 2 * conductorLinearDensity(12, power.conductorDiameter));
+    expectTrue(wireSpec(WireType.POWER, WireGauge.AWG10).linearDensity > power.linearDensity, "thicker wire is heavier");
+    for (var gauge in keys(GAUGES))
+    {
+        expectTrue(GAUGES[gauge].insulatedDiameter > awgDiameter(GAUGES[gauge].number), toString(gauge) ~ "'s insulation is outside its copper");
+    }
+}
+
+export function testCutLength()
+{
+    expectTolerantEquals(cutLength(30 * inch, 12 * inch, 0 * inch), 18 * inch);
+    expectTolerantEquals(cutLength(20 * inch, 12 * inch, 12 * inch), 0 * inch);
+}
+
+export function testWireTableOrder()
+{
+    const record = { "name" : "b", "wireType" : WireType.CAN, "gauge" : "22 AWG", "from" : "x", "to" : "y", "length" : 1 * inch, "cutLength" : 1 * inch, "mass" : 1 * gram } as WireRecord;
+    var power = record;
+    power.wireType = WireType.POWER;
+    power.name = "a";
+    var earlier = record;
+    earlier.name = "a";
+    expectTrue(wireOrder(record, power) < 0, "CAN before power");
+    expectTrue(wireOrder(earlier, record) < 0, "by name within a type");
+    expectEqual(wireRowCells(record).gauge, "22 AWG");
 }
