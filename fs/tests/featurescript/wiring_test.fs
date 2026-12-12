@@ -84,10 +84,10 @@ export function testWiresLieSideBySideAtAMount()
     const can = cableWidth(wireSpec(WireType.CAN));
     const power = cableWidth(wireSpec(WireType.POWER));
     expectTolerantEquals(nextMountOffset([], can), 0 * meter);
-    const first = { "wire" : "a", "offset" : 0 * meter, "width" : can } as MountedWire;
+    const first = { "wire" : "a", "offset" : 0 * meter, "width" : can, "height" : can / 2 } as MountedWire;
     const offset = nextMountOffset([first], power);
     expectTolerantEquals(offset, can / 2 + power / 2);
-    const second = { "wire" : "b", "offset" : offset, "width" : power } as MountedWire;
+    const second = { "wire" : "b", "offset" : offset, "width" : power, "height" : power / 2 } as MountedWire;
     const hole = 0.25 * inch;
     const holes = zipTieHoleOffsets([first, second], hole, 0.25 * inch);
     expectTolerantEquals(holes[0], -can / 2 - hole / 2);
@@ -344,4 +344,33 @@ export function testMotorIsItsDevice()
     expectEqual(kraken.name, "Kraken X60");
     expectEqual(mapArray(freePorts(kraken, WireType.CAN, []), end => portKey(end.port)), ["motor1/CAN"]);
     expectEqual(motorDevice({ "key" : "motor2", "motor" : "Falcon 500", "frame" : frame } as MotorRecord), undefined);
+}
+
+export function testZipTieWrapsItsWires()
+{
+    const empty = zipTieLoop([], 0.25 * inch, 0.25 * inch, 0.125 * inch);
+    expectTolerantEquals(empty.low, -0.25 * inch);
+    expectTolerantEquals(empty.high, 0.25 * inch);
+    expectTolerantEquals(empty.top, ZIP_TIE_THICKNESS / 2);
+    expectTolerantEquals(empty.bottom, -0.125 * inch - ZIP_TIE_THICKNESS / 2);
+
+    const mounted = [
+        { "wire" : "a", "offset" : 0 * inch, "width" : 0.2 * inch, "height" : 0.1 * inch } as MountedWire,
+        { "wire" : "b", "offset" : 0.3 * inch, "width" : 0.3 * inch, "height" : 0.15 * inch } as MountedWire
+    ];
+    const loop = zipTieLoop(mounted, 0.25 * inch, 0.25 * inch, 0.125 * inch);
+    expectTolerantEquals(loop.low, -0.225 * inch);
+    expectTolerantEquals(loop.high, 0.575 * inch);
+    expectTolerantEquals(loop.top, 0.15 * inch + ZIP_TIE_THICKNESS / 2);
+}
+
+export function testPdpChannelSplitsToTerminals()
+{
+    const pdp = placedPdp("pdp", vector(0, 0, 0) * inch);
+    const channel = freePorts(pdp, WireType.POWER, [])[0];
+    expectEqual(channel.port.port, "Channel 1");
+    // Side by side across the way the wire leaves (+y), 0.3 in. apart, 0.5 in. behind where the pair starts
+    expectTolerantEquals(channel.frame.origin, vector(-3, 3, 0.75) * inch);
+    expectTolerantEquals(channel.terminals[0], vector(-3.15, 2.5, 0.75) * inch);
+    expectTolerantEquals(channel.terminals[1], vector(-2.85, 2.5, 0.75) * inch);
 }

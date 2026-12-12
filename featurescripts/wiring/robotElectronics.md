@@ -1,7 +1,7 @@
 # Robot electronics
 
 Places an electronics device at a sketch point: cuts its mounting holes into the part, and adds a mate connector for
-the device and one for each of its ports, which Robot wire routes between. The devices are in
+the device and a point at each of its ports, which Robot wire routes between. The devices are in
 `electronicsDevices.fs`; see `wiring.md` for how to add one. With Device from set to Part
 Studio, the device comes from a Part Studio defined with Robot device definition, and Include device model brings
 its parts in. A Bulkhead's connectors are listed in the dialog instead:
@@ -23,9 +23,9 @@ Unreleased.
 | String | Where |
 | --- | --- |
 | Robot electronics | feature name |
-| Cut an electronics device's mounting holes, and add mate connectors for it and its ports. `<CREDIT>` | feature description |
+| Cut an electronics device's mounting holes, and mark its ports for wiring. `<CREDIT>` | feature description |
 | `<device>` or `<device> (<label>)` | the device's mate connector's name |
-| `<device name> <port>` | each port's mate connector's name; a bulkhead's ports are `<connector> front` and `<connector> back` |
+| `<device name> <port>` | each port's point's name; a bulkhead's ports are `<connector> front` and `<connector> back` |
 
 ### Errors, warnings, and info
 
@@ -54,11 +54,11 @@ Unreleased.
    3. With a merge scope, the holes (`cutDeviceHoles`): the pilot, pass-through and screw holes sketched on the plane,
       extruded behind it that deep, and subtracted. The part reaching nearest the plane from behind
       (`nearestPartBehind`) owns the mate connectors.
-   4. The device's mate connector, on the plane, named for the device.
-   5. A mate connector per port (`portFrame`): at the port, its z axis the way the wire leaves, carrying a
-      `WiringPort` attribute.
+   4. The device's mate connector, on the plane, named for the device, carrying a `WiringDevice` attribute.
+   5. A point per port, carrying its `PortEnd` (`portEnd`): its frame (`portFrame`: at the port, z the way the wire
+      leaves), its `WiringPort`, and where a pair's conductors end, if apart.
    6. With Include device model, the device Part Studio's solid parts instantiated, moved from its frame there to the
-      placement (`placeDeviceModel`).
+      placement (`placeDeviceModel`), each carrying the `WiringDevice`.
    7. Sketches are deleted.
 3. **Manipulator change function**: `angleOffsetManipulatorChange`.
 

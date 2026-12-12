@@ -1,7 +1,8 @@
 # Robot wire mount
 
-Marks sketch points on a part as zip tie mounts: a mate connector at each, owned by the part, which Robot wire routes
-through and Robot wire mount holes cuts holes for (see `wiring.md`).
+Marks sketch points on a part as zip tie mounts: a mate connector at each, owned by the part, and a zip tie to pick
+it by, which Robot wire routes through and Robot wire mount holes cuts holes for and draws again around the wires
+(see `wiring.md`).
 
 ## Changelog
 
@@ -26,7 +27,10 @@ Unreleased.
 
 1. **Body**: for each point, its plane (`selectionPlane`), turned by Angle reference, Flip primary axis, Reorient
    secondary axis and Angle (the manipulator is on the first point). A mate connector there, owned by the part: z out
-   of the part, x along the wire. It carries a `WiringMount` attribute. The part is tagged `wiringMountPart`.
+   of the part, x along the wire. It carries a `WiringMount` attribute with its key. A zip tie there
+   (`buildZipTie`, `zipTieLoop` with no wires, under the wall found by `wallDepth`): a black band 2.5 mm wide and
+   1 mm thick, named "Zip tie", carrying a `ZipTie` attribute with the mount's key. The part is tagged
+   `wiringMountPart`.
 2. **Manipulator change function**: `angleOffsetManipulatorChange`.
 
 No `try`s.

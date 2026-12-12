@@ -95,6 +95,14 @@ export const robotDeviceDefinition = defineFeature(function(context is Context, 
 
             annotation { "Name" : "Device lead", "Description" : "How much of the wire comes with the device, which isn't cut." }
             isLength(item.deviceLead, DEVICE_LEAD_BOUNDS);
+
+            annotation { "Name" : "Red or yellow end", "Filter" : (EntityType.VERTEX && SketchObject.YES) || BodyType.MATE_CONNECTOR, "MaxNumberOfPicks" : 1,
+                        "Description" : "Where a pair's first conductor ends, if apart from the second." }
+            item.firstEnd is Query;
+
+            annotation { "Name" : "Black or green end", "Filter" : (EntityType.VERTEX && SketchObject.YES) || BodyType.MATE_CONNECTOR, "MaxNumberOfPicks" : 1,
+                        "Description" : "Where the second conductor ends." }
+            item.secondEnd is Query;
         }
     }
     {
@@ -130,7 +138,21 @@ export const robotDeviceDefinition = defineFeature(function(context is Context, 
                 throw regenError("Select a mate connector for each port.", ["ports[" ~ i ~ "].connector"]);
             }
             const frame = evMateConnector(context, { "mateConnector" : item.connector });
-            ports = append(ports, mergeMaps(item, { "frame" : frame }));
+            var port = mergeMaps(item, { "frame" : frame });
+            const hasFirst = !isQueryEmpty(context, item.firstEnd);
+            if (hasFirst != !isQueryEmpty(context, item.secondEnd))
+            {
+                throw regenError("Select both conductors' ends, or neither.", [hasFirst ? "ports[" ~ i ~ "].secondEnd" : "ports[" ~ i ~ "].firstEnd"]);
+            }
+            if (hasFirst)
+            {
+                port.terminals = [pointOf(context, item.firstEnd), pointOf(context, item.secondEnd)];
+                for (var terminal in port.terminals)
+                {
+                    addDebugLine(context, terminal, frame.origin, DebugColor.CYAN);
+                }
+            }
+            ports = append(ports, port);
             // Where the wire is first tied down
             addDebugLine(context, frame.origin, frame.origin + frame.zAxis * item.leadLength, DebugColor.CYAN);
             addDebugPoint(context, frame.origin + frame.zAxis * item.leadLength, DebugColor.CYAN);
@@ -146,6 +168,18 @@ export const robotDeviceDefinition = defineFeature(function(context is Context, 
                     "attribute" : { "spec" : spec, "frame" : deviceFrame(mountingFace) } as DeviceDefinition
                 });
     });
+
+/**
+ * A sketch point's or mate connector's position.
+ */
+function pointOf(context is Context, selection is Query) returns Vector
+{
+    if (!isQueryEmpty(context, selection->qBodyType(BodyType.MATE_CONNECTOR)))
+    {
+        return evMateConnector(context, { "mateConnector" : selection }).origin;
+    }
+    return evVertexPoint(context, { "vertex" : selection });
+}
 
 /**
  * A hole's center: a circle's, or a sketch point.

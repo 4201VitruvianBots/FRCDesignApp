@@ -13,9 +13,13 @@ export enum WireMountType
     ZIP_TIE
 }
 
+// What a zip tie is drawn at before any wire is through it, as Robot wire mount holes' defaults
+const EMPTY_HOLE_DIAMETER = 0.25 * inch;
+const EMPTY_WIDTH = 0.25 * inch;
+
 /**
- * Marks sketch points as places wires are tied down: a mate connector at each, on the part, which Robot wire routes
- * through and Robot wire mount holes cuts holes for.
+ * Marks sketch points as places wires are tied down: a mate connector at each, on the part, and a zip tie to pick it
+ * by, which Robot wire routes through and Robot wire mount holes cuts holes for.
  */
 annotation { "Feature Type Name" : "Robot wire mount",
         "Feature Type Description" : "Mark points where wires are tied down to a part." ~ CREDIT,
@@ -68,12 +72,16 @@ export const robotWireMount = defineFeature(function(context is Context, id is I
             plane = applyAngleOffset(definition, plane);
 
             const mountId = id + ("mount" ~ i);
-            opMateConnector(context, mountId, connectorDefinition(coordSystem(plane), definition.part));
+            const frame = coordSystem(plane);
+            const key = toString(mountId);
+            opMateConnector(context, mountId, connectorDefinition(frame, definition.part));
             setAttribute(context, {
                         "entities" : qCreatedBy(mountId, EntityType.BODY),
                         "name" : MOUNT_ATTRIBUTE,
-                        "attribute" : { "kind" : "zipTie" } as WiringMount
+                        "attribute" : { "kind" : "zipTie", "key" : key } as WiringMount
                     });
+            const depth = wallDepth(context, definition.part, frame) ?? 0 * meter;
+            buildZipTie(context, id + ("zipTie" ~ i), frame, zipTieLoop([], EMPTY_HOLE_DIAMETER, EMPTY_WIDTH, depth), key);
         }
         setAttribute(context, { "entities" : definition.part, "name" : MOUNT_PART_ATTRIBUTE, "attribute" : true });
     });

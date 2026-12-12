@@ -28,7 +28,8 @@ Unreleased.
    (`qMateConnectorsOfParts`); for each, the span its wires cover across it (`zipTieHoleOffsets`), and a hole each
    side, its edge at the span's edge, extruded through the wall under the mount (`wallDepth`: where a ray down from the
    mount leaves the part), so a tube's far wall stays whole. One subtraction per part. A mount with nothing of its part
-   under it is skipped.
+   under it is skipped. Then each mount's zip tie is deleted and drawn again (`zipTieLoop`, `buildZipTie`) through its
+   holes, over its highest wire.
 
 One `try`, around each part's boolean, which throws "Failed to cut the zip tie holes." showing the holes.
 

@@ -35,6 +35,7 @@ export const robotWireMountHoles = defineFeature(function(context is Context, id
             return;
         }
 
+        var zipTies = [];
         for (var i, part in parts)
         {
             const partId = id + ("part" ~ i);
@@ -50,6 +51,12 @@ export const robotWireMountHoles = defineFeature(function(context is Context, id
                     continue;
                 }
                 const mounted = getAttribute(context, { "entity" : mount, "name" : MOUNTED_WIRES_ATTRIBUTE }) ?? [];
+                const key = getAttribute(context, { "entity" : mount, "name" : MOUNT_ATTRIBUTE }).key;
+                zipTies = append(zipTies, {
+                            "frame" : frame,
+                            "key" : key,
+                            "loop" : zipTieLoop(mounted, definition.holeDiameter, definition.emptyWidth, depth)
+                        });
                 const sketch = newSketchOnPlane(context, holesId + "sketch", { "sketchPlane" : mountPlane });
                 for (var k, offset in zipTieHoleOffsets(mounted, definition.holeDiameter, definition.emptyWidth))
                 {
@@ -80,23 +87,16 @@ export const robotWireMountHoles = defineFeature(function(context is Context, id
             }
         }
 
+        // Each mount's zip tie, drawn again around its wires and through its holes
+        for (var i, zipTie in zipTies)
+        {
+            const drawn = qHasAttributeWithValue(ZIP_TIE_ATTRIBUTE, { "mount" : zipTie.key } as ZipTie);
+            if (!isQueryEmpty(context, drawn))
+            {
+                opDeleteBodies(context, id + ("deleteZipTie" ~ i), { "entities" : drawn });
+            }
+            buildZipTie(context, id + ("zipTie" ~ i), zipTie.frame, zipTie.loop, zipTie.key);
+        }
+
         cleanup(context, id + "delete", qCreatedBy(id, EntityType.BODY)->qSketchFilter(SketchObject.YES));
     });
-
-/**
- * How deep the wall under a mount is: to where a ray down from it leaves the part, so a tube's far wall isn't cut.
- */
-function wallDepth(context is Context, part is Query, frame is CoordSystem)
-{
-    const start = 1 * millimeter;
-    const hits = filter(evRaycast(context, {
-                        "entities" : part,
-                        "ray" : line(frame.origin + frame.zAxis * start, -frame.zAxis),
-                        "closest" : false
-                    }), hit => hit.entityType == EntityType.FACE);
-    if (size(hits) < 2)
-    {
-        return undefined;
-    }
-    return hits[1].distance - start;
-}

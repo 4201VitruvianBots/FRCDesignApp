@@ -5,14 +5,15 @@ tie holes. Use them in this order in a Part Studio:
 
 0. **Robot device definition**, once per kind of device, in the device's own Part Studio: marks its mounting
    face, holes and ports on its model (see "Defining a device").
-1. **Robot electronics**, once per device: cuts its mounting holes and adds a mate connector for the device and one
-   for each of its ports. A Kraken placed with Robot motor is a device too.
-2. **Robot wire mount**: marks sketch points on a part as zip tie mounts, each a mate connector.
+1. **Robot electronics**, once per device: cuts its mounting holes and adds a mate connector for the device and a
+   point at each of its ports. A Kraken placed with Robot motor is a device too.
+2. **Robot wire mount**: marks sketch points on a part as zip tie mounts, each a mate connector and a zip tie to
+   pick it by.
 3. **Robot wire**, once per cable: routes between two devices through mounts, and builds the cable as one part. Pick
-   a device, its model or a motor, and it takes the closest free port of the wire's type; pick a port's mate
-   connector to choose the port.
+   a device, its model or a motor, and it takes the closest free port of the wire's type; pick a port's point to
+   choose the port. A pair whose port has two terminals, like a PDP channel's + and -, splits to them.
 4. **Robot wire mount holes**, once, after the last wire: cuts each mount's two zip tie holes, spaced for the wires
-   through it.
+   through it, and draws its zip tie again around them.
 
 The **Robot wires** table lists every wire with its gauge, ends, length, cut length and mass: the cut list.
 
@@ -33,8 +34,9 @@ Everything goes through attributes, mostly on mate connectors, which later featu
 | `wiringDeviceDefinition` (`DEVICE_DEFINITION_ATTRIBUTE`) | a device definition's mate connector, in the device's Part Studio | Robot device definition | a `DeviceDefinition`: its `DeviceSpec` and its frame |
 | `wiringDevice` (`DEVICE_ATTRIBUTE`) | a device's mate connector, and its model's parts | Robot electronics | a `WiringDevice`: its key, name, `DeviceSpec` and frame |
 | `robotMotor` (`MOTOR_ATTRIBUTE`, `core/motorRecord.fs`) | a Robot motor's motor | Robot motor | a `MotorRecord`: its key, motor name and face's frame |
-| `wiringPort` (`PORT_ATTRIBUTE`) | a port's mate connector | Robot electronics | a `WiringPort`: device key and name, port, wire type, lead and extra length |
-| `wiringMount` (`MOUNT_ATTRIBUTE`) | a mount's mate connector | Robot wire mount | a `WiringMount`: its kind |
+| `wiringPort` (`PORT_ATTRIBUTE`) | a port's point | Robot electronics | a `PortEnd`: its frame, its `WiringPort` (device key and name, port, wire type, lead and extra length), and its terminals |
+| `wiringMount` (`MOUNT_ATTRIBUTE`) | a mount's mate connector | Robot wire mount | a `WiringMount`: its kind and key |
+| `wiringZipTie` (`ZIP_TIE_ATTRIBUTE`) | a mount's zip tie | Robot wire mount, Robot wire mount holes | a `ZipTie`: its mount's key |
 | `wiringMountPart` (`MOUNT_PART_ATTRIBUTE`) | the part mounts are on | Robot wire mount | `true` |
 | `wiringMountedWires` (`MOUNTED_WIRES_ATTRIBUTE`) | a mount's mate connector | Robot wire, added to by each | `MountedWire`s: where each wire lies across the mount, and its width |
 | `wiringWire` (`WIRE_ATTRIBUTE`) | a wire's part | Robot wire | a `WireRecord`: name, type, gauge, ends, length, cut length, mass, and the ports it ends at; the Robot wires table reads it |
@@ -67,11 +69,25 @@ electronics, from that Part Studio. No code changes.
        open, a cyan line shows each port's run and a point shows its tie-down.
      - **Extra length**: wire to add for the crimp or connector.
      - **Device lead**: how much of the wire comes with the device, such as a Kraken's own leads, which isn't cut.
+     - **Red or yellow end** and **Black or green end**: for a pair whose conductors end apart, like a PDP
+       channel's + and - or CAN's two terminals, a sketch point or mate connector where each ends. The pair runs
+       together from the port's mate connector and splits to them. Leave both empty for a plug.
 5. **Place it.** In a robot's Part Studio, add Robot electronics, set **Device from** to Part Studio, and pick the
    device's Part Studio. **Include device model** brings its parts in too, to check the fit.
 
 A device's Part Studio can be in another document: Robot electronics picks it like any Part Studio reference, and a
 new version of that document updates every robot that uses it.
+
+### Team device library
+
+Team 4201's document holds one Part Studio per device, each defined on the vendor's simplified model, for Robot
+electronics' list to place with its model. To add one:
+
+1. In Team 4201's document, add a Part Studio named for the device, in the `Devices` folder.
+2. Derive the device's simplified part into it (Insert > Derived) from its vendor's document, such as the
+   electronics models document. Use the simplified configuration where there is one.
+3. Define it as in "Defining a device", clicking its real holes and connectors.
+4. Tell Claude, which versions the document and adds the Part Studio to the list.
 
 ### Built-in devices
 
@@ -140,5 +156,7 @@ document. Then, in one Part Studio there:
 - Insulated diameters, insulation density, bend ratios (5 diameters, 4 for Ethernet), and Ethernet's size and mass
   are typical values, not from a datasheet. The AWG copper diameters and copper's density are exact.
 - Connectors add no mass.
+- At a To end with terminals, the pair may arrive crossed: only the From end sets which side each conductor is on.
+- A zip tie overlaps the wires through it until Robot wire mount holes draws it again.
 - It compiles in Team 4201's document, but no feature has run there yet. The evaluator doesn't model `opPolyline`, `opFitSpline`, `opSweep`, instantiating a
   Part Studio, face appearances or raycasts, so [Trying it in Onshape](#trying-it-in-onshape) is their first test.

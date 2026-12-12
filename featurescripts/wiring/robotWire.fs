@@ -26,7 +26,7 @@ predicate isCustomSize(definition is map)
 }
 
 // A device's parts, a motor's, or a mate connector
-const END_FILTER = (EntityType.BODY && BodyType.SOLID) || BodyType.MATE_CONNECTOR;
+const END_FILTER = (EntityType.BODY && (BodyType.SOLID || BodyType.POINT)) || BodyType.MATE_CONNECTOR;
 
 /**
  * Routes a wire between two devices' ports (or any mate connectors), through wire mounts, bent no tighter than its
@@ -41,11 +41,11 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
     precondition
     {
         annotation { "Name" : "From", "Filter" : END_FILTER, "MaxNumberOfPicks" : 1, "UIHint" : UIHint.INITIAL_FOCUS,
-                    "Description" : "A device, a motor, or a port's mate connector." }
+                    "Description" : "A device, a motor, a port's point, or a mate connector." }
         definition.from is Query;
 
         annotation { "Name" : "To", "Filter" : END_FILTER, "MaxNumberOfPicks" : 1,
-                    "Description" : "A device, a motor, or a port's mate connector." }
+                    "Description" : "A device, a motor, a port's point, or a mate connector." }
         definition.to is Query;
 
         annotation { "Name" : "Wire type", "UIHint" : ["REMEMBER_PREVIOUS_VALUE"] }
@@ -61,7 +61,8 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
         definition.mounts is array;
         for (var mount in definition.mounts)
         {
-            annotation { "Name" : "Mount", "Filter" : BodyType.MATE_CONNECTOR, "MaxNumberOfPicks" : 1 }
+            annotation { "Name" : "Mount", "Filter" : (EntityType.BODY && BodyType.SOLID) || BodyType.MATE_CONNECTOR, "MaxNumberOfPicks" : 1,
+                        "Description" : "A zip tie, or its mount's mate connector." }
             mount.mount is Query;
         }
 
@@ -107,24 +108,19 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
         var waypoints = [];
         var mountedWires = [];
         var flatKeys = [];
+        var mounts = [];
         for (var i, item in definition.mounts)
         {
-            if (isQueryEmpty(context, item.mount))
-            {
-                throw regenError("Select a mount.", ["mounts[" ~ i ~ "].mount"]);
-            }
-            if (isQueryEmpty(context, item.mount->qHasAttribute(MOUNT_ATTRIBUTE)))
-            {
-                throw regenError("Selected mate connector is not a wire mount.", ["mounts[" ~ i ~ "].mount"], item.mount);
-            }
-            const frame = evMateConnector(context, { "mateConnector" : item.mount });
-            const mounted = getAttribute(context, { "entity" : item.mount, "name" : MOUNTED_WIRES_ATTRIBUTE }) ?? [];
+            const mount = mountOf(context, item.mount, "mounts[" ~ i ~ "].mount");
+            mounts = append(mounts, mount);
+            const frame = evMateConnector(context, { "mateConnector" : mount });
+            const mounted = getAttribute(context, { "entity" : mount, "name" : MOUNTED_WIRES_ATTRIBUTE }) ?? [];
             const offset = nextMountOffset(mounted, width);
             const across = cross(frame.zAxis, frame.xAxis);
             const position = frame.origin + frame.zAxis * spec.conductorDiameter / 2 + across * offset;
             waypoints = append(waypoints, { "position" : position, "run" : frame.xAxis } as WireWaypoint);
             flatKeys = append(flatKeys, { "position" : position, "across" : across } as FlatKey);
-            mountedWires = append(mountedWires, append(mounted, { "wire" : toString(id), "offset" : offset, "width" : width } as MountedWire));
+            mountedWires = append(mountedWires, append(mounted, { "wire" : toString(id), "offset" : offset, "width" : width, "height" : spec.conductorDiameter } as MountedWire));
         }
 
         // 2. The path
@@ -147,10 +143,32 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
 
         // 3. The conductors, swept along it, as one part: a pair's each along its own path, lying flat at every mount
         const startDirection = normalize(path.points[1] - path.points[0]);
-        const startFrame = ends.from.frame;
-        const startAcross = normalize(startFrame.xAxis - startDirection * dot(startFrame.xAxis, startDirection));
-        const conductorPaths = size(spec.colors) == 1 ? [path.points] :
+        // At the start the pair lies with its first conductor toward its terminal, if apart
+        const startSide = ends.from.terminals == undefined ? ends.from.frame.xAxis : ends.from.terminals[0] - ends.from.terminals[1];
+        const startAcross = normalize(startSide - startDirection * dot(startSide, startDirection));
+        var conductorPaths = size(spec.colors) == 1 ? [path.points] :
             pairConductorPaths(path, startAcross, flatKeys, conductorSpacing(spec), CONDUCTOR_PATH_STEP);
+        // Each conductor on to its own terminal
+        var splitLength = 0 * meter;
+        if (size(spec.colors) == 2)
+        {
+            for (var end in [ends.from, ends.to])
+            {
+                if (end.terminals == undefined)
+                {
+                    continue;
+                }
+                const atStart = end == ends.from;
+                var longest = 0 * meter;
+                for (var i in [0, 1])
+                {
+                    const points = conductorPaths[i];
+                    longest = max(longest, norm(end.terminals[i] - (atStart ? points[0] : points[size(points) - 1])));
+                    conductorPaths[i] = atStart ? concatenateArrays([[end.terminals[i]], points]) : append(points, end.terminals[i]);
+                }
+                splitLength += longest;
+            }
+        }
         for (var i, conductorColor in spec.colors)
         {
             const conductorId = id + ("conductor" ~ i);
@@ -180,7 +198,7 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
         }
 
         // 4. Its name, lengths, mass, and the mounts it's through
-        const length = path.length + from.extraLength + to.extraLength;
+        const length = path.length + splitLength + from.extraLength + to.extraLength;
         const record = {
                 "name" : spec.name ~ ": " ~ from.name ~ " to " ~ to.name,
                 "wireType" : definition.wireType,
@@ -201,9 +219,9 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
                 });
         setProperty(context, { "entities" : conductors, "propertyType" : PropertyType.MASS_OVERRIDE, "value" : record.mass });
         setAttribute(context, { "entities" : conductors, "name" : WIRE_ATTRIBUTE, "attribute" : record });
-        for (var i, item in definition.mounts)
+        for (var i, mount in mounts)
         {
-            setAttribute(context, { "entities" : item.mount, "name" : MOUNTED_WIRES_ATTRIBUTE, "attribute" : mountedWires[i] });
+            setAttribute(context, { "entities" : mount, "name" : MOUNTED_WIRES_ATTRIBUTE, "attribute" : mountedWires[i] });
         }
         reportFeatureInfo(context, id, "Wire length " ~ lengthText(record.length) ~ ", cut length " ~ lengthText(record.cutLength) ~ ".");
 
@@ -237,11 +255,11 @@ function endsOf(context is Context, definition is map, parameter is string) retu
     const port = getAttribute(context, { "entity" : selection, "name" : PORT_ATTRIBUTE });
     if (port != undefined)
     {
-        if (port.wireType != definition.wireType)
+        if (port.port.wireType != definition.wireType)
         {
             throw regenError("Wire type doesn't match the highlighted port.", [parameter, "wireType"], selection);
         }
-        return [{ "frame" : evMateConnector(context, { "mateConnector" : selection }), "port" : port } as PortEnd];
+        return [port as PortEnd];
     }
 
     var device = getAttribute(context, { "entity" : selection, "name" : DEVICE_ATTRIBUTE });
@@ -266,9 +284,36 @@ function endsOf(context is Context, definition is map, parameter is string) retu
 
     if (isQueryEmpty(context, selection->qBodyType(BodyType.MATE_CONNECTOR)))
     {
-        throw regenError("The highlighted part isn't a device or motor.", [parameter], selection);
+        throw regenError("The highlighted part or point isn't a device, motor or port.", [parameter], selection);
     }
     return [{ "frame" : evMateConnector(context, { "mateConnector" : selection }) } as PortEnd];
+}
+
+/**
+ * A mount's mate connector, from it or its zip tie.
+ */
+function mountOf(context is Context, selection is Query, parameter is string) returns Query
+{
+    if (isQueryEmpty(context, selection))
+    {
+        throw regenError("Select a mount.", [parameter]);
+    }
+    const zipTie = getAttribute(context, { "entity" : selection, "name" : ZIP_TIE_ATTRIBUTE });
+    if (zipTie != undefined)
+    {
+        for (var mount in evaluateQuery(context, qHasAttribute(MOUNT_ATTRIBUTE)->qBodyType(BodyType.MATE_CONNECTOR)))
+        {
+            if (getAttribute(context, { "entity" : mount, "name" : MOUNT_ATTRIBUTE }).key == zipTie.mount)
+            {
+                return mount;
+            }
+        }
+    }
+    if (isQueryEmpty(context, selection->qHasAttribute(MOUNT_ATTRIBUTE)))
+    {
+        throw regenError("Selected part is not a zip tie or wire mount.", [parameter], selection);
+    }
+    return selection;
 }
 
 /**
@@ -308,10 +353,10 @@ export function robotWireEditLogic(context is Context, id is Id, oldDefinition i
         if (oldDefinition == {} || oldDefinition[parameter] != definition[parameter])
         {
             // Editing logic mustn't throw while the dialog is filled in
-            const wiringPort = try silent(getAttribute(context, { "entity" : definition[parameter], "name" : PORT_ATTRIBUTE }));
-            if (wiringPort != undefined)
+            const port = try silent(getAttribute(context, { "entity" : definition[parameter], "name" : PORT_ATTRIBUTE }));
+            if (port != undefined)
             {
-                definition.wireType = wiringPort.wireType;
+                definition.wireType = port.port.wireType;
             }
         }
     }

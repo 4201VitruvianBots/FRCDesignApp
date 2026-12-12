@@ -202,7 +202,7 @@ export function connectorDefinition(frame is CoordSystem, owner) returns map
     return owner == undefined ? { "coordSystem" : frame } : { "coordSystem" : frame, "owner" : owner };
 }
 
-/** On a device's port mate connector: a `WiringPort`. */
+/** On a device's port point: a `PortEnd` (`electronicsDevices.fs`). */
 export const PORT_ATTRIBUTE = "wiringPort";
 /** On a wire mount's mate connector: a `WiringMount`. */
 export const MOUNT_ATTRIBUTE = "wiringMount";
@@ -293,6 +293,7 @@ export predicate canBeWireRecord(value)
  *
  * @param value {{
  *      @field kind {string} : `"zipTie"`, the only kind so far.
+ *      @field key {string} : Which mount it is, unique in the Part Studio; its zip tie's `ZipTie` has the same.
  * }}
  */
 export type WiringMount typecheck canBeWiringMount;
@@ -301,10 +302,11 @@ export predicate canBeWiringMount(value)
 {
     value is map;
     value.kind is string;
+    value.key is string;
 }
 
 /**
- * A wire through a mount: where it lies across the mount (along the mount's y axis), and how wide it is.
+ * A wire through a mount: where it lies across the mount (along the mount's y axis), and how wide and high it is.
  */
 export type MountedWire typecheck canBeMountedWire;
 
@@ -314,6 +316,7 @@ export predicate canBeMountedWire(value)
     value.wire is string;
     isLength(value.offset);
     isLength(value.width);
+    isLength(value.height);
 }
 
 /**
@@ -360,6 +363,88 @@ export function zipTieHoleOffsets(mounted is array, holeDiameter is ValueWithUni
 {
     const span = mountedSpan(mounted) ?? { "low" : -emptyWidth / 2, "high" : emptyWidth / 2 };
     return [span.low - holeDiameter / 2, span.high + holeDiameter / 2];
+}
+
+/** On a zip tie: a `ZipTie`. */
+export const ZIP_TIE_ATTRIBUTE = "wiringZipTie";
+
+/**
+ * A zip tie, drawn at a mount, which picks the mount in Robot wire.
+ *
+ * @param value {{
+ *      @field mount {string} : Its mount's `WiringMount` key.
+ * }}
+ */
+export type ZipTie typecheck canBeZipTie;
+
+export predicate canBeZipTie(value)
+{
+    value is map;
+    value.mount is string;
+}
+
+/** A small zip tie's band: 2.5 mm wide (along the wire) and 1 mm thick. */
+export const ZIP_TIE_WIDTH = 2.5 * millimeter;
+export const ZIP_TIE_THICKNESS = 1 * millimeter;
+
+/**
+ * Where a zip tie's band runs, at its center, in the mount's y-z plane: through each hole (`zipTieHoleOffsets`), over
+ * the highest wire, and under the wall, `depth` below the mount.
+ */
+export function zipTieLoop(mounted is array, holeDiameter is ValueWithUnits, emptyWidth is ValueWithUnits, depth is ValueWithUnits) returns map
+{
+    const holes = zipTieHoleOffsets(mounted, holeDiameter, emptyWidth);
+    var top = 0 * meter;
+    for (var wire in mounted)
+    {
+        top = max(top, wire.height);
+    }
+    return { "low" : holes[0], "high" : holes[1], "top" : top + ZIP_TIE_THICKNESS / 2, "bottom" : -depth - ZIP_TIE_THICKNESS / 2 };
+}
+
+/**
+ * Builds a zip tie at a mount, around `loop` (`zipTieLoop`), named and tagged with its mount's key.
+ */
+export function buildZipTie(context is Context, id is Id, mount is CoordSystem, loop is map, key is string)
+{
+    const yAxis = cross(mount.zAxis, mount.xAxis);
+    const sketch = newSketchOnPlane(context, id + "sketch", { "sketchPlane" : plane(mount.origin, mount.xAxis, yAxis) });
+    const half = ZIP_TIE_THICKNESS / 2;
+    skRectangle(sketch, "outer", { "firstCorner" : vector(loop.low - half, loop.bottom - half), "secondCorner" : vector(loop.high + half, loop.top + half) });
+    skRectangle(sketch, "inner", { "firstCorner" : vector(loop.low + half, loop.bottom + half), "secondCorner" : vector(loop.high - half, loop.top - half) });
+    skSolve(sketch);
+    opExtrude(context, id + "band", {
+                "entities" : qSketchRegion(id + "sketch", true),
+                "direction" : mount.xAxis,
+                "endBound" : BoundingType.BLIND,
+                "endDepth" : ZIP_TIE_WIDTH / 2,
+                "startBound" : BoundingType.BLIND,
+                "startDepth" : ZIP_TIE_WIDTH / 2
+            });
+    const band = qCreatedBy(id + "band", EntityType.BODY);
+    setProperty(context, { "entities" : band, "propertyType" : PropertyType.NAME, "value" : "Zip tie" });
+    setProperty(context, { "entities" : band, "propertyType" : PropertyType.APPEARANCE, "value" : WIRE_BLACK });
+    setAttribute(context, { "entities" : band, "name" : ZIP_TIE_ATTRIBUTE, "attribute" : { "mount" : key } as ZipTie });
+    opDeleteBodies(context, id + "deleteSketch", { "entities" : qCreatedBy(id + "sketch", EntityType.BODY) });
+}
+
+/**
+ * How deep the wall under a mount is: to where a ray down from it leaves the part, so a tube's far wall isn't cut;
+ * `undefined` with nothing under it.
+ */
+export function wallDepth(context is Context, part is Query, frame is CoordSystem)
+{
+    const start = 1 * millimeter;
+    const hits = filter(evRaycast(context, {
+                        "entities" : part,
+                        "ray" : line(frame.origin + frame.zAxis * start, -frame.zAxis),
+                        "closest" : false
+                    }), hit => hit.entityType == EntityType.FACE);
+    if (size(hits) < 2)
+    {
+        return undefined;
+    }
+    return hits[1].distance - start;
 }
 
 /**

@@ -84,6 +84,9 @@ export predicate canBeDeviceSpec(value)
  *      @field leadLength {ValueWithUnits} : How far the wire runs straight to its first tie-down.
  *      @field extraLength {ValueWithUnits} : Wire to add for the crimp or connector.
  *      @field deviceLead {ValueWithUnits} : How much of the wire is the device's own lead, which isn't cut.
+ *      @field terminals {array} : @optional For a pair whose conductors end apart, like a PDP channel's + and -: where
+ *          each conductor ends, the first (red, yellow) then the second (black, green), 3D length vectors. The pair
+ *          runs together from `position` and splits to them.
  * }}
  */
 export type DevicePort typecheck canBeDevicePort;
@@ -98,6 +101,7 @@ export predicate canBeDevicePort(value)
     isLength(value.leadLength);
     isLength(value.extraLength);
     isLength(value.deviceLead);
+    value.terminals == undefined || (value.terminals is array && size(value.terminals) == 2 && all(value.terminals, terminal => is3dLengthVector(terminal)));
 }
 
 function port(name is string, wireType is WireType, position is Vector, direction is Vector, leadLength is ValueWithUnits, extraLength is ValueWithUnits) returns DevicePort
@@ -120,6 +124,21 @@ function port(name is string, wireType is WireType, position is Vector, directio
             "extraLength" : extraLength,
             "deviceLead" : deviceLead
         } as DevicePort;
+}
+
+/**
+ * A port whose pair splits to two terminals `spacing` apart, side by side across `direction` at `position`; the pair
+ * runs together from `split` out along `direction`.
+ */
+function pairPort(name is string, wireType is WireType, position is Vector, direction is Vector, leadLength is ValueWithUnits,
+    extraLength is ValueWithUnits, spacing is ValueWithUnits) returns DevicePort
+{
+    const split = 0.5 * inch;
+    const out = normalize(direction);
+    const side = parallelVectors(out, Z_DIRECTION) ? X_DIRECTION : normalize(cross(Z_DIRECTION, out));
+    var result = port(name, wireType, position + out * split, out, leadLength, extraLength);
+    result.terminals = [position + side * spacing / 2, position - side * spacing / 2];
+    return result;
 }
 
 /**
@@ -194,12 +213,12 @@ export const ELECTRONICS_DEVICES = {
                 "holes" : rectangle(8 * inch, 4 * inch),
                 "screw" : "#10",
                 "ports" : [
-                    port("Battery", WireType.BATTERY, vector(-4.5, 0, 0.75) * inch, vector(-1, 0, 0), 2 * inch, 1 * inch),
-                    port("CAN", WireType.CAN, vector(4.5, 0, 0.5) * inch, vector(1, 0, 0), 1 * inch, 0.5 * inch),
-                    port("Channel 1", WireType.POWER, vector(-3, 2.5, 0.75) * inch, vector(0, 1, 0), 1.5 * inch, 0.5 * inch),
-                    port("Channel 2", WireType.POWER, vector(-1, 2.5, 0.75) * inch, vector(0, 1, 0), 1.5 * inch, 0.5 * inch),
-                    port("Channel 3", WireType.POWER, vector(1, 2.5, 0.75) * inch, vector(0, 1, 0), 1.5 * inch, 0.5 * inch),
-                    port("Channel 4", WireType.POWER, vector(3, 2.5, 0.75) * inch, vector(0, 1, 0), 1.5 * inch, 0.5 * inch)
+                    pairPort("Battery", WireType.BATTERY, vector(-4.5, 0, 0.75) * inch, vector(-1, 0, 0), 2 * inch, 1 * inch, 1 * inch),
+                    pairPort("CAN", WireType.CAN, vector(4.5, 0, 0.5) * inch, vector(1, 0, 0), 1 * inch, 0.5 * inch, 0.2 * inch),
+                    pairPort("Channel 1", WireType.POWER, vector(-3, 2.5, 0.75) * inch, vector(0, 1, 0), 1.5 * inch, 0.5 * inch, 0.3 * inch),
+                    pairPort("Channel 2", WireType.POWER, vector(-1, 2.5, 0.75) * inch, vector(0, 1, 0), 1.5 * inch, 0.5 * inch, 0.3 * inch),
+                    pairPort("Channel 3", WireType.POWER, vector(1, 2.5, 0.75) * inch, vector(0, 1, 0), 1.5 * inch, 0.5 * inch, 0.3 * inch),
+                    pairPort("Channel 4", WireType.POWER, vector(3, 2.5, 0.75) * inch, vector(0, 1, 0), 1.5 * inch, 0.5 * inch, 0.3 * inch)
                 ]
             },
         ElectronicsDevice.LIMELIGHT_4 : {
@@ -272,7 +291,7 @@ export function deviceFrame(mountingFace is CoordSystem) returns CoordSystem
 /**
  * A device's spec from what's picked on its model, all in world coordinates: the mounting face's mate connector, the
  * holes' centers, an optional center hole's diameter, and each port's mate connector (its z axis the way the wire
- * leaves) with its name, wire type and lengths.
+ * leaves) with its name, wire type, lengths, and optional `terminals` (world points).
  */
 export function definedDeviceSpec(name is string, screw is string, mountingFace is CoordSystem, holeCenters is array, pilotDiameter,
     ports is array) returns DeviceSpec
@@ -286,10 +305,16 @@ export function definedDeviceSpec(name is string, screw is string, mountingFace 
                 const local = fromWorld(frame, center);
                 return vector(local[0], local[1]);
             }),
-        "ports" : mapArray(ports, devicePort => port(devicePort.name, devicePort.wireType,
-                    fromWorld(frame, devicePort.frame.origin),
-                    fromWorld(frame).linear * devicePort.frame.zAxis,
-                    devicePort.leadLength, devicePort.extraLength, devicePort.deviceLead))
+        "ports" : mapArray(ports, function(item is map) returns DevicePort
+            {
+                var result = port(item.name, item.wireType, fromWorld(frame, item.frame.origin), fromWorld(frame).linear * item.frame.zAxis,
+                    item.leadLength, item.extraLength, item.deviceLead);
+                if (item.terminals != undefined)
+                {
+                    result.terminals = mapArray(item.terminals, terminal => fromWorld(frame, terminal));
+                }
+                return result;
+            })
     };
     if (pilotDiameter != undefined)
     {
@@ -367,7 +392,8 @@ export function wiringPort(device is WiringDevice, devicePort is DevicePort) ret
 }
 
 /**
- * Where a wire can end: a frame, its z axis the way the wire leaves, and the port there, if it's a device's.
+ * Where a wire can end: a frame, its z axis the way the wire leaves, and the port there, if it's a device's, with
+ * where each of a pair's conductors ends, if apart (`DevicePort`'s `terminals`, in world coordinates).
  */
 export type PortEnd typecheck canBePortEnd;
 
@@ -376,6 +402,20 @@ export predicate canBePortEnd(value)
     value is map;
     value.frame is CoordSystem;
     value.port == undefined || value.port is WiringPort;
+    value.terminals == undefined || value.terminals is array;
+}
+
+/**
+ * A device's port, placed: where its wire can end.
+ */
+export function portEnd(device is WiringDevice, devicePort is DevicePort) returns PortEnd
+{
+    var end = { "frame" : portFrame(device.frame, devicePort), "port" : wiringPort(device, devicePort) };
+    if (devicePort.terminals != undefined)
+    {
+        end.terminals = mapArray(devicePort.terminals, terminal => toWorld(device.frame, terminal));
+    }
+    return end as PortEnd;
 }
 
 /**
@@ -386,10 +426,10 @@ export function freePorts(device is WiringDevice, wireType is WireType, used is 
     var ends = [];
     for (var devicePort in device.spec.ports)
     {
-        const port = wiringPort(device, devicePort as DevicePort);
-        if (port.wireType == wireType && !isIn(portKey(port), used))
+        const end = portEnd(device, devicePort as DevicePort);
+        if (end.port.wireType == wireType && !isIn(portKey(end.port), used))
         {
-            ends = append(ends, { "frame" : portFrame(device.frame, devicePort as DevicePort), "port" : port } as PortEnd);
+            ends = append(ends, end);
         }
     }
     return ends;

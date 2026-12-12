@@ -41,7 +41,7 @@ predicate isBulkhead(definition is map)
  * the device and one for each of its ports, which Robot wire routes between.
  */
 annotation { "Feature Type Name" : "Robot electronics",
-        "Feature Type Description" : "Cut an electronics device's mounting holes, and add mate connectors for it and its ports." ~ CREDIT,
+        "Feature Type Description" : "Cut an electronics device's mounting holes, and mark its ports for wiring." ~ CREDIT,
         "Editing Logic Function" : "robotElectronicsEditLogic",
         "Manipulator Change Function" : "angleOffsetManipulatorChange",
         "Icon" : RobotIcon::BLOB_DATA
@@ -150,13 +150,15 @@ export const robotElectronics = defineFeature(function(context is Context, id is
         setProperty(context, { "entities" : deviceConnector, "propertyType" : PropertyType.NAME, "value" : deviceName });
         setAttribute(context, { "entities" : deviceConnector, "name" : DEVICE_ATTRIBUTE, "attribute" : placed });
 
+        // A point at each port, to pick it by
         for (var i, devicePort in device.ports)
         {
             const portId = id + ("port" ~ i);
-            opMateConnector(context, portId, connectorDefinition(portFrame(frame, devicePort), owner));
-            const connector = qCreatedBy(portId, EntityType.BODY);
-            setProperty(context, { "entities" : connector, "propertyType" : PropertyType.NAME, "value" : deviceName ~ " " ~ devicePort.name });
-            setAttribute(context, { "entities" : connector, "name" : PORT_ATTRIBUTE, "attribute" : wiringPort(placed, devicePort) });
+            const end = portEnd(placed, devicePort);
+            opPoint(context, portId, { "point" : end.frame.origin });
+            const point = qCreatedBy(portId, EntityType.BODY);
+            setProperty(context, { "entities" : point, "propertyType" : PropertyType.NAME, "value" : deviceName ~ " " ~ devicePort.name });
+            setAttribute(context, { "entities" : point, "name" : PORT_ATTRIBUTE, "attribute" : end });
         }
 
         if (defined != undefined && definition.includeModel)
