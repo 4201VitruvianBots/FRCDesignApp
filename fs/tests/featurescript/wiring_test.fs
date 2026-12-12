@@ -403,6 +403,17 @@ export function testRecordedDefinitionPlaces()
     expectEqual(portEnd(placed, defined.spec.ports[0]).port.port, "Port 1");
 }
 
+enum VersionedWireType
+{
+    POWER
+}
+
+export function testForeignWireTypeTaggedAgain()
+{
+    expectEqual(asWireType(VersionedWireType.POWER), WireType.POWER);
+    expectEqual(asWireType(WireType.CAN), WireType.CAN);
+}
+
 export function testWireWithNoLead()
 {
     const path = wirePath(wireEnd(vector(0, 0, 0), vector(0, 0, 1), 0), [], wireEnd(vector(10, 0, 0), vector(0, 0, 1), 0), 0.5 * inch);

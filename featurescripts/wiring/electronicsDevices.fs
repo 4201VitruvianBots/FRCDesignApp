@@ -257,8 +257,29 @@ export function libraryPartStudio(device is ElectronicsDevice)
 export function asDeviceSpec(value is map) returns DeviceSpec
 {
     var spec = value;
-    spec.ports = mapArray(value.ports, devicePort => devicePort as DevicePort);
+    spec.ports = mapArray(value.ports, function(devicePort)
+        {
+            var retagged = devicePort;
+            retagged.wireType = asWireType(devicePort.wireType);
+            return retagged as DevicePort;
+        });
     return spec as DeviceSpec;
+}
+
+/**
+ * This module's wire type of the same name: a library Part Studio, built at a version, tags its wire types with that
+ * version's own enum.
+ */
+export function asWireType(value) returns WireType
+{
+    for (var wireType, _ in WIRE_TYPES)
+    {
+        if (toString(wireType) == toString(value))
+        {
+            return wireType;
+        }
+    }
+    throw regenError("Unknown wire type " ~ toString(value));
 }
 
 /**
