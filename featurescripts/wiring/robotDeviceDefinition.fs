@@ -149,12 +149,18 @@ export const robotDeviceDefinition = defineFeature(function(context is Context, 
                 port.terminals = [pointOf(context, item.firstEnd), pointOf(context, item.secondEnd)];
                 for (var terminal in port.terminals)
                 {
-                    addDebugLine(context, terminal, frame.origin, DebugColor.CYAN);
+                    if (!tolerantEquals(terminal, frame.origin))
+                    {
+                        addDebugLine(context, terminal, frame.origin, DebugColor.CYAN);
+                    }
                 }
             }
             ports = append(ports, port);
             // Where the wire is first tied down
-            addDebugLine(context, frame.origin, frame.origin + frame.zAxis * item.leadLength, DebugColor.CYAN);
+            if (tolerantGreaterThan(item.leadLength, 0 * meter))
+            {
+                addDebugLine(context, frame.origin, frame.origin + frame.zAxis * item.leadLength, DebugColor.CYAN);
+            }
             addDebugPoint(context, frame.origin + frame.zAxis * item.leadLength, DebugColor.CYAN);
         }
 

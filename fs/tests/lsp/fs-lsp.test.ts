@@ -447,6 +447,15 @@ describe("diagnostics", () => {
         ]);
     });
 
+    it("chained conditionals", () => {
+        const chained = (source: string) => messages(source).filter((m) => m.includes("left") || m.includes("parenthesize"));
+        expect(chained("const a = x ? 1 : y ? 2 : 3;")).toHaveLength(1);
+        expect(chained("const a = x ? 1 : (y ? 2 : 3);")).toEqual([]);
+        expect(chained("const a = x ? y ? 1 : 2 : 3;")).toEqual([]);
+        expect(chained("const a = { \"k\" : x ? 1 : 2, \"j\" : y ? 3 : 4 };")).toEqual([]);
+        expect(chained("const a = f(x ? 1 : 2) ? 3 : 4;")).toEqual([]);
+    });
+
     it("brackets and operators", () => {
         expect(messages("function f() {\n  g(1;\n}").some((m) => m.includes("never closed"))).toBe(true);
         expect(messages("const a = 1);").some((m) => m.includes("Unmatched"))).toBe(true);

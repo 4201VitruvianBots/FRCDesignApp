@@ -131,7 +131,10 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
             const preview = bentPreview(path.points, spec.bendRadius);
             for (var i = 1; i < size(preview); i += 1)
             {
-                addDebugLine(context, preview[i - 1], preview[i], DebugColor.BLUE);
+                if (!tolerantEquals(preview[i - 1], preview[i]))
+                {
+                    addDebugLine(context, preview[i - 1], preview[i], DebugColor.BLUE);
+                }
             }
             opPolyline(context, id + "errorPath", { "points" : bad });
             setErrorEntities(context, id, { "entities" : qCreatedBy(id + "errorPath", EntityType.EDGE) });

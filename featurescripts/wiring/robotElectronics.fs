@@ -155,8 +155,8 @@ export const robotElectronics = defineFeature(function(context is Context, id is
             const depth = hasScope ? scopeDepth(context, definition, plane) : 0 * meter;
             step = "reading its spec";
             const device = defined != undefined ? defined.spec :
-                isBulkhead(definition) ? bulkheadSpec(definition.connectors, definition.connectorSpacing, definition.passThroughDiameter,
-                        definition.bulkheadLeadLength, definition.bulkheadExtraLength, depth) : deviceSpec(definition.device);
+                (isBulkhead(definition) ? bulkheadSpec(definition.connectors, definition.connectorSpacing, definition.passThroughDiameter,
+                        definition.bulkheadLeadLength, definition.bulkheadExtraLength, depth) : deviceSpec(definition.device));
             step = "measuring its size";
             const reach = deviceReach(device);
             step = "adding its angle handle";
