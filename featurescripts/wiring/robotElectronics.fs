@@ -12,6 +12,16 @@ export import(path : "core/fit.fs", version : "");
 // Exports ElectronicsDevice, a parameter type
 export import(path : "wiring/electronicsDevices.fs", version : "");
 
+const CONNECTOR_SPACING_BOUNDS = { (meter) : [1e-5, 0.0254, 500], (inch) : 1, (millimeter) : 25 } as LengthBoundSpec;
+const PASS_THROUGH_BOUNDS = { (meter) : [1e-5, 0.01905, 500], (inch) : 0.75, (millimeter) : 20 } as LengthBoundSpec;
+const LEAD_LENGTH_BOUNDS = { (meter) : [0, 0.0254, 500], (inch) : 1, (millimeter) : 25 } as LengthBoundSpec;
+const EXTRA_LENGTH_BOUNDS = { (meter) : [0, 0.0127, 500], (inch) : 0.5, (millimeter) : 12 } as LengthBoundSpec;
+
+predicate isBulkhead(definition is map)
+{
+    definition.device == ElectronicsDevice.BULKHEAD;
+}
+
 /**
  * Places an electronics device at a sketch point: cuts its mounting holes into the part, and adds a mate connector for
  * the device and one for each of its ports, which Robot wire routes between.
@@ -30,6 +40,35 @@ export const robotElectronics = defineFeature(function(context is Context, id is
 
         annotation { "Name" : "Label" }
         definition.label is string;
+
+        if (isBulkhead(definition))
+        {
+            annotation { "Group Name" : "Bulkhead", "Collapsed By Default" : false }
+            {
+                annotation { "Name" : "Connectors", "Item name" : "connector", "Item label template" : "#name" }
+                definition.connectors is array;
+                for (var connector in definition.connectors)
+                {
+                    annotation { "Name" : "Name" }
+                    connector.name is string;
+
+                    annotation { "Name" : "Wire type" }
+                    connector.wireType is WireType;
+                }
+
+                annotation { "Name" : "Spacing", "UIHint" : ["REMEMBER_PREVIOUS_VALUE"] }
+                isLength(definition.connectorSpacing, CONNECTOR_SPACING_BOUNDS);
+
+                annotation { "Name" : "Hole diameter", "UIHint" : ["REMEMBER_PREVIOUS_VALUE"] }
+                isLength(definition.passThroughDiameter, PASS_THROUGH_BOUNDS);
+
+                annotation { "Name" : "Lead length", "UIHint" : ["REMEMBER_PREVIOUS_VALUE"] }
+                isLength(definition.bulkheadLeadLength, LEAD_LENGTH_BOUNDS);
+
+                annotation { "Name" : "Extra length", "UIHint" : ["REMEMBER_PREVIOUS_VALUE"] }
+                isLength(definition.bulkheadExtraLength, EXTRA_LENGTH_BOUNDS);
+            }
+        }
 
         annotation { "Group Name" : "Position", "Collapsed By Default" : false }
         {
@@ -50,19 +89,26 @@ export const robotElectronics = defineFeature(function(context is Context, id is
         }
     }
     {
-        const device = deviceSpec(definition.device);
+        if (isBulkhead(definition) && definition.connectors == [])
+        {
+            throw regenError("Add connectors to the bulkhead.", ["connectors"]);
+        }
 
         var plane = getLocationPlane(context, definition);
         plane = applyAngleReference(context, definition, plane);
         plane = applyAxisOrientation(definition, plane);
+        const hasScope = !isQueryEmpty(context, definition.scope);
+        const depth = hasScope ? scopeDepth(context, definition, plane) : 0 * meter;
+        const device = isBulkhead(definition) ? bulkheadSpec(definition.connectors, definition.connectorSpacing, definition.passThroughDiameter,
+                    definition.bulkheadLeadLength, definition.bulkheadExtraLength, depth) : deviceSpec(definition.device);
         addAngleOffsetManipulator(context, id, definition, plane, 1.5 * deviceReach(device));
         plane = applyAngleOffset(definition, plane);
         const frame = coordSystem(plane);
 
         var owner;
-        if (!isQueryEmpty(context, definition.scope))
+        if (hasScope)
         {
-            cutDeviceHoles(context, id + "cut", definition, device, plane);
+            cutDeviceHoles(context, id + "cut", definition, device, plane, depth);
             owner = nearestPartBehind(context, definition.scope, plane);
         }
 
@@ -121,6 +167,10 @@ export function deviceReach(device is DeviceSpec) returns ValueWithUnits
     {
         reach = max(reach, norm(hole));
     }
+    for (var passThrough in device.passThroughs ?? [])
+    {
+        reach = max(reach, norm(passThrough.position) + passThrough.diameter / 2);
+    }
     for (var devicePort in device.ports)
     {
         reach = max(reach, norm(vector(devicePort.position[0], devicePort.position[1])));
@@ -141,21 +191,31 @@ export function portFrame(deviceFrame is CoordSystem, devicePort is DevicePort) 
 }
 
 /**
- * Cuts the device's holes through the merge scope's parts behind `plane`.
+ * How far the merge scope goes behind the plane: the depth to cut, and a bulkhead's thickness.
  */
-function cutDeviceHoles(context is Context, id is Id, definition is map, device is DeviceSpec, plane is Plane)
+function scopeDepth(context is Context, definition is map, plane is Plane) returns ValueWithUnits
 {
-    const bounds = evBox3d(context, { "topology" : definition.scope, "cSys" : coordSystem(plane), "tight" : false });
-    const depth = -bounds.minCorner[2];
+    const depth = -evBox3d(context, { "topology" : definition.scope, "cSys" : coordSystem(plane), "tight" : false }).minCorner[2];
     if (!tolerantGreaterThan(depth, 0 * meter))
     {
         throw regenError("The parts to cut aren't behind the sketch point. Flip the primary axis.", ["oppositeDirection", "scope"], definition.scope);
     }
+    return depth;
+}
 
+/**
+ * Cuts the device's holes through the merge scope's parts behind `plane`.
+ */
+function cutDeviceHoles(context is Context, id is Id, definition is map, device is DeviceSpec, plane is Plane, depth is ValueWithUnits)
+{
     const sketch = newSketchOnPlane(context, id + "sketch", { "sketchPlane" : plane });
     if (device.pilotDiameter != undefined)
     {
         skCircle(sketch, "pilot", { "center" : vector(0, 0) * meter, "radius" : device.pilotDiameter / 2 });
+    }
+    for (var i, passThrough in device.passThroughs ?? [])
+    {
+        skCircle(sketch, "passThrough" ~ i, { "center" : passThrough.position, "radius" : passThrough.diameter / 2 });
     }
     const screwDiameter = fastenerHoleDiameter(definition, device.screw);
     for (var i, hole in device.holes)

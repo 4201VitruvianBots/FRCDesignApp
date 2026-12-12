@@ -44,6 +44,14 @@ Add a value to `ElectronicsDevice` in `electronicsDevices.fs`, then its entry to
 Positions are in the device's own frame: the origin is the center of its mounting face, z points out of the part into
 the device, and x is the device's right as placed. The test `testEveryDeviceIsDefined` checks every entry.
 
+## Bulkheads between documents
+
+A wire that leaves one mechanism's document for another's ends at a bulkhead: Robot electronics with Device set to
+Bulkhead, its connectors listed in the dialog. Each connector gets a hole through the part, a front port (its wire
+leaving away from the part) and a back port (on the part's far side, its wire leaving the other way). In each
+document, place a bulkhead with the same label and connectors where it sits in the robot, and route each document's
+wires to its side.
+
 ## Adding a wire type
 
 Add a value to `WireType` in `wiring.fs` and its `WIRE_SPECS` entry: name, conductor diameter, one color for a round

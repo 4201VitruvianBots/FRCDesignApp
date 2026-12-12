@@ -26,7 +26,9 @@ export enum ElectronicsDevice
     annotation { "Name" : "PDP 2.0" }
     PDP_2,
     annotation { "Name" : "Limelight 4" }
-    LIMELIGHT_4
+    LIMELIGHT_4,
+    annotation { "Name" : "Bulkhead" }
+    BULKHEAD
 }
 
 /**
@@ -37,6 +39,7 @@ export enum ElectronicsDevice
  *      @field holes {array} : Each mounting hole's center on the face, a 2D length vector.
  *      @field screw {string} : The holes' screw, as std's hole tables name it (`"#10"`, `"M3"`).
  *      @field pilotDiameter {ValueWithUnits} : @optional A hole at the center, for a pilot or boss.
+ *      @field passThroughs {array} : @optional Holes for connectors to pass through the part: `{ "position", "diameter" }`.
  *      @field ports {array} : Its `DevicePort`s.
  * }}
  */
@@ -53,6 +56,15 @@ export predicate canBeDeviceSpec(value)
     }
     value.screw is string;
     value.pilotDiameter == undefined || isLength(value.pilotDiameter);
+    if (value.passThroughs != undefined)
+    {
+        value.passThroughs is array;
+        for (var passThrough in value.passThroughs)
+        {
+            is2dPoint(passThrough.position);
+            isLength(passThrough.diameter);
+        }
+    }
     value.ports is array;
     for (var port in value.ports)
     {
@@ -184,4 +196,26 @@ export const ELECTRONICS_DEVICES = {
 export function deviceSpec(device is ElectronicsDevice) returns DeviceSpec
 {
     return ELECTRONICS_DEVICES[device] as DeviceSpec;
+}
+
+/**
+ * A bulkhead: connectors in a row along x, `spacing` apart, each through a hole in the part. Each connector has a
+ * front port, where its wire leaves along z, and a back port, `thickness` behind it on the part's far side, where its
+ * wire leaves against z. A bulkhead with the same connectors in another document joins its wires to these.
+ *
+ * @param connectors {array} : Each connector's `{ "name", "wireType" }`.
+ */
+export function bulkheadSpec(connectors is array, spacing is ValueWithUnits, holeDiameter is ValueWithUnits, leadLength is ValueWithUnits,
+    extraLength is ValueWithUnits, thickness is ValueWithUnits) returns DeviceSpec
+{
+    var passThroughs = [];
+    var ports = [];
+    for (var i, connector in connectors)
+    {
+        const x = (i - (size(connectors) - 1) / 2) * spacing;
+        passThroughs = append(passThroughs, { "position" : vector(x, 0 * meter), "diameter" : holeDiameter });
+        ports = append(ports, port(connector.name ~ " front", connector.wireType, vector(x, 0 * meter, 0 * meter), vector(0, 0, 1), leadLength, extraLength));
+        ports = append(ports, port(connector.name ~ " back", connector.wireType, vector(x, 0 * meter, -thickness), vector(0, 0, -1), leadLength, extraLength));
+    }
+    return { "name" : "Bulkhead", "holes" : [], "screw" : "#10", "passThroughs" : passThroughs, "ports" : ports } as DeviceSpec;
 }

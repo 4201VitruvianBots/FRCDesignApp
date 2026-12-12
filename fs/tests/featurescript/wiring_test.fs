@@ -109,6 +109,11 @@ export function testEveryDeviceIsDefined()
 {
     for (var device in values(ElectronicsDevice))
     {
+        if (device == ElectronicsDevice.BULKHEAD)
+        {
+            // Its connectors are the dialog's
+            continue;
+        }
         const spec = deviceSpec(device);
         expectTrue(spec is DeviceSpec, toString(device));
         expectTrue(size(spec.ports) > 0, toString(device) ~ " has ports");
@@ -133,4 +138,18 @@ export function testPortFrameFollowsTheDevice()
     expectTolerantEquals(frame.origin, vector(1, 3, 3) * inch);
     expectTolerantEquals(frame.zAxis, vector(0, 1, 0));
     expectTrue(perpendicularVectors(frame.xAxis, frame.zAxis), "x is perpendicular to the wire");
+}
+
+export function testBulkheadPortsOnBothSides()
+{
+    const connectors = [{ "name" : "CAN", "wireType" : WireType.CAN }, { "name" : "Power", "wireType" : WireType.POWER }];
+    const spec = bulkheadSpec(connectors, 1 * inch, 0.75 * inch, 1 * inch, 0.5 * inch, 0.25 * inch);
+    expectTrue(spec is DeviceSpec, "a bulkhead is a device");
+    expectEqual(size(spec.passThroughs), 2);
+    expectTolerantEquals(spec.passThroughs[0].position, vector(-0.5, 0) * inch);
+    expectEqual(mapArray(spec.ports, devicePort => devicePort.name), ["CAN front", "CAN back", "Power front", "Power back"]);
+    expectTolerantEquals(spec.ports[1].position, vector(-0.5, 0, -0.25) * inch);
+    expectTolerantEquals(spec.ports[1].direction, vector(0, 0, -1));
+    expectEqual(spec.ports[3].wireType, WireType.POWER);
+    expectTolerantEquals(deviceReach(spec), 0.875 * inch);
 }
