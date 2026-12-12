@@ -2,6 +2,8 @@ FeatureScript 2960;
 import(path : "onshape/std/common.fs", version : "2960.0");
 export import(path : "wiring/wiring.fs", version : "");
 import(path : "core/motorRecord.fs", version : "");
+// Team 4201's device library: each a Part Studio defined with Robot device definition, at a version of its document
+PdpDevice::import(path : "7c62ccc72046d34b8c269680/a91fa0d3a625110dbb94a5e8/b3e9a3535c5ca78da1ee55d1", version : "9b7410349b6f2e082c214e8a");
 
 /**
  * The devices Robot electronics places. To add one, add a value to `ElectronicsDevice` and its entry to
@@ -231,6 +233,23 @@ export const ELECTRONICS_DEVICES = {
                 ]
             }
     };
+
+/**
+ * The list's devices defined in Team 4201's device library, by their Part Studios. These place from their definition,
+ * with their model; the rest use `ELECTRONICS_DEVICES`' placeholders and have no model.
+ */
+export const DEVICE_LIBRARY = {
+        ElectronicsDevice.PDP_2 : PdpDevice::build
+    };
+
+/**
+ * A list device's Part Studio in the device library, or `undefined` for one not defined there yet.
+ */
+export function libraryPartStudio(device is ElectronicsDevice)
+{
+    const build = DEVICE_LIBRARY[device];
+    return build == undefined ? undefined : { "buildFunction" : build, "configuration" : {}, "partQuery" : qEverything(EntityType.BODY) } as PartStudioData;
+}
 
 export function deviceSpec(device is ElectronicsDevice) returns DeviceSpec
 {

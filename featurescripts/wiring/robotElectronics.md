@@ -36,6 +36,7 @@ Unreleased.
 | Device Part Studio has no Robot device definition. | error | the Part Studio has none | `devicePartStudio` | none |
 | Device Part Studio has more than one Robot device definition. | error | it has several | `devicePartStudio` | none |
 | Select a sketch point, circle, or mate connector to use. | error | no location | `location` | none |
+| The `<device>` isn't in the device library yet, so it has no model and its holes and ports are placeholders. | info | a list device without a `DEVICE_LIBRARY` entry | | none |
 | `core/mounting.fs`'s angle reference errors | error | a bad angle reference | `location`, `angleReference` | none |
 | The parts to cut aren't behind the sketch point. Flip the primary axis. | error | no part of the merge scope behind the point | `oppositeDirection`, `scope` | none |
 | Failed to cut the mounting holes. | error | the boolean fails | `scope`, the holes | `HOLE_CUT_FAIL` |
@@ -45,7 +46,8 @@ Unreleased.
 1. **Editing logic** (`robotElectronicsEditLogic`): `mountingEditLogic`, which sets the merge scope to the parts at the
    point and flips the axis into them, as Robot motor does.
 2. **Body**:
-   0. From a Part Studio, its definition (`readDeviceDefinition`): the Part Studio's mate connector carrying
+   0. From a Part Studio, or a list device in the device library (`libraryPartStudio`), its definition
+      (`readDeviceDefinition`): the Part Studio's mate connector carrying
       `wiringDeviceDefinition`, instantiated, read, and deleted.
    1. The plane: the sketch point's, turned by Angle reference, Flip primary axis, Reorient secondary axis, then
       Angle (with its manipulator). Its normal points out of the part into the device.
@@ -66,5 +68,4 @@ One `try`, around the boolean, which throws "Failed to cut the mounting holes." 
 
 ## Issues found
 
-- A device from the list has no model: insert it in the assembly, on the device's mate connector. Only a device from a
-  Part Studio can bring its model in.
+- A list device not yet in the device library (`DEVICE_LIBRARY`) has no model, and placeholder holes and ports.

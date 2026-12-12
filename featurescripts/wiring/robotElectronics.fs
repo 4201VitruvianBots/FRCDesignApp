@@ -57,14 +57,17 @@ export const robotElectronics = defineFeature(function(context is Context, id is
             annotation { "Name" : "Device Part Studio", "Filter" : PartStudioItemType.ENTIRE_PART_STUDIO, "MaxNumberOfPicks" : 1,
                         "UIHint" : ["REMEMBER_PREVIOUS_VALUE"] }
             definition.devicePartStudio is PartStudioData;
-
-            annotation { "Name" : "Include device model" }
-            definition.includeModel is boolean;
         }
         else
         {
             annotation { "Name" : "Device", "UIHint" : ["REMEMBER_PREVIOUS_VALUE"] }
             definition.device is ElectronicsDevice;
+        }
+
+        if (!isBulkhead(definition))
+        {
+            annotation { "Name" : "Include device model", "Default" : true }
+            definition.includeModel is boolean;
         }
 
         annotation { "Name" : "Label" }
@@ -122,7 +125,8 @@ export const robotElectronics = defineFeature(function(context is Context, id is
         {
             throw regenError("Add connectors to the bulkhead.", ["connectors"]);
         }
-        const defined = isFromPartStudio(definition) ? readDeviceDefinition(context, id + "definition", definition.devicePartStudio) : undefined;
+        const partStudio = isFromPartStudio(definition) ? definition.devicePartStudio : libraryPartStudio(definition.device);
+        const defined = partStudio == undefined ? undefined : readDeviceDefinition(context, id + "definition", partStudio);
 
         var plane = getLocationPlane(context, definition);
         plane = applyAngleReference(context, definition, plane);
@@ -163,12 +167,17 @@ export const robotElectronics = defineFeature(function(context is Context, id is
 
         if (defined != undefined && definition.includeModel)
         {
-            placeDeviceModel(context, id + "model", definition.devicePartStudio, toWorld(frame) * fromWorld(defined.frame));
+            placeDeviceModel(context, id + "model", partStudio, toWorld(frame) * fromWorld(defined.frame));
             setAttribute(context, {
                         "entities" : qCreatedBy(id + "model", EntityType.BODY)->qBodyType(BodyType.SOLID),
                         "name" : DEVICE_ATTRIBUTE,
                         "attribute" : placed
                     });
+        }
+
+        if (defined == undefined && !isBulkhead(definition))
+        {
+            reportFeatureInfo(context, id, "The " ~ device.name ~ " isn't in the device library yet, so it has no model and its holes and ports are placeholders.");
         }
 
         cleanup(context, id + "delete", qCreatedBy(id, EntityType.BODY)->qSketchFilter(SketchObject.YES));

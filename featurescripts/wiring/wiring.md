@@ -87,7 +87,8 @@ electronics' list to place with its model. To add one:
 2. Derive the device's simplified part into it (Insert > Derived) from its vendor's document, such as the
    electronics models document. Use the simplified configuration where there is one.
 3. Define it as in "Defining a device", clicking its real holes and connectors.
-4. Tell Claude, which versions the document and adds the Part Studio to the list.
+4. Tell Claude, which versions the document and adds the Part Studio to `DEVICE_LIBRARY` in `electronicsDevices.fs`,
+   imported at that version. The list's device then places from it, with its model.
 
 ### Built-in devices
 
