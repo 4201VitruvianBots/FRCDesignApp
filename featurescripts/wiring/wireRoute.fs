@@ -109,11 +109,48 @@ export function routeMount(position is Vector, run is Vector, halfWidth is Value
  *      @field length {ValueWithUnits}
  *      @field runs {array} : Each mount's run the way the wire goes through it.
  *      @field legs {array} : Each leg's `RouteLeg`: leg `i` arrives at mount `i`, and the last arrives at the end.
- *      @field error {map} : @optional `{ "leg", "reason" }`: the first leg that doesn't fit, `"unsolved"` when no bends
- *              at the radius reach, `"loops"` when it turns more than `MAX_LEG_TURN` to.
+ *      @field problems {array} : Each leg that doesn't fit, as a `RouteProblem`, in order. The rest of the route is
+ *              routed as if they did.
  * }}
  */
 export type WireRoute typecheck canBeWireRoute;
+
+/**
+ * Why a leg doesn't fit.
+ */
+export enum RouteProblemReason
+{
+    /** Its ends' straights overlap: two ties, or a tie and a port's lead, take up the same place. */
+    OVERLAP,
+    /** It turns more than `MAX_LEG_TURN`: its ends are too close for the bends, or face the wrong way. */
+    LOOPS,
+    /** No bends at the radius join its ends. */
+    UNSOLVED
+}
+
+/**
+ * A leg that doesn't fit.
+ *
+ * @param value {{
+ *      @field leg {number} : Which leg: leg `i` arrives at mount `i`, and the last arrives at the end port.
+ *      @field reason {RouteProblemReason}
+ *      @field room {ValueWithUnits} : How far apart the mounts or ports at its ends are.
+ *      @field neededRoom {ValueWithUnits} : @optional About how far apart they'd need to be, moving the far one
+ *              straight away from the near one, for the leg to bend less than half a turn.
+ *      @field turn {ValueWithUnits} : How far its bends turn.
+ * }}
+ */
+export type RouteProblem typecheck canBeRouteProblem;
+
+export predicate canBeRouteProblem(value)
+{
+    value is map;
+    value.leg is number;
+    value.reason is RouteProblemReason;
+    isLength(value.room);
+    value.neededRoom == undefined || isLength(value.neededRoom);
+    isAngle(value.turn);
+}
 
 export predicate canBeWireRoute(value)
 {
@@ -122,6 +159,7 @@ export predicate canBeWireRoute(value)
     isLength(value.length);
     value.runs is array;
     value.legs is array;
+    value.problems is array;
 }
 
 /** A leg turning more than this loops around: its mounts are too close, or face the wrong way. */
@@ -344,6 +382,77 @@ function legCost(leg is RouteLeg) returns ValueWithUnits
 }
 
 /**
+ * Why a leg between a mount or port at `fromCenter` and one at `toCenter` doesn't fit, or `undefined` if it does.
+ * `fromReach` and `toReach` are how far each runs straight from its center toward the other.
+ */
+function legProblem(leg is RouteLeg, fromCenter is Vector, fromReach is ValueWithUnits, toCenter is Vector, toReach is ValueWithUnits)
+{
+    if (tolerantLessThan(norm(toCenter - fromCenter), fromReach + toReach))
+    {
+        return RouteProblemReason.OVERLAP;
+    }
+    if (!leg.solved)
+    {
+        return RouteProblemReason.UNSOLVED;
+    }
+    return leg.turn > MAX_LEG_TURN ? RouteProblemReason.LOOPS : undefined;
+}
+
+/**
+ * About how far apart a leg's ends need to be for it to turn less than half a turn without overlapping, moving the far
+ * end (and its center) straight away from `fromCenter`, or `undefined` if eight times the radius more isn't enough.
+ * `froms` and `tos` are the ways the wire can leave and arrive: a tie's either way.
+ */
+function neededRoom(froms is array, tos is array, fromCenter is Vector, fromReach is ValueWithUnits, toCenter is Vector,
+    toReach is ValueWithUnits, radius is ValueWithUnits)
+{
+    const apart = toCenter - fromCenter;
+    const away = tolerantEqualsZero(norm(apart)) ? froms[0].direction : normalize(apart);
+    const fits = function(extra is ValueWithUnits) returns boolean
+        {
+            if (tolerantLessThan(norm(apart + away * extra), fromReach + toReach))
+            {
+                return false;
+            }
+            for (var from in froms)
+            {
+                for (var to in tos)
+                {
+                    if (routeLeg(from, wirePose(to.position + away * extra, to.direction), radius, false).solved)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        };
+    var low = 0 * meter;
+    var high = max(radius, fromReach + toReach) / 4;
+    while (!fits(high))
+    {
+        low = high;
+        high *= 2;
+        if (high > 8 * max(radius, fromReach + toReach))
+        {
+            return undefined;
+        }
+    }
+    for (var i = 0; i < 8; i += 1)
+    {
+        const middle = (low + high) / 2;
+        if (fits(middle))
+        {
+            high = middle;
+        }
+        else
+        {
+            low = middle;
+        }
+    }
+    return norm(apart + away * high);
+}
+
+/**
  * A wire's route from `start` (where it leaves its port, and which way) to `end` (where it enters its port, and
  * which way it's going), through `mounts` in order, bending at `radius`. It runs straight for `startLead` out of the
  * start and `endLead` into the end.
@@ -431,7 +540,7 @@ export function wireRoute(start is WirePose, startLead is ValueWithUnits, mounts
     {
         pieces = append(pieces, { "start" : start.position, "end" : first.position } as RoutePiece);
     }
-    var error;
+    var problems = [];
     for (var i = 0; i <= count; i += 1)
     {
         var leg = chosen[i];
@@ -443,9 +552,22 @@ export function wireRoute(start is WirePose, startLead is ValueWithUnits, mounts
             leg = routeLeg(leaving, arriving, radius, true);
             chosen[i] = leg;
         }
-        if (error == undefined && (!leg.solved || leg.turn > MAX_LEG_TURN))
+        const fromCenter = i == 0 ? start.position : mounts[i - 1].position;
+        const fromReach = i == 0 ? startLead : mounts[i - 1].halfWidth;
+        const toCenter = i == count ? end.position : mounts[i].position;
+        const toReach = i == count ? endLead : mounts[i].halfWidth;
+        const reason = legProblem(leg, fromCenter, fromReach, toCenter, toReach);
+        if (reason != undefined)
         {
-            error = { "leg" : i, "reason" : leg.solved ? "loops" : "unsolved" };
+            var problem = { "leg" : i, "reason" : reason, "room" : norm(toCenter - fromCenter), "turn" : leg.turn };
+            const froms = i == 0 ? [first] : [mountPoses(mounts[i - 1], runs[i - 1])[1], mountPoses(mounts[i - 1], -runs[i - 1])[1]];
+            const tos = i == count ? [last] : [mountPoses(mounts[i], runs[i])[0], mountPoses(mounts[i], -runs[i])[0]];
+            const needed = neededRoom(froms, tos, fromCenter, fromReach, toCenter, toReach, radius);
+            if (needed != undefined)
+            {
+                problem.neededRoom = needed;
+            }
+            problems = append(problems, problem as RouteProblem);
         }
         pieces = concatenateArrays([pieces, leg.pieces]);
         if (i < count && !tolerantEqualsZero(mounts[i].halfWidth))
@@ -463,12 +585,7 @@ export function wireRoute(start is WirePose, startLead is ValueWithUnits, mounts
     {
         length += pieceLength(piece);
     }
-    var route = { "pieces" : pieces, "length" : length, "runs" : runs, "legs" : chosen };
-    if (error != undefined)
-    {
-        route.error = error;
-    }
-    return route as WireRoute;
+    return { "pieces" : pieces, "length" : length, "runs" : runs, "legs" : chosen, "problems" : problems } as WireRoute;
 }
 
 /**

@@ -7,9 +7,25 @@ import { INCH, ROUTE_SCENARIOS, routeProblems, routeScenario, unit, type RouteSc
 describe("wire routes", () => {
     it.each(ROUTE_SCENARIOS.map((s) => [s.name, s] as const))("%s", (_name, scenario) => {
         const route = routeScenario(scenario);
-        expect(route.error?.leg).toBe(scenario.errorLeg);
-        // A leg that doesn't fit is a straight line in its place, kinked at each end
-        if (scenario.errorLeg === undefined) expect(routeProblems(scenario, route)).toEqual([]);
+        expect(route.problems.map(({ leg, reason }) => ({ leg, reason }))).toEqual(scenario.problems ?? []);
+        // A leg the router can't join is a straight line in its place, kinked at each end; every other leg is exact
+        const unsolved = route.legs.some((leg) => !leg.solved);
+        // With no bend radius, corners are sharp
+        if (!unsolved && scenario.bendRadius > 0) expect(routeProblems(scenario, route)).toEqual([]);
+    });
+
+    it("says how far apart crowded ties need to be", () => {
+        const route = routeScenario(ROUTE_SCENARIOS.find((s) => s.name === "Two ties too close for their turn")!);
+        const needed = route.problems[0]!.neededRoom! / INCH;
+        // A quarter turn at 1 in, from a tie 0.67 in away: about a radius each way
+        expect(needed).toBeGreaterThan(1);
+        expect(needed).toBeLessThan(3);
+        // Moving the tie that far away fixes it
+        const scenario = ROUTE_SCENARIOS.find((s) => s.name === "Two ties too close for their turn")!;
+        const [near, far] = scenario.mounts;
+        const away = unit(sub(far!.position, near!.position));
+        const moved = { ...far!, position: near!.position.map((x, k) => x + away[k]! * (needed + 0.01)) as Vec };
+        expect(routeScenario({ ...scenario, mounts: [near!, moved] }).problems).toEqual([]);
     });
 
     it("a quarter turn cuts the corner", () => {

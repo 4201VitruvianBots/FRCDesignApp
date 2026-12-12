@@ -40,7 +40,7 @@ canvas{width:100%;height:100%;display:block}
 <nav id="list"></nav>
 <section>
 <div id="view"><canvas id="c"></canvas>
-<div id="key"><span><i style="background:var(--wire)"></i>New route</span><span><i style="background:var(--hot)"></i>Leg that doesn't fit</span><span><i style="background:var(--old)"></i>Current router</span><span><i style="background:var(--tie)"></i>Zip tie and its run</span></div>
+<div id="key"><span><i style="background:var(--wire)"></i>New route</span><span><i style="background:var(--hot)"></i>Leg that doesn't fit</span><span><i style="background:var(--old)"></i>Current router</span><span><i style="background:var(--tie)"></i>Zip tie and its run</span><span><i style="background:var(--ink);height:8px;width:8px;border-radius:50%"></i>Port</span></div>
 </div>
 <div id="facts"></div>
 <p id="notes"></p>
@@ -57,7 +57,7 @@ const probe = document.createElement("i"); probe.style.display = "none"; documen
 const css = (n) => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color; };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c]);
 
-list.innerHTML = CASES.map((c, i) => `<button data-i="${i}">${esc(c.name)}${c.error || c.problems.length ? ' <span class="bad">●</span>' : ""}</button>`).join("");
+list.innerHTML = CASES.map((c, i) => `<button data-i="${i}">${esc(c.name)}${c.problems.length || c.geometry.length ? ' <span class="bad">●</span>' : ""}</button>`).join("");
 list.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(+b.dataset.i); });
 
 function show(i) {
@@ -74,8 +74,15 @@ function show(i) {
     [c.ms.toFixed(0) + " ms", "to route, offline"]
   ].map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
   const parts = [];
-  if (c.error) parts.push(`<span class="hot">Leg ${c.error.leg + 1} ${c.error.reason === "loops" ? "loops round" : "has no bend that fits"}:</span> ${c.error.leg === 0 ? "the start port" : "tie " + c.error.leg} to ${c.error.leg === c.scenario.mounts.length ? "the end port" : "tie " + (c.error.leg + 1)}. Move them apart or turn them.`);
-  if (c.problems.length) parts.push(`<span class="hot">Geometry problems:</span> ${esc(c.problems.join("; "))}`);
+  const from = (k) => k === 0 ? "the start port" : `tie ${k}`, to = (k) => k === c.scenario.mounts.length ? "the end port" : `tie ${k + 1}`;
+  for (const p of c.problems) {
+    const pair = from(p.leg) + " and " + to(p.leg);
+    const what = p.room < 0.001 ? "are in the same place" : p.reason === "OVERLAP" ? "overlap" : p.reason === "LOOPS" ? `make the wire loop round (turns ${p.turn.toFixed(0)}°)` : "can't be joined at this bend radius";
+    const fix = p.room < 0.001 ? "Is one picked twice?" : p.neededRoom === undefined ? "Move them well apart, or turn them." : `They're ${p.room.toFixed(2)} in apart; about ${p.neededRoom.toFixed(2)} in would fit.`;
+    parts.push(`<span class="hot">${pair[0].toUpperCase() + pair.slice(1)} ${what}.</span> ${fix}`);
+  }
+  if (c.problems.length) parts.push("The rest of the route is routed as usual.");
+  if (c.geometry.length) parts.push(`<span class="hot">Geometry problems:</span> ${esc(c.geometry.join("; "))}`);
   if (c.old.error) parts.push(`Current router: ${esc(c.old.error)}`);
   const flipped = c.runs.map((r, k) => (r[0]*c.scenario.mounts[k].run[0] + r[1]*c.scenario.mounts[k].run[1] + r[2]*c.scenario.mounts[k].run[2]) < 0 ? k + 1 : 0).filter(Boolean);
   if (flipped.length) parts.push(`Goes through tie ${flipped.join(", ")} against its run arrow, as that's shorter.`);
@@ -85,7 +92,7 @@ function show(i) {
 
 let center = [0,0,0], span = 10;
 function fit() {
-  const c = CASES[current], pts = [...c.points, ...c.old.points, ...c.scenario.mounts.map((m) => m.position)];
+  const c = CASES[current], pts = [...c.points, ...c.scenario.mounts.map((m) => m.position)];
   const lo = [0,1,2].map((k) => Math.min(...pts.map((p) => p[k]))), hi = [0,1,2].map((k) => Math.max(...pts.map((p) => p[k])));
   center = lo.map((v, k) => (v + hi[k]) / 2);
   span = Math.max(4, ...hi.map((v, k) => v - lo[k]));
@@ -113,8 +120,9 @@ function draw() {
   [[1,0,0],[0,1,0],[0,0,1]].forEach((a, k) => { line([o, add(o, a, span*0.08)], css("--line"), 2); const q = P(add(o, a, span*0.1)); g.fillStyle = css("--soft"); g.font = "12px Instrument Sans, sans-serif"; g.fillText("xyz"[k], q[0]-3, q[1]+4); });
   line(c.old.points, css("--old"), 2, [6, 5]);
   line(c.points, css("--wire"), 3);
-  if (c.error) line(c.legs[c.error.leg], css("--hot"), 4);
+  for (const p of c.problems) line(c.legs[p.leg], css("--hot"), 4);
   // Zip ties: a square loop across the run, and the run as an arrow
+  c.scenario.mounts.forEach((m, k) => { const q = P(m.position); g.fillStyle = css("--tie"); g.font = "600 13px Instrument Sans, sans-serif"; g.fillText(String(k + 1), q[0] + 10, q[1] - 10); });
   for (const m of c.scenario.mounts) {
     const run = norm(m.run), side = Math.abs(run[2]) < 0.9 ? norm([run[1], -run[0], 0]) : [1,0,0];
     const up = [run[1]*side[2]-run[2]*side[1], run[2]*side[0]-run[0]*side[2], run[0]*side[1]-run[1]*side[0]], r = 0.3;
@@ -125,8 +133,8 @@ function draw() {
   }
   // Ports: a dot, and the way the wire leaves
   for (const port of [c.scenario.start, c.scenario.end]) {
-    const q = P(port.position); g.fillStyle = css("--hot"); g.beginPath(); g.arc(q[0], q[1], 5, 0, 7); g.fill();
-    line([port.position, add(port.position, norm(port.direction), 1)], css("--hot"), 2);
+    const q = P(port.position); g.fillStyle = css("--ink"); g.beginPath(); g.arc(q[0], q[1], 5, 0, 7); g.fill();
+    line([port.position, add(port.position, norm(port.direction), 1)], css("--ink"), 2);
   }
 }
 

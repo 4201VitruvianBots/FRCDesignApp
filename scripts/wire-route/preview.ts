@@ -65,11 +65,19 @@ const cases = ROUTE_SCENARIOS.map((scenario) => {
         length: route.length / INCH,
         turns: route.legs.map((leg) => (leg.turn * 180) / Math.PI),
         runs: route.runs,
-        error: route.error,
-        problems:
-            scenario.errorLeg === undefined
-                ? routeProblems(scenario, route)
-                : [],
+        problems: route.problems.map((problem) => ({
+            ...problem,
+            room: problem.room / INCH,
+            neededRoom:
+                problem.neededRoom === undefined
+                    ? undefined
+                    : problem.neededRoom / INCH,
+            turn: (problem.turn * 180) / Math.PI
+        })),
+        geometry:
+            route.legs.some((leg) => !leg.solved) || scenario.bendRadius === 0
+                ? []
+                : routeProblems(scenario, route),
         ms,
         old: { points: inches(old.points), error: old.error }
     };

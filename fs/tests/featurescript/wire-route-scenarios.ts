@@ -12,8 +12,8 @@ export interface RouteScenario {
     /** Zip ties: where, which way the wire runs through (either way), and how wide. */
     mounts: { position: Vec; run: Vec; width: number }[];
     bendRadius: number;
-    /** The leg the router should report, when it shouldn't fit. */
-    errorLeg?: number;
+    /** The legs the router should report as not fitting, and why. */
+    problems?: { leg: number; reason: "OVERLAP" | "LOOPS" | "UNSOLVED" }[];
 }
 
 const TIE = 0.1;
@@ -119,7 +119,78 @@ export const ROUTE_SCENARIOS: RouteScenario[] = [
             { position: [5.6, 0.3, 0], run: [0, 1, 0], width: TIE }
         ],
         bendRadius: 1,
-        errorLeg: 1
+        problems: [{ leg: 1, reason: "LOOPS" }]
+    },
+    {
+        name: "Tie on top of the start port",
+        start: { position: [0, 0, 0], direction: [1, 0, 0], lead: 0.5 },
+        end: { position: [12, 0, 0], direction: [-1, 0, 0], lead: 0.5 },
+        mounts: [
+            { position: [0.2, 0, 0], run: [0, 1, 0], width: TIE },
+            { position: [6, 0, 0], run: [1, 0, 0], width: TIE }
+        ],
+        bendRadius: 1,
+        problems: [{ leg: 0, reason: "OVERLAP" }]
+    },
+    {
+        name: "The same tie picked twice",
+        start: { position: [0, 0, 0], direction: [1, 0, 0], lead: 0.5 },
+        end: { position: [12, 0, 0], direction: [-1, 0, 0], lead: 0.5 },
+        mounts: [
+            { position: [6, 0, 0], run: [1, 0, 0], width: TIE },
+            { position: [6, 0, 0], run: [1, 0, 0], width: TIE }
+        ],
+        bendRadius: 1,
+        problems: [{ leg: 1, reason: "OVERLAP" }]
+    },
+    {
+        name: "Two crowded spots in one route",
+        start: { position: [0, 0, 0], direction: [1, 0, 0], lead: 0.5 },
+        end: { position: [30, 0, 0], direction: [-1, 0, 0], lead: 0.5 },
+        mounts: [
+            { position: [5, 0, 0], run: [1, 0, 0], width: TIE },
+            { position: [5.5, 0.5, 0], run: [0, 1, 0], width: TIE },
+            { position: [15, 0, 0], run: [1, 0, 0], width: TIE },
+            { position: [22, 0, 0], run: [1, 0, 0], width: TIE },
+            { position: [22.4, 0, 0.4], run: [0, 0, 1], width: TIE }
+        ],
+        bendRadius: 1,
+        problems: [
+            { leg: 1, reason: "LOOPS" },
+            { leg: 4, reason: "LOOPS" }
+        ]
+    },
+    {
+        name: "Ties zigzagging closer than the bend radius",
+        start: { position: [0, 0, 0], direction: [1, 0, 0], lead: 0.5 },
+        end: { position: [12, 0, 0], direction: [-1, 0, 0], lead: 0.5 },
+        mounts: [
+            { position: [4, 0, 0], run: [1, 0, 0], width: TIE },
+            { position: [5, 1, 0], run: [1, 0, 0], width: TIE },
+            { position: [6, 0, 0], run: [1, 0, 0], width: TIE },
+            { position: [7, 1, 0], run: [1, 0, 0], width: TIE }
+        ],
+        bendRadius: 2,
+        problems: [
+            { leg: 1, reason: "LOOPS" },
+            { leg: 2, reason: "LOOPS" },
+            { leg: 3, reason: "LOOPS" }
+        ]
+    },
+    {
+        name: "End port right behind the last tie",
+        start: { position: [0, 0, 0], direction: [1, 0, 0], lead: 0.5 },
+        end: { position: [8.3, 0, 0], direction: [1, 0, 0], lead: 0.5 },
+        mounts: [{ position: [8, 0, 0], run: [1, 0, 0], width: TIE }],
+        bendRadius: 1,
+        problems: [{ leg: 1, reason: "OVERLAP" }]
+    },
+    {
+        name: "Sharp corners (no bend radius)",
+        start: { position: [0, 0, 0], direction: [1, 0, 0], lead: 0.5 },
+        end: { position: [10, 10, 0], direction: [0, -1, 0], lead: 0.5 },
+        mounts: [{ position: [10, 0, 0], run: [0, 1, 0], width: TIE }],
+        bendRadius: 0
     }
 ];
 
@@ -139,7 +210,7 @@ export interface Route {
     length: number;
     runs: Vec[];
     legs: { pieces: Piece[]; length: number; turn: number; solved: boolean }[];
-    error?: { leg: number; reason: string };
+    problems: { leg: number; reason: string; room: number; neededRoom?: number; turn: number }[];
 }
 
 const vec = (v: Vec): string => `vector(${v.join(", ")})`;
@@ -151,7 +222,10 @@ export function routeScenario(scenario: RouteScenario): Route {
     const expression = `wireRoute(wirePose(${vec(start.position)} * inch, ${vec(start.direction)}), ${start.lead} * inch,
         [${mounts.join(", ")}], wirePose(${vec(end.position)} * inch, -${vec(end.direction)}), ${end.lead} * inch,
         ${scenario.bendRadius} * inch)`;
-    return toPython(sharedEvaluator().eval(expression, "wiring/wireRoute.fs")) as Route;
+    const route = toPython(sharedEvaluator().eval(expression, "wiring/wireRoute.fs")) as Route;
+    // Enum values come back as the evaluator's own, so name them
+    route.problems = route.problems.map((problem) => ({ ...problem, reason: (problem.reason as unknown as { name: string }).name }));
+    return route;
 }
 
 export const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
