@@ -64,8 +64,8 @@ Unreleased.
       fit; the rest is routed as usual. `routeCorners` turns it into a polyline whose corners hold its bends, and
       `bentPath` measures it.
    4. The route's centerline as edges (`routePath`): `opPolyline` for each straight, a sketch arc for each bend.
-   5. Each conductor swept along it from a circle at the start, its faces colored. A round cable is swept along the
-      centerline. A pair's conductors each get their own path (`pairConductorPaths`), 0.9 of a diameter apart so they
+   5. Each conductor swept along it from a circle at the start, its faces colored. A round cable is swept a piece at a
+      time along the centerline, then joined; a piece that fails is the one highlighted. A pair's conductors each get their own path (`pairConductorPaths`), 0.9 of a diameter apart so they
       overlap: the centerline sampled every 5 mm and every 10° of a bend (`centerlineSamples`), its side-to-side
       direction carried round each bend without twisting, then twisted evenly between mounts so the pair lies flat
       across each mount (the least twist, either conductor first), and fitted with a spline (`opFitSpline`). At the

@@ -132,6 +132,7 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
         }
         // 3. The conductors along it; a failure shows the path it was building on
         var splitLength = 0 * meter;
+        var failedPiece = undefined;
         const conductors = qCreatedBy(id, EntityType.BODY)->qBodyType(BodyType.SOLID);
         try
         {
@@ -164,36 +165,47 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
                     splitLength += longest;
                 }
             }
-            for (var i, conductorColor in spec.colors)
+            if (size(spec.colors) == 1)
             {
-                const conductorId = id + ("conductor" ~ i);
-                var pathEdges = qCreatedBy(id + "path", EntityType.EDGE);
-                var startTangent = startDirection;
-                if (size(spec.colors) == 2)
+                // Swept a piece at a time, so a piece that fails is the one highlighted
+                for (var k, piece in route.pieces)
                 {
-                    opFitSpline(context, conductorId + "spline", { "points" : conductorPaths[i] });
-                    pathEdges = qCreatedBy(conductorId + "spline", EntityType.EDGE);
-                    startTangent = normalize(conductorPaths[i][1] - conductorPaths[i][0]);
+                    const pieceId = id + "path" + ("piece" ~ k);
+                    if (isQueryEmpty(context, qCreatedBy(pieceId, EntityType.EDGE)))
+                    {
+                        continue;
+                    }
+                    try
+                    {
+                        sweepConductor(context, id + ("conductor" ~ k), piece.start, pieceDirections(piece)[0],
+                            qCreatedBy(pieceId, EntityType.EDGE), spec.conductorDiameter, spec.colors[0]);
+                    }
+                    catch (error)
+                    {
+                        failedPiece = piece;
+                        throw error;
+                    }
                 }
-                const sketch = newSketchOnPlane(context, conductorId + "sketch", { "sketchPlane" : plane(conductorPaths[i][0], startTangent) });
-                skCircle(sketch, "conductor", { "center" : vector(0, 0) * meter, "radius" : spec.conductorDiameter / 2 });
-                skSolve(sketch);
-                opSweep(context, conductorId + "sweep", { "profiles" : qSketchRegion(conductorId + "sketch"), "path" : pathEdges });
-                setProperty(context, {
-                            "entities" : qCreatedBy(conductorId + "sweep", EntityType.FACE),
-                            "propertyType" : PropertyType.APPEARANCE,
-                            "value" : conductorColor
-                        });
             }
-            // The wire's only solid: a pair's union may keep either conductor's identity
-            if (size(spec.colors) == 2)
+            else
+            {
+                for (var i, conductorColor in spec.colors)
+                {
+                    const conductorId = id + ("conductor" ~ i);
+                    opFitSpline(context, conductorId + "spline", { "points" : conductorPaths[i] });
+                    sweepConductor(context, conductorId, conductorPaths[i][0], normalize(conductorPaths[i][1] - conductorPaths[i][0]),
+                        qCreatedBy(conductorId + "spline", EntityType.EDGE), spec.conductorDiameter, conductorColor);
+                }
+            }
+            // The wire's only solid: a union may keep any piece's identity
+            if (size(evaluateQuery(context, conductors)) > 1)
             {
                 opBoolean(context, id + "union", { "tools" : conductors, "operationType" : BooleanOperationType.UNION });
             }
         }
         catch (error)
         {
-            showPath(context, id, path.points);
+            showPath(context, id, failedPiece == undefined ? path.points : routePoints([failedPiece], 10 * degree));
             throw regenError("Failed to build the wire along the highlighted path: " ~ toString(error), ["from", "to"]);
         }
 
@@ -337,6 +349,22 @@ function endsOf(context is Context, definition is map, parameter is string) retu
 /**
  * Shows the wire's path, unbent, and any error points, highlighted as the feature's error.
  */
+/**
+ * A conductor swept along `pathEdges` from a circle at `start` facing `tangent`, its faces colored.
+ */
+function sweepConductor(context is Context, id is Id, start is Vector, tangent is Vector, pathEdges is Query, diameter is ValueWithUnits, conductorColor is Color)
+{
+    const sketch = newSketchOnPlane(context, id + "sketch", { "sketchPlane" : plane(start, tangent) });
+    skCircle(sketch, "conductor", { "center" : vector(0, 0) * meter, "radius" : diameter / 2 });
+    skSolve(sketch);
+    opSweep(context, id + "sweep", { "profiles" : qSketchRegion(id + "sketch"), "path" : pathEdges });
+    setProperty(context, {
+                "entities" : qCreatedBy(id + "sweep", EntityType.FACE),
+                "propertyType" : PropertyType.APPEARANCE,
+                "value" : conductorColor
+            });
+}
+
 /**
  * The route's centerline as edges: a line for each straight, an arc for each bend.
  */
