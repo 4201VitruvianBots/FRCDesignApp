@@ -543,7 +543,8 @@ export function simplifyPolyline(points is array) returns array
  */
 function waypointPolyline(start is WireEnd, waypoints is array, end is WireEnd, straight is array) returns array
 {
-    var points = [start.position, start.position + start.direction * start.leadLength];
+    // A lead of 0 adds no point, which would repeat the end's
+    var points = tolerantEqualsZero(start.leadLength) ? [start.position] : [start.position, start.position + start.direction * start.leadLength];
     const endLead = end.position + end.direction * end.leadLength;
     for (var i, waypoint in waypoints)
     {
@@ -553,7 +554,7 @@ function waypointPolyline(start is WireEnd, waypoints is array, end is WireEnd, 
         points = append(points, waypoint.position - run * straight[i]);
         points = append(points, waypoint.position + run * straight[i]);
     }
-    return concatenateArrays([points, [endLead, end.position]]);
+    return concatenateArrays([points, tolerantEqualsZero(end.leadLength) ? [end.position] : [endLead, end.position]]);
 }
 
 /**

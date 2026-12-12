@@ -374,3 +374,38 @@ export function testPdpChannelSplitsToTerminals()
     expectTolerantEquals(channel.terminals[0], vector(-3.15, 2.5, 0.75) * inch);
     expectTolerantEquals(channel.terminals[1], vector(-2.85, 2.5, 0.75) * inch);
 }
+
+// Team 4201's PDP 2.0 definition, as Robot device definition recorded it in Onshape
+export function testRecordedDefinitionPlaces()
+{
+    const recorded = {
+            "frame" : coordSystem(vector(0, 0, 0) * meter, vector(1, 0, 0), vector(0, 0, 1)),
+            "spec" : {
+                "holes" : [vector(0.111125, -0.045974) * meter, vector(0.111125, 0.045974) * meter, vector(-0.111125, -0.045974) * meter, vector(-0.111125, 0.045974) * meter],
+                "name" : "PDP 2.0",
+                "ports" : [{
+                        "deviceLead" : 0 * meter,
+                        "direction" : vector(0, -0.6666666666666669, 0.7453559924999298),
+                        "extraLength" : 0.0127 * meter,
+                        "leadLength" : 0 * meter,
+                        "name" : "Port 1",
+                        "position" : vector(0.094548, -0.05060188473248897, 0.02480104474735389) * meter,
+                        "terminals" : [vector(0.094548, -0.05060188473248897, 0.02480104474735389) * meter, vector(0.087048, -0.05060188473248897, 0.02480104474735389) * meter],
+                        "wireType" : WireType.POWER
+                    }],
+                "screw" : "#8"
+            }
+        };
+    var defined = recorded;
+    defined.spec = asDeviceSpec(recorded.spec);
+    const placed = { "key" : "e", "name" : "PDP 2.0", "spec" : defined.spec, "frame" : coordSystem(vector(1, 0, 0) * inch, vector(1, 0, 0), vector(0, 0, 1)) } as WiringDevice;
+    expectTrue(deviceReach(defined.spec) > 0 * meter, "reaches");
+    expectEqual(portEnd(placed, defined.spec.ports[0]).port.port, "Port 1");
+}
+
+export function testWireWithNoLead()
+{
+    const path = wirePath(wireEnd(vector(0, 0, 0), vector(0, 0, 1), 0), [], wireEnd(vector(10, 0, 0), vector(0, 0, 1), 0), 0.5 * inch);
+    expectEqual(path.error, undefined);
+    expectTolerantEquals(path.points[0], vector(0, 0, 0) * inch);
+}

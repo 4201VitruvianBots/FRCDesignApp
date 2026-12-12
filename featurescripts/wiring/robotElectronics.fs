@@ -206,9 +206,10 @@ function readDeviceDefinition(context is Context, id is Id, partStudio is PartSt
         throw regenError(found == [] ? "Device Part Studio has no Robot device definition." :
                 "Device Part Studio has more than one Robot device definition.", ["devicePartStudio"]);
     }
-    const defined = getAttribute(context, { "entity" : found[0], "name" : DEVICE_DEFINITION_ATTRIBUTE }) as DeviceDefinition;
+    var defined = getAttribute(context, { "entity" : found[0], "name" : DEVICE_DEFINITION_ATTRIBUTE });
+    defined.spec = asDeviceSpec(defined.spec);
     opDeleteBodies(context, id + "delete", { "entities" : qCreatedBy(id, EntityType.BODY) });
-    return defined;
+    return defined as DeviceDefinition;
 }
 
 /**

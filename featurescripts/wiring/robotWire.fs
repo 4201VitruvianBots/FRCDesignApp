@@ -256,11 +256,13 @@ function endsOf(context is Context, definition is map, parameter is string) retu
         {
             throw regenError("Wire type doesn't match the highlighted port.", [parameter, "wireType"], selection);
         }
-        return [port as PortEnd];
+        return [asPortEnd(port)];
     }
 
-    var device = getAttribute(context, { "entity" : selection, "name" : DEVICE_ATTRIBUTE });
-    const motor = getAttribute(context, { "entity" : selection, "name" : MOTOR_ATTRIBUTE });
+    const deviceAttribute = getAttribute(context, { "entity" : selection, "name" : DEVICE_ATTRIBUTE });
+    var device = deviceAttribute == undefined ? undefined : asWiringDevice(deviceAttribute);
+    const motorAttribute = getAttribute(context, { "entity" : selection, "name" : MOTOR_ATTRIBUTE });
+    const motor = motorAttribute == undefined ? undefined : motorAttribute as MotorRecord;
     if (device == undefined && motor != undefined)
     {
         device = motorDevice(motor);

@@ -251,6 +251,36 @@ export function libraryPartStudio(device is ElectronicsDevice)
     return build == undefined ? undefined : { "buildFunction" : build, "configuration" : {}, "partQuery" : qEverything(EntityType.BODY) } as PartStudioData;
 }
 
+/**
+ * A device's spec read back from an attribute, its ports tagged again.
+ */
+export function asDeviceSpec(value is map) returns DeviceSpec
+{
+    var spec = value;
+    spec.ports = mapArray(value.ports, devicePort => devicePort as DevicePort);
+    return spec as DeviceSpec;
+}
+
+/**
+ * A placed device read back from an attribute, tagged again.
+ */
+export function asWiringDevice(value is map) returns WiringDevice
+{
+    var device = value;
+    device.spec = asDeviceSpec(value.spec);
+    return device as WiringDevice;
+}
+
+/**
+ * A port's end read back from an attribute, tagged again.
+ */
+export function asPortEnd(value is map) returns PortEnd
+{
+    var end = value;
+    end.port = value.port as WiringPort;
+    return end as PortEnd;
+}
+
 export function deviceSpec(device is ElectronicsDevice) returns DeviceSpec
 {
     return ELECTRONICS_DEVICES[device] as DeviceSpec;
