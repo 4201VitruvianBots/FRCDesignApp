@@ -57,7 +57,7 @@ Unreleased.
    4. The device's mate connector, on the plane, named for the device.
    5. A mate connector per port (`portFrame`): at the port, its z axis the way the wire leaves, carrying a
       `WiringPort` attribute.
-   6. With Include device model, the device's Part Studio instantiated, moved from its frame there to the
+   6. With Include device model, the device Part Studio's solid parts instantiated, moved from its frame there to the
       placement (`placeDeviceModel`).
    7. Sketches are deleted.
 3. **Manipulator change function**: `angleOffsetManipulatorChange`.
@@ -66,4 +66,5 @@ One `try`, around the boolean, which throws "Failed to cut the mounting holes." 
 
 ## Issues found
 
-- The device's own model isn't built: insert it in the assembly, on the device's mate connector.
+- A device from the list has no model: insert it in the assembly, on the device's mate connector. Only a device from a
+  Part Studio can bring its model in.

@@ -161,13 +161,11 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
                         "value" : conductorColor
                     });
         }
-        const conductors = qCreatedBy(id + "conductor0", EntityType.BODY)->qBodyType(BodyType.SOLID);
+        // The wire's only solid: a pair's union may keep either conductor's identity
+        const conductors = qCreatedBy(id, EntityType.BODY)->qBodyType(BodyType.SOLID);
         if (size(spec.colors) == 2)
         {
-            opBoolean(context, id + "union", {
-                        "tools" : qUnion([conductors, qCreatedBy(id + "conductor1", EntityType.BODY)->qBodyType(BodyType.SOLID)]),
-                        "operationType" : BooleanOperationType.UNION
-                    });
+            opBoolean(context, id + "union", { "tools" : conductors, "operationType" : BooleanOperationType.UNION });
         }
 
         // 4. Its name, lengths, mass, and the mounts it's through

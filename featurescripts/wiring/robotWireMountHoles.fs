@@ -44,8 +44,8 @@ export const robotWireMountHoles = defineFeature(function(context is Context, id
                 const holesId = partId + ("mount" ~ j);
                 const frame = evMateConnector(context, { "mateConnector" : mount });
                 const mountPlane = plane(frame.origin, frame.zAxis, frame.xAxis);
-                const depth = -evBox3d(context, { "topology" : part, "cSys" : frame, "tight" : false }).minCorner[2];
-                if (!tolerantGreaterThan(depth, 0 * meter))
+                const depth = wallDepth(context, part, frame);
+                if (depth == undefined)
                 {
                     continue;
                 }
@@ -82,3 +82,21 @@ export const robotWireMountHoles = defineFeature(function(context is Context, id
 
         cleanup(context, id + "delete", qCreatedBy(id, EntityType.BODY)->qSketchFilter(SketchObject.YES));
     });
+
+/**
+ * How deep the wall under a mount is: to where a ray down from it leaves the part, so a tube's far wall isn't cut.
+ */
+function wallDepth(context is Context, part is Query, frame is CoordSystem)
+{
+    const start = 1 * millimeter;
+    const hits = filter(evRaycast(context, {
+                        "entities" : part,
+                        "ray" : line(frame.origin + frame.zAxis * start, -frame.zAxis),
+                        "closest" : false
+                    }), hit => hit.entityType == EntityType.FACE);
+    if (size(hits) < 2)
+    {
+        return undefined;
+    }
+    return hits[1].distance - start;
+}

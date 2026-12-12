@@ -204,12 +204,14 @@ function readDeviceDefinition(context is Context, id is Id, partStudio is PartSt
 }
 
 /**
- * The device's parts, from its Part Studio, moved by `transform` from where they're defined to where it's placed.
+ * The device's solid parts, from its Part Studio, moved by `transform` from where they're defined to where it's placed.
  */
 function placeDeviceModel(context is Context, id is Id, partStudio is PartStudioData, transform is Transform)
 {
+    var model = partStudio;
+    model.partQuery = partStudio.partQuery->qBodyType(BodyType.SOLID);
     const instantiator = newInstantiator(id);
-    addInstance(instantiator, partStudio, { "transform" : transform });
+    addInstance(instantiator, model, { "transform" : transform });
     instantiate(context, instantiator);
 }
 

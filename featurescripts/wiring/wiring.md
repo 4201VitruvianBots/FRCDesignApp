@@ -108,11 +108,31 @@ insulated diameter. The bend radius is that diameter times the type's bend ratio
 Add a value to `WireType` in `wiring.fs` and its `WIRE_TYPES` entry: name, one color for a round cable or two for a
 pair, its default gauge (or, for a cable sold whole, its diameter and mass per length), and its bend ratio.
 
+## Trying it in Onshape
+
+`npm run fs -- push featurescripts/wiring --to team` pushes the features, with what they import, to Team 4201's
+document. Then, in one Part Studio there:
+
+1. **Define a device.** In a Part Studio with a device model, add Robot device definition: a mounting face, two holes,
+   and a CAN and a power port. Its tie-down points show in cyan.
+2. **Place it.** In a robot Part Studio with a plate and a 2x1 tube, add Robot electronics from that Part Studio, with
+   Include device model, on a sketch point on the plate. Its holes cut the plate and its model sits on them. Add a
+   CTRE PDP 2.0 from the list, and a Bulkhead with two connectors.
+3. **Mount.** Add Robot wire mount on the tube: two zip tie points.
+4. **Route.** Add a CAN and a power Robot wire from the device to the PDP, both through the two mounts, and an
+   Ethernet wire with no mounts. Check that each pair lies flat through the mounts and twists between them, and that
+   its colors show.
+5. **Holes.** Add Robot wire mount holes last. Each mount gets two holes, through the tube's top wall only, either
+   side of both wires.
+6. **Table.** Open the Robot wires table: three rows, by type, with cut lengths and masses.
+7. **Break it.** Move a mount so the bend can't fit, and select mounts out of order: each wire shows its error and
+   highlights the points.
+
 ## Issues found
 
 - Every device's numbers but the Krakens' holes (Robot motor's, from WCP) are placeholders, not measured.
 - Insulated diameters, insulation density, bend ratios (5 diameters, 4 for Ethernet), and Ethernet's size and mass
   are typical values, not from a datasheet. The AWG copper diameters and copper's density are exact.
 - Connectors add no mass.
-- None of it has run in Onshape: `opPolyline`, `opSweep` and face appearances are untried offline, as the evaluator
-  doesn't model them.
+- None of it has run in Onshape. The evaluator doesn't model `opPolyline`, `opFitSpline`, `opSweep`, instantiating a
+  Part Studio, face appearances or raycasts, so [Trying it in Onshape](#trying-it-in-onshape) is their first test.

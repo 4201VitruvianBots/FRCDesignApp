@@ -26,8 +26,9 @@ Unreleased.
 
 1. **Body**: every part tagged `wiringMountPart`, and every mount's mate connector. For each part, its mounts
    (`qMateConnectorsOfParts`); for each, the span its wires cover across it (`zipTieHoleOffsets`), and a hole each
-   side, its edge at the span's edge, extruded through the part. One subtraction per part. A mount with nothing of
-   its part behind it is skipped.
+   side, its edge at the span's edge, extruded through the wall under the mount (`wallDepth`: where a ray down from the
+   mount leaves the part), so a tube's far wall stays whole. One subtraction per part. A mount with nothing of its part
+   under it is skipped.
 
 One `try`, around each part's boolean, which throws "Failed to cut the zip tie holes." showing the holes.
 
