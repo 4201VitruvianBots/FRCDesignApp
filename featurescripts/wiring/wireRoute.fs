@@ -216,11 +216,35 @@ function legWithStraight(from is WirePose, to is WirePose, radius is ValueWithUn
 }
 
 /**
+ * Where a bend of `radius` from going `direction` until going `toward` ends, from where it starts: what `bendToward`
+ * gives as `displacement`, without its trigonometry, for the solver's many tries.
+ */
+function bendShift(direction is Vector, toward is Vector, radius is ValueWithUnits, side is Vector, long is boolean) returns Vector
+{
+    const cosine = dot(direction, toward);
+    const across = toward - direction * cosine;
+    const sine = norm(across);
+    const inward = tolerantEqualsZero(sine) ? side : across / sine;
+    // The long way round turns the rest of the circle, from the other side, and ends opposite the short way's end
+    const shift = (direction * sine + inward * (1 - cosine)) * radius;
+    return long ? -shift : shift;
+}
+
+/**
+ * The gap a leg along `straight` leaves between its bends (`legWithStraight`'s `between`), quickly.
+ */
+function legGap(from is WirePose, to is WirePose, radius is ValueWithUnits, straight is Vector, longs is array, sides is array) returns Vector
+{
+    return to.position + bendShift(-to.direction, -straight, radius, sides[1], longs[1]) - from.position -
+        bendShift(from.direction, straight, radius, sides[0], longs[0]);
+}
+
+/**
  * How far a leg along `straight` is from fitting, across `straight` in the plane of `across`: zero when it fits.
  */
-function legMisfit(leg is map, straight is Vector, across is array) returns array
+function legMisfit(between is Vector, straight is Vector, across is array) returns array
 {
-    const off = leg.between - straight * dot(leg.between, straight);
+    const off = between - straight * dot(between, straight);
     return [dot(off, across[0]), dot(off, across[1])];
 }
 
@@ -228,26 +252,27 @@ function legMisfit(leg is map, straight is Vector, across is array) returns arra
  * The straight's direction for a leg whose bends go `longs` ways, found by Newton's method from `straight`, or
  * `undefined` if it doesn't settle.
  */
-function fitStraight(from is WirePose, to is WirePose, radius is ValueWithUnits, straight is Vector, longs is array, sides is array)
+function fitStraight(from is WirePose, to is WirePose, radius is ValueWithUnits, straight is Vector, longs is array, sides is array,
+    iterations is number)
 {
     // fs check: ignore small-constant: a finite difference's step, not a tolerance
     const step = 1e-7;
-    for (var i = 0; i < 15; i += 1)
+    for (var i = 0; i < iterations; i += 1)
     {
         const across0 = perpendicularVector(straight);
         const across = [across0, cross(straight, across0)];
-        const leg = legWithStraight(from, to, radius, straight, longs, sides);
-        const misfit = legMisfit(leg, straight, across);
+        const between = legGap(from, to, radius, straight, longs, sides);
+        const misfit = legMisfit(between, straight, across);
         const miss = abs(misfit[0]) + abs(misfit[1]);
         if (tolerantEqualsZero(miss))
         {
-            return dot(leg.between, straight) < -TOLERANCE.zeroLength * meter ? undefined : { "straight" : straight, "leg" : leg };
+            return dot(between, straight) < -TOLERANCE.zeroLength * meter ? undefined : { "straight" : straight, "between" : between };
         }
         // The misfit's derivatives, numerically
         const tilted0 = normalize(straight + across[0] * step);
         const tilted1 = normalize(straight + across[1] * step);
-        const misfit0 = legMisfit(legWithStraight(from, to, radius, tilted0, longs, sides), tilted0, across);
-        const misfit1 = legMisfit(legWithStraight(from, to, radius, tilted1, longs, sides), tilted1, across);
+        const misfit0 = legMisfit(legGap(from, to, radius, tilted0, longs, sides), tilted0, across);
+        const misfit1 = legMisfit(legGap(from, to, radius, tilted1, longs, sides), tilted1, across);
         const a = (misfit0[0] - misfit[0]) / step;
         const b = (misfit1[0] - misfit[0]) / step;
         const c = (misfit0[1] - misfit[1]) / step;
@@ -261,10 +286,10 @@ function fitStraight(from is WirePose, to is WirePose, radius is ValueWithUnits,
         // Halve the step until it fits better
         var scale = 1;
         var next;
-        for (var k = 0; k < 8; k += 1)
+        for (var k = 0; k < 5; k += 1)
         {
             const candidate = normalize(straight - (across[0] * delta[0] + across[1] * delta[1]) * scale);
-            const candidateMisfit = legMisfit(legWithStraight(from, to, radius, candidate, longs, sides), candidate, across);
+            const candidateMisfit = legMisfit(legGap(from, to, radius, candidate, longs, sides), candidate, across);
             if (abs(candidateMisfit[0]) + abs(candidateMisfit[1]) < miss)
             {
                 next = candidate;
@@ -282,21 +307,38 @@ function fitStraight(from is WirePose, to is WirePose, radius is ValueWithUnits,
 }
 
 /**
- * The shortest of the legs found from each of `starts` with bends going `longs` ways, or `best` if none is shorter.
+ * How far a bend from going `direction` to going `toward` turns, the short way or the long way round.
  */
-function shortestFit(from is WirePose, to is WirePose, radius is ValueWithUnits, starts is array, longs is array, sides is array, best)
+function bendAngle(direction is Vector, toward is Vector, long is boolean) returns ValueWithUnits
+{
+    const short = angleBetween(direction, toward);
+    return long ? 2 * PI * radian - short : short;
+}
+
+/**
+ * The shortest of the legs found from each of `starts` with bends going `longs` ways, or `best` if none is shorter.
+ * With `firstGentle`, the first found that turns at most half a turn.
+ */
+function shortestFit(from is WirePose, to is WirePose, radius is ValueWithUnits, starts is array, longs is array, sides is array, best,
+    firstGentle is boolean)
 {
     for (var start in starts)
     {
-        const fit = fitStraight(from, to, radius, start, longs, sides);
+        if (firstGentle && best != undefined && best.turn <= PI * radian)
+        {
+            break;
+        }
+        // Newton's method settles in a few steps from a good start, so the quick search gives up sooner
+        const fit = fitStraight(from, to, radius, start, longs, sides, firstGentle ? 6 : 10);
         if (fit == undefined)
         {
             continue;
         }
-        const length = dot(fit.leg.between, fit.straight) + radius * (fit.leg.out.angle + fit.leg.into.angle) / radian;
+        const turns = [bendAngle(from.direction, fit.straight, longs[0]), bendAngle(-to.direction, -fit.straight, longs[1])];
+        const length = dot(fit.between, fit.straight) + radius * (turns[0] + turns[1]) / radian;
         if (best == undefined || length < best.length - TOLERANCE.zeroLength * meter)
         {
-            best = { "leg" : fit.leg, "length" : length };
+            best = { "straight" : fit.straight, "longs" : longs, "length" : length, "turn" : turns[0] + turns[1] };
         }
     }
     return best;
@@ -317,17 +359,21 @@ export function routeLeg(from is WirePose, to is WirePose, radius is ValueWithUn
     const toward = tolerantEqualsZero(norm(gap)) ? from.direction : normalize(gap);
     const sides = [sideToward(from.direction, toward), sideToward(to.direction, -toward)];
     const sum = from.direction + to.direction;
-    // Newton's method finds a solution near where it starts, so start from several, and keep the shortest leg
-    const near = [toward, tolerantEqualsZero(norm(sum)) ? toward : normalize(sum), from.direction, to.direction];
-    var best = shortestFit(from, to, radius, near, [false, false], sides, undefined);
-    const gentle = best != undefined && best.leg.out.angle + best.leg.into.angle <= PI * radian;
+    // Between where a radius along each end's direction reaches: near the straight of a gentle leg
+    const reached = to.position - to.direction * radius - from.position - from.direction * radius;
+    // Newton's method finds a solution near where it starts, so start from several; a gentle leg is found from the
+    // first that gives one, and anything else is the shortest found
+    const near = [tolerantEqualsZero(norm(reached)) ? toward : normalize(reached), toward, tolerantEqualsZero(norm(sum)) ? toward : normalize(sum),
+            from.direction, to.direction];
+    var best = shortestFit(from, to, radius, near, [false, false], sides, undefined, true);
+    const gentle = best != undefined && best.turn <= PI * radian;
     if (!gentle && thorough)
     {
         const across = perpendicularVector(toward);
         const starts = concatenateArrays([near, [-from.direction, -to.direction, across, -across, cross(toward, across), -cross(toward, across)]]);
         for (var longs in [[false, false], [false, true], [true, false], [true, true]])
         {
-            best = shortestFit(from, to, radius, starts, longs, sides, best);
+            best = shortestFit(from, to, radius, starts, longs, sides, best, false);
         }
     }
     if (best == undefined || (!gentle && !thorough))
@@ -335,8 +381,9 @@ export function routeLeg(from is WirePose, to is WirePose, radius is ValueWithUn
         const line = { "start" : from.position, "end" : to.position } as RoutePiece;
         return { "pieces" : [line], "length" : norm(gap), "turn" : 0 * radian, "solved" : false } as RouteLeg;
     }
-    const out = best.leg.out;
-    const into = best.leg.into;
+    const leg = legWithStraight(from, to, radius, best.straight, best.longs, sides);
+    const out = leg.out;
+    const into = leg.into;
     var pieces = [];
     if (out.piece != undefined)
     {
@@ -401,7 +448,8 @@ function legProblem(leg is RouteLeg, fromCenter is Vector, fromReach is ValueWit
 /**
  * About how far apart a leg's ends need to be for it to turn less than half a turn without overlapping, moving the far
  * end (and its center) straight away from `fromCenter`, or `undefined` if eight times the radius more isn't enough.
- * `froms` and `tos` are the ways the wire can leave and arrive: a tie's either way.
+ * `froms` and `tos` are the ways the wire can leave and arrive: the near end the way the route goes, the far tie either
+ * way.
  */
 function neededRoom(froms is array, tos is array, fromCenter is Vector, fromReach is ValueWithUnits, toCenter is Vector,
     toReach is ValueWithUnits, radius is ValueWithUnits)
@@ -437,7 +485,8 @@ function neededRoom(froms is array, tos is array, fromCenter is Vector, fromReac
             return undefined;
         }
     }
-    for (var i = 0; i < 8; i += 1)
+    // To a 32nd of the last doubling: it's a hint
+    for (var i = 0; i < 5; i += 1)
     {
         const middle = (low + high) / 2;
         if (fits(middle))
@@ -453,22 +502,12 @@ function neededRoom(froms is array, tos is array, fromCenter is Vector, fromReac
 }
 
 /**
- * A wire's route from `start` (where it leaves its port, and which way) to `end` (where it enters its port, and
- * which way it's going), through `mounts` in order, bending at `radius`. It runs straight for `startLead` out of the
- * start and `endLead` into the end.
+ * The legs and each mount's way through it (`ways[i]`, two each) that make the shortest route, choosing one mount at a
+ * time (Viterbi), with legs found by the quick search.
  */
-export function wireRoute(start is WirePose, startLead is ValueWithUnits, mounts is array, end is WirePose, endLead is ValueWithUnits,
-    radius is ValueWithUnits) returns WireRoute
+function shortestWays(first is WirePose, mounts is array, last is WirePose, radius is ValueWithUnits, ways is array) returns map
 {
-    const first = wirePose(start.position + start.direction * startLead, start.direction);
-    const last = wirePose(end.position - end.direction * endLead, end.direction);
     const count = size(mounts);
-    // Each mount's two ways through it; the shortest route through them is found one mount at a time (Viterbi)
-    var ways = [];
-    for (var mount in mounts)
-    {
-        ways = append(ways, [mount.run, -mount.run]);
-    }
     var best = [];
     var from = [];
     var legs = [];
@@ -535,6 +574,51 @@ export function wireRoute(start is WirePose, startLead is ValueWithUnits, mounts
         chosen[i] = legs[i][way];
         way = from[i][way];
     }
+    return { "chosen" : chosen, "runs" : runs };
+}
+
+/**
+ * A wire's route from `start` (where it leaves its port, and which way) to `end` (where it enters its port, and
+ * which way it's going), through `mounts` in order, bending at `radius`. It runs straight for `startLead` out of the
+ * start and `endLead` into the end.
+ */
+export function wireRoute(start is WirePose, startLead is ValueWithUnits, mounts is array, end is WirePose, endLead is ValueWithUnits,
+    radius is ValueWithUnits) returns WireRoute
+{
+    const first = wirePose(start.position + start.direction * startLead, start.direction);
+    const last = wirePose(end.position - end.direction * endLead, end.direction);
+    const count = size(mounts);
+    // Each mount's two ways through it
+    var ways = [];
+    for (var i, mount in mounts)
+    {
+        // The way along the route from the mount or port before to the one after comes first
+        const along = (i + 1 < count ? mounts[i + 1].position : end.position) - (i > 0 ? mounts[i - 1].position : start.position);
+        ways = append(ways, dot(mount.run, along) < 0 * meter ? [-mount.run, mount.run] : [mount.run, -mount.run]);
+    }
+    // Most routes go through each tie the way it faces along the route: try that first
+    var chosen = [];
+    var runs = [];
+    for (var i = 0; i <= count; i += 1)
+    {
+        const leaving = i == 0 ? first : mountPoses(mounts[i - 1], runs[i - 1])[1];
+        if (i < count)
+        {
+            runs = append(runs, ways[i][0]);
+        }
+        const leg = routeLeg(leaving, i == count ? last : mountPoses(mounts[i], ways[i][0])[0], radius, false);
+        if (!leg.solved)
+        {
+            break;
+        }
+        chosen = append(chosen, leg);
+    }
+    if (size(chosen) <= count)
+    {
+        const shortest = shortestWays(first, mounts, last, radius, ways);
+        chosen = shortest.chosen;
+        runs = shortest.runs;
+    }
     var pieces = [];
     if (!tolerantEqualsZero(startLead))
     {
@@ -560,7 +644,7 @@ export function wireRoute(start is WirePose, startLead is ValueWithUnits, mounts
         if (reason != undefined)
         {
             var problem = { "leg" : i, "reason" : reason, "room" : norm(toCenter - fromCenter), "turn" : leg.turn };
-            const froms = i == 0 ? [first] : [mountPoses(mounts[i - 1], runs[i - 1])[1], mountPoses(mounts[i - 1], -runs[i - 1])[1]];
+            const froms = [i == 0 ? first : mountPoses(mounts[i - 1], runs[i - 1])[1]];
             const tos = i == count ? [last] : [mountPoses(mounts[i], runs[i])[0], mountPoses(mounts[i], -runs[i])[0]];
             const needed = neededRoom(froms, tos, fromCenter, fromReach, toCenter, toReach, radius);
             if (needed != undefined)
