@@ -25,9 +25,6 @@ predicate isCustomSize(definition is map)
     definition.customSize;
 }
 
-// A device's parts, a motor's, or a mate connector
-const END_FILTER = (EntityType.BODY && (BodyType.SOLID || BodyType.POINT)) || BodyType.MATE_CONNECTOR;
-
 /**
  * Routes a wire between two devices' ports (or any mate connectors), through wire mounts, bent no tighter than its
  * minimum bend radius, as one part. A device picked whole gives its closest free port of the wire's type.
@@ -40,11 +37,11 @@ annotation { "Feature Type Name" : "Robot wire",
 export const robotWire = defineFeature(function(context is Context, id is Id, definition is map)
     precondition
     {
-        annotation { "Name" : "From", "Filter" : END_FILTER, "MaxNumberOfPicks" : 1, "UIHint" : UIHint.INITIAL_FOCUS,
+        annotation { "Name" : "From", "Filter" : (EntityType.BODY && (BodyType.SOLID || BodyType.POINT)) || BodyType.MATE_CONNECTOR, "MaxNumberOfPicks" : 1, "UIHint" : UIHint.INITIAL_FOCUS,
                     "Description" : "A device, a motor, a port's point, or a mate connector." }
         definition.from is Query;
 
-        annotation { "Name" : "To", "Filter" : END_FILTER, "MaxNumberOfPicks" : 1,
+        annotation { "Name" : "To", "Filter" : (EntityType.BODY && (BodyType.SOLID || BodyType.POINT)) || BodyType.MATE_CONNECTOR, "MaxNumberOfPicks" : 1,
                     "Description" : "A device, a motor, a port's point, or a mate connector." }
         definition.to is Query;
 
