@@ -1,0 +1,58 @@
+# Robot wire
+
+Routes one cable between two ports (or any two mate connectors), through wire mounts, with straight runs and bends no
+tighter than its minimum bend radius, and builds it as one part: two conductors side by side for CAN and power, one
+for Ethernet, in the wire type's colors (see `wiring.md`).
+
+## Changelog
+
+Unreleased.
+
+## Strings
+
+| String | Where |
+| --- | --- |
+| Robot wire | feature name |
+| Route a wire between two devices' ports, through wire mounts. `<CREDIT>` | feature description |
+| How far the wire runs straight out of a mate connector that isn't a device's port. | Lead length's description |
+| `<wire type>: <from device> <port> to <to device> <port>` (`mate connector` for one that isn't a port) | the part's name |
+| `Length <in.> in. (<mm> mm)` | the part's description |
+
+### Errors, warnings, and info
+
+| Message | Kind | When | Highlights | Closest std error |
+| --- | --- | --- | --- | --- |
+| Select a port to route from and to. | error | From or To empty | `from` or `to` | none |
+| Wire type doesn't match the highlighted port. | error | a port takes another wire type | `from` or `to`, `wireType` | none |
+| Select a mount. | error | an empty mount | the mount | none |
+| Selected mate connector is not a wire mount. | error | a mount without `wiringMount` | the mount | none |
+| Wire turns back on itself at the highlighted point. Select mounts in order. | error | a corner turns 180° | `mounts`, the point | none |
+| Minimum bend radius doesn't fit between the highlighted points. Move the mounts apart. | error | a segment shorter than its bends | `mounts`, its ends | `SWEEP_PATH_FAILED`'s kind |
+| Wire length `<length>`. | info | always | | none |
+
+## How it works
+
+1. **Editing logic** (`robotWireEditLogic`): when From or To changes to a port, sets Wire type to the port's.
+2. **Body**:
+   1. The ends (`wireEndOf`): each mate connector's origin and z axis, with its port's lead and extra length, or Lead
+      length and none for a plain mate connector.
+   2. Each mount's waypoint: on the part (half a conductor above its mate connector), beside the wires already
+      through it (`nextMountOffset`, along the mount's y), running along its x.
+   3. The path (`wirePath`): the ends' leads, then each waypoint's straight run, turned toward the next waypoint and
+      lengthened until it holds the bends at its ends; collinear corners dropped (`simplifyPolyline`); then each
+      segment checked to hold its bends (`bentPath`), which also measures the length along the bends.
+   4. `opPolyline` with every corner bent to the minimum bend radius.
+   5. Each conductor swept along it from a circle at the start (a pair's 0.9 of a diameter apart, so they overlap),
+      its faces colored, and a pair unioned into one part.
+   6. The part's name, color, description (its length plus both ports' extra lengths) and `wiringWire` attribute; each
+      mount's `wiringMountedWires` gets this wire.
+   7. The path and sketches are deleted.
+
+No `try`s in the body. Editing logic reads the port's attribute in a `try silent`, as it mustn't throw while the dialog
+is filled in.
+
+## Issues found
+
+- A pair's conductors are oriented at the start by the From mate connector's x axis and follow the sweep's twist from
+  there, so they may not lie flat at mounts.
+- Face colors set before the union are untried: the part may show one color.

@@ -1,0 +1,136 @@
+FeatureScript 2960;
+import(path : "onshape/std/common.fs", version : "2960.0");
+import(path : "wiring/robotElectronics.fs", version : "");
+import(path : "wiring/robotWire.fs", version : "");
+import(path : "testing.fs", version : "");
+
+function wireEnd(position is Vector, direction is Vector, lead is number) returns WireEnd
+{
+    return { "position" : position * inch, "direction" : direction, "leadLength" : lead * inch } as WireEnd;
+}
+
+export function testStraightPathLength()
+{
+    const path = bentPath([vector(0, 0, 0) * inch, vector(3, 4, 0) * inch], 1 * inch);
+    expectEqual(path.error, undefined);
+    expectTolerantEquals(path.length, 5 * inch);
+}
+
+export function testRightAngleBendLength()
+{
+    const radius = 0.25 * inch;
+    const path = bentPath([vector(0, 0, 0) * inch, vector(1, 0, 0) * inch, vector(1, 1, 0) * inch], radius);
+    expectTolerantEquals(path.length, 2 * inch - 2 * radius + radius * PI / 2);
+}
+
+export function testFacingPortsRouteStraight()
+{
+    const path = wirePath(wireEnd(vector(0, 0, 0), vector(1, 0, 0), 1), [], wireEnd(vector(10, 0, 0), vector(-1, 0, 0), 1), 0.5 * inch);
+    expectEqual(path.error, undefined);
+    expectEqual(size(path.points), 2);
+    expectTolerantEquals(path.length, 10 * inch);
+}
+
+export function testWaypointRunTurnsTowardTheNextPoint()
+{
+    // Its run points back toward the start, so it's turned around, and the wire stays straight
+    const waypoint = { "position" : vector(5, 0, 0) * inch, "run" : vector(-1, 0, 0) } as WireWaypoint;
+    const path = wirePath(wireEnd(vector(0, 0, 0), vector(1, 0, 0), 1), [waypoint], wireEnd(vector(10, 0, 0), vector(-1, 0, 0), 1), 0.5 * inch);
+    expectEqual(path.error, undefined);
+    expectEqual(size(path.points), 2);
+    expectTolerantEquals(path.length, 10 * inch);
+}
+
+export function testWaypointRunHoldsItsBends()
+{
+    // Ports straight up from y = 0, the mount 5 in. along x at y = 4, running along x
+    const radius = 1 * inch;
+    const waypoint = { "position" : vector(5, 4, 0) * inch, "run" : vector(1, 0, 0) } as WireWaypoint;
+    const path = wirePath(wireEnd(vector(0, 0, 0), vector(0, 1, 0), 1), [waypoint], wireEnd(vector(10, 0, 0), vector(0, 1, 0), 1), radius);
+    expectEqual(path.error, undefined);
+    for (var i = 0; i < size(path.points) - 1; i += 1)
+    {
+        const reachBefore = i == 0 ? 0 * meter : bendReach(path.points, i, radius);
+        const reachAfter = i + 1 == size(path.points) - 1 ? 0 * meter : bendReach(path.points, i + 1, radius);
+        expectTrue(tolerantGreaterThanOrEqual(norm(path.points[i + 1] - path.points[i]), reachBefore + reachAfter), "segment " ~ i ~ " holds its bends");
+    }
+}
+
+export function testBendTooBigToFit()
+{
+    const path = bentPath([vector(0, 0, 0) * inch, vector(1, 0, 0) * inch, vector(1, 0.5, 0) * inch, vector(2, 0.5, 0) * inch], 1 * inch);
+    expectEqual(path.error, { "segment" : 1 });
+}
+
+export function testWireTurningBack()
+{
+    // The end's lead runs back past the start's
+    const path = wirePath(wireEnd(vector(0, 0, 0), vector(1, 0, 0), 1), [], wireEnd(vector(2, 0, 0), vector(1, 0, 0), 1), 0.5 * inch);
+    expectTolerantEquals(path.points[path.error.point], vector(3, 0, 0) * inch);
+}
+
+export function testSimplifyKeepsTheEnds()
+{
+    const points = simplifyPolyline([vector(0, 0, 0) * inch, vector(0, 0, 0) * inch, vector(1, 0, 0) * inch, vector(2, 0, 0) * inch]);
+    expectEqual(size(points), 2);
+    expectTolerantEquals(points[1], vector(2, 0, 0) * inch);
+}
+
+export function testWiresLieSideBySideAtAMount()
+{
+    const can = cableWidth(wireSpec(WireType.CAN));
+    const power = cableWidth(wireSpec(WireType.POWER));
+    expectTolerantEquals(nextMountOffset([], can), 0 * meter);
+    const first = { "wire" : "a", "offset" : 0 * meter, "width" : can } as MountedWire;
+    const offset = nextMountOffset([first], power);
+    expectTolerantEquals(offset, can / 2 + power / 2);
+    const second = { "wire" : "b", "offset" : offset, "width" : power } as MountedWire;
+    const hole = 0.25 * inch;
+    const holes = zipTieHoleOffsets([first, second], hole, 0.25 * inch);
+    expectTolerantEquals(holes[0], -can / 2 - hole / 2);
+    expectTolerantEquals(holes[1], can / 2 + power + hole / 2);
+}
+
+export function testEmptyMountHoles()
+{
+    const holes = zipTieHoleOffsets([], 0.25 * inch, 0.25 * inch);
+    expectTolerantEquals(holes[0], -0.25 * inch);
+    expectTolerantEquals(holes[1], 0.25 * inch);
+}
+
+export function testPairIsWiderThanOneConductor()
+{
+    const spec = wireSpec(WireType.CAN);
+    expectTolerantEquals(cableWidth(spec), spec.conductorDiameter * (1 + PAIR_SPACING_RATIO));
+    expectTolerantEquals(cableWidth(wireSpec(WireType.ETHERNET)), wireSpec(WireType.ETHERNET).conductorDiameter);
+}
+
+export function testEveryDeviceIsDefined()
+{
+    for (var device in values(ElectronicsDevice))
+    {
+        const spec = deviceSpec(device);
+        expectTrue(spec is DeviceSpec, toString(device));
+        expectTrue(size(spec.ports) > 0, toString(device) ~ " has ports");
+        // Its screw has a clearance hole in std's tables
+        fastenerHoleDiameter({ "fit" : Fit.FREE }, spec.screw);
+    }
+}
+
+export function testPortFrameFollowsTheDevice()
+{
+    // A device turned so its x is world y, and its port leaving along its x
+    const deviceFrame = coordSystem(vector(1, 2, 3) * inch, vector(0, 1, 0), vector(0, 0, 1));
+    const devicePort = {
+            "name" : "CAN",
+            "wireType" : WireType.CAN,
+            "position" : vector(1, 0, 0) * inch,
+            "direction" : vector(1, 0, 0),
+            "leadLength" : 1 * inch,
+            "extraLength" : 0 * inch
+        } as DevicePort;
+    const frame = portFrame(deviceFrame, devicePort);
+    expectTolerantEquals(frame.origin, vector(1, 3, 3) * inch);
+    expectTolerantEquals(frame.zAxis, vector(0, 1, 0));
+    expectTrue(perpendicularVectors(frame.xAxis, frame.zAxis), "x is perpendicular to the wire");
+}
