@@ -6,9 +6,11 @@ tie holes. Use them in this order in a Part Studio:
 0. **Robot device definition**, once per kind of device, in the device's own Part Studio: marks its mounting
    face, holes and ports on its model (see "Defining a device").
 1. **Robot electronics**, once per device: cuts its mounting holes and adds a mate connector for the device and one
-   for each of its ports.
+   for each of its ports. A Kraken placed with Robot motor is a device too.
 2. **Robot wire mount**: marks sketch points on a part as zip tie mounts, each a mate connector.
-3. **Robot wire**, once per cable: routes from one port to another through mounts, and builds the cable as one part.
+3. **Robot wire**, once per cable: routes between two devices through mounts, and builds the cable as one part. Pick
+   a device, its model or a motor, and it takes the closest free port of the wire's type; pick a port's mate
+   connector to choose the port.
 4. **Robot wire mount holes**, once, after the last wire: cuts each mount's two zip tie holes, spaced for the wires
    through it.
 
@@ -24,16 +26,18 @@ The **Robot wires** table lists every wire with its gauge, ends, length, cut len
 
 ## How the features find each other
 
-Everything goes through attributes on mate connectors, which later features read:
+Everything goes through attributes, mostly on mate connectors, which later features read:
 
 | Attribute | On | Set by | Holds |
 | --- | --- | --- | --- |
 | `wiringDeviceDefinition` (`DEVICE_DEFINITION_ATTRIBUTE`) | a device definition's mate connector, in the device's Part Studio | Robot device definition | a `DeviceDefinition`: its `DeviceSpec` and its frame |
-| `wiringPort` (`PORT_ATTRIBUTE`) | a port's mate connector | Robot electronics | a `WiringPort`: device, port, wire type, lead and extra length |
+| `wiringDevice` (`DEVICE_ATTRIBUTE`) | a device's mate connector, and its model's parts | Robot electronics | a `WiringDevice`: its key, name, `DeviceSpec` and frame |
+| `robotMotor` (`MOTOR_ATTRIBUTE`, `core/motorRecord.fs`) | a Robot motor's motor | Robot motor | a `MotorRecord`: its key, motor name and face's frame |
+| `wiringPort` (`PORT_ATTRIBUTE`) | a port's mate connector | Robot electronics | a `WiringPort`: device key and name, port, wire type, lead and extra length |
 | `wiringMount` (`MOUNT_ATTRIBUTE`) | a mount's mate connector | Robot wire mount | a `WiringMount`: its kind |
 | `wiringMountPart` (`MOUNT_PART_ATTRIBUTE`) | the part mounts are on | Robot wire mount | `true` |
 | `wiringMountedWires` (`MOUNTED_WIRES_ATTRIBUTE`) | a mount's mate connector | Robot wire, added to by each | `MountedWire`s: where each wire lies across the mount, and its width |
-| `wiringWire` (`WIRE_ATTRIBUTE`) | a wire's part | Robot wire | a `WireRecord`: name, type, gauge, ends, length, cut length, mass; the Robot wires table reads it |
+| `wiringWire` (`WIRE_ATTRIBUTE`) | a wire's part | Robot wire | a `WireRecord`: name, type, gauge, ends, length, cut length, mass, and the ports it ends at; the Robot wires table reads it |
 
 A zip tie's width depends on how many wires go through it, which isn't known until the wires after the mount exist.
 So mounts cut nothing. Each wire records itself on the mounts it passes through, beside the wires already there, and
@@ -119,8 +123,10 @@ document. Then, in one Part Studio there:
    Include device model, on a sketch point on the plate. Its holes cut the plate and its model sits on them. Add a
    CTRE PDP 2.0 from the list, and a Bulkhead with two connectors.
 3. **Mount.** Add Robot wire mount on the tube: two zip tie points.
-4. **Route.** Add a CAN and a power Robot wire from the device to the PDP, both through the two mounts, and an
-   Ethernet wire with no mounts. Check that each pair lies flat through the mounts and twists between them, and that
+4. **Route.** Add a CAN and a power Robot wire from the device to the PDP, picking each device's model or mate
+   connector rather than a port, both through the two mounts, and an Ethernet wire with no mounts. Add a second
+   power wire to the PDP: it takes the next closest channel. Add a Kraken X60 with Robot motor and route a CAN wire
+   to its motor. Check that each pair lies flat through the mounts and twists between them, and that
    its colors show.
 5. **Holes.** Add Robot wire mount holes last. Each mount gets two holes, through the tube's top wall only, either
    side of both wires.

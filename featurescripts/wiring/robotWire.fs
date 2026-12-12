@@ -3,8 +3,9 @@ import(path : "onshape/std/common.fs", version : "2960.0");
 
 import(path : "core/coreUtils.fs", version : "");
 import(path : "core/robotFeature.fs", version : "");
+import(path : "core/motorRecord.fs", version : "");
 // Exports WireType, a parameter type
-export import(path : "wiring/wiring.fs", version : "");
+export import(path : "wiring/electronicsDevices.fs", version : "");
 
 const LEAD_LENGTH_BOUNDS = { (meter) : [0, 0.0254, 500], (inch) : 1, (millimeter) : 25 } as LengthBoundSpec;
 const DIAMETER_BOUNDS = { (meter) : [1e-5, 0.002, 500], (inch) : 0.0625, (millimeter) : 2 } as LengthBoundSpec;
@@ -24,9 +25,12 @@ predicate isCustomSize(definition is map)
     definition.customSize;
 }
 
+// A device's parts, a motor's, or a mate connector
+const END_FILTER = (EntityType.BODY && BodyType.SOLID) || BodyType.MATE_CONNECTOR;
+
 /**
- * Routes a wire between two ports (or any mate connectors), through wire mounts, bent no tighter than its minimum
- * bend radius, as one part.
+ * Routes a wire between two devices' ports (or any mate connectors), through wire mounts, bent no tighter than its
+ * minimum bend radius, as one part. A device picked whole gives its closest free port of the wire's type.
  */
 annotation { "Feature Type Name" : "Robot wire",
         "Feature Type Description" : "Route a wire between two devices' ports, through wire mounts." ~ CREDIT,
@@ -36,10 +40,12 @@ annotation { "Feature Type Name" : "Robot wire",
 export const robotWire = defineFeature(function(context is Context, id is Id, definition is map)
     precondition
     {
-        annotation { "Name" : "From", "Filter" : BodyType.MATE_CONNECTOR, "MaxNumberOfPicks" : 1, "UIHint" : UIHint.INITIAL_FOCUS }
+        annotation { "Name" : "From", "Filter" : END_FILTER, "MaxNumberOfPicks" : 1, "UIHint" : UIHint.INITIAL_FOCUS,
+                    "Description" : "A device, a motor, or a port's mate connector." }
         definition.from is Query;
 
-        annotation { "Name" : "To", "Filter" : BodyType.MATE_CONNECTOR, "MaxNumberOfPicks" : 1 }
+        annotation { "Name" : "To", "Filter" : END_FILTER, "MaxNumberOfPicks" : 1,
+                    "Description" : "A device, a motor, or a port's mate connector." }
         definition.to is Query;
 
         annotation { "Name" : "Wire type", "UIHint" : ["REMEMBER_PREVIOUS_VALUE"] }
@@ -89,8 +95,13 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
         }
         const width = cableWidth(spec);
 
-        const from = wireEndOf(context, definition, "from");
-        const to = wireEndOf(context, definition, "to");
+        const ends = closestEnds(endsOf(context, definition, "from"), endsOf(context, definition, "to"));
+        if (ends == undefined)
+        {
+            throw regenError("From and To are the same port.", ["from", "to"]);
+        }
+        const from = wireEndOf(definition, ends.from);
+        const to = wireEndOf(definition, ends.to);
 
         // 1. Where the wire lies at each mount: on the part, beside the wires already through it
         var waypoints = [];
@@ -136,7 +147,7 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
 
         // 3. The conductors, swept along it, as one part: a pair's each along its own path, lying flat at every mount
         const startDirection = normalize(path.points[1] - path.points[0]);
-        const startFrame = evMateConnector(context, { "mateConnector" : definition.from });
+        const startFrame = ends.from.frame;
         const startAcross = normalize(startFrame.xAxis - startDirection * dot(startFrame.xAxis, startDirection));
         const conductorPaths = size(spec.colors) == 1 ? [path.points] :
             pairConductorPaths(path, startAcross, flatKeys, conductorSpacing(spec), CONDUCTOR_PATH_STEP);
@@ -178,7 +189,8 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
                 "to" : to.name,
                 "length" : length,
                 "cutLength" : cutLength(length, from.deviceLead, to.deviceLead),
-                "mass" : spec.linearDensity * length
+                "mass" : spec.linearDensity * length,
+                "ports" : mapArray(filter([ends.from.port, ends.to.port], port => port != undefined), port => portKey(port))
             } as WireRecord;
         setProperty(context, { "entities" : conductors, "propertyType" : PropertyType.NAME, "value" : record.name });
         setProperty(context, { "entities" : conductors, "propertyType" : PropertyType.APPEARANCE, "value" : spec.colors[0] });
@@ -212,27 +224,77 @@ export function lengthText(length is ValueWithUnits) returns string
 }
 
 /**
- * One end of the wire: the selected mate connector, with its port's lead, extra length and device lead if it's a
- * device's port.
+ * Where the wire can end at `parameter`'s pick: the port of a port's mate connector, a device's or motor's free ports
+ * of the wire's type, or any other mate connector.
  */
-function wireEndOf(context is Context, definition is map, parameter is string) returns map
+function endsOf(context is Context, definition is map, parameter is string) returns array
 {
     const selection = definition[parameter];
     if (isQueryEmpty(context, selection))
     {
-        throw regenError("Select a port to route from and to.", [parameter]);
+        throw regenError("Select a device or port to route from and to.", [parameter]);
     }
-    const frame = evMateConnector(context, { "mateConnector" : selection });
-    const wiringPort = getAttribute(context, { "entity" : selection, "name" : PORT_ATTRIBUTE });
-    if (wiringPort != undefined && wiringPort.wireType != definition.wireType)
+    const port = getAttribute(context, { "entity" : selection, "name" : PORT_ATTRIBUTE });
+    if (port != undefined)
     {
-        throw regenError("Wire type doesn't match the highlighted port.", [parameter, "wireType"], selection);
+        if (port.wireType != definition.wireType)
+        {
+            throw regenError("Wire type doesn't match the highlighted port.", [parameter, "wireType"], selection);
+        }
+        return [{ "frame" : evMateConnector(context, { "mateConnector" : selection }), "port" : port } as PortEnd];
     }
+
+    var device = getAttribute(context, { "entity" : selection, "name" : DEVICE_ATTRIBUTE });
+    const motor = getAttribute(context, { "entity" : selection, "name" : MOTOR_ATTRIBUTE });
+    if (device == undefined && motor != undefined)
+    {
+        device = motorDevice(motor);
+        if (device == undefined)
+        {
+            throw regenError("The highlighted " ~ motor.motor ~ " has no wiring ports.", [parameter], selection);
+        }
+    }
+    if (device != undefined)
+    {
+        const ends = freePorts(device, definition.wireType, usedPorts(context));
+        if (ends == [])
+        {
+            throw regenError("The highlighted " ~ device.name ~ " has no free port for this wire type.", [parameter, "wireType"], selection);
+        }
+        return ends;
+    }
+
+    if (isQueryEmpty(context, selection->qBodyType(BodyType.MATE_CONNECTOR)))
+    {
+        throw regenError("The highlighted part isn't a device or motor.", [parameter], selection);
+    }
+    return [{ "frame" : evMateConnector(context, { "mateConnector" : selection }) } as PortEnd];
+}
+
+/**
+ * Every device port an earlier wire ends at, by `portKey`.
+ */
+function usedPorts(context is Context) returns array
+{
+    var used = [];
+    for (var wire in evaluateQuery(context, qHasAttribute(WIRE_ATTRIBUTE)))
+    {
+        used = concatenateArrays([used, getAttribute(context, { "entity" : wire, "name" : WIRE_ATTRIBUTE }).ports]);
+    }
+    return used;
+}
+
+/**
+ * One end of the wire, with its port's lead, extra length and device lead if it's a device's port.
+ */
+function wireEndOf(definition is map, end is PortEnd) returns map
+{
+    const port = end.port;
     return {
-            "end" : { "position" : frame.origin, "direction" : frame.zAxis, "leadLength" : wiringPort == undefined ? definition.leadLength : wiringPort.leadLength } as WireEnd,
-            "extraLength" : wiringPort == undefined ? 0 * meter : wiringPort.extraLength,
-            "deviceLead" : wiringPort == undefined ? 0 * meter : wiringPort.deviceLead,
-            "name" : wiringPort == undefined ? "mate connector" : wiringPort.device ~ " " ~ wiringPort.port
+            "end" : { "position" : end.frame.origin, "direction" : end.frame.zAxis, "leadLength" : port == undefined ? definition.leadLength : port.leadLength } as WireEnd,
+            "extraLength" : port == undefined ? 0 * meter : port.extraLength,
+            "deviceLead" : port == undefined ? 0 * meter : port.deviceLead,
+            "name" : port == undefined ? "mate connector" : port.device ~ " " ~ port.port
         };
 }
 

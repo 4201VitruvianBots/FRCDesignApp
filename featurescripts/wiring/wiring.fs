@@ -217,6 +217,7 @@ export const WIRE_ATTRIBUTE = "wiringWire";
  * A device's connector, as Robot electronics records it on the port's mate connector.
  *
  * @param value {{
+ *      @field deviceKey {string} : Which feature placed the device, unique in the Part Studio.
  *      @field device {string} : The device's name, with the feature's label if it has one.
  *      @field port {string} : The port's name, like `"CAN"` or `"Power"`.
  *      @field wireType {WireType} : The wire that plugs into it.
@@ -230,12 +231,21 @@ export type WiringPort typecheck canBeWiringPort;
 export predicate canBeWiringPort(value)
 {
     value is map;
+    value.deviceKey is string;
     value.device is string;
     value.port is string;
     value.wireType is WireType;
     isLength(value.leadLength);
     isLength(value.extraLength);
     isLength(value.deviceLead);
+}
+
+/**
+ * A port's key among every port in the Part Studio.
+ */
+export function portKey(port is WiringPort) returns string
+{
+    return port.deviceKey ~ "/" ~ port.port;
 }
 
 /**
@@ -258,6 +268,7 @@ export function cutLength(length is ValueWithUnits, fromLead is ValueWithUnits, 
  *      @field length {ValueWithUnits} : Along its path, plus both ports' extra lengths.
  *      @field cutLength {ValueWithUnits} : What's cut: its length less the devices' own leads.
  *      @field mass {ValueWithUnits}
+ *      @field ports {array} : The `portKey` of each device port it ends at, so later wires leave them for others.
  * }}
  */
 export type WireRecord typecheck canBeWireRecord;
@@ -273,6 +284,7 @@ export predicate canBeWireRecord(value)
     isLength(value.length);
     isLength(value.cutLength);
     value.mass is ValueWithUnits;
+    value.ports is array;
 }
 
 /**

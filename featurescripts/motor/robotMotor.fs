@@ -6,6 +6,7 @@ import(path : "core/stdHole.fs", version : "");
 import(path : "core/location.fs", version : "");
 import(path : "core/robotFeature.fs", version : "");
 import(path : "core/robotProperties.fs", version : "");
+import(path : "core/motorRecord.fs", version : "");
 // Exports startOffsetPredicate's types
 export import(path : "core/startOffset.fs", version : "");
 // Exports MateConnectorAxisType, a parameter type
@@ -488,6 +489,11 @@ function buildBlockMotor(context is Context, id is Id, face is MotorFace, plane 
     }
 
     const motor = qCreatedBy(id, EntityType.BODY)->qBodyType(BodyType.SOLID)->qNthElement(0);
+    setAttribute(context, {
+                "entities" : motor,
+                "name" : MOTOR_ATTRIBUTE,
+                "attribute" : { "key" : toString(id), "motor" : face.partName, "frame" : coordSystem(plane) } as MotorRecord
+            });
     if (declaration != undefined)
     {
         makeAutoAssemblyBody(context, id + "autoAssemblyBody", {

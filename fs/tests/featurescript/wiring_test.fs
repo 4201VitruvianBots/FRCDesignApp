@@ -4,6 +4,7 @@ import(path : "wiring/robotElectronics.fs", version : "");
 import(path : "wiring/robotWire.fs", version : "");
 import(path : "wiring/robotWireTable.fs", version : "");
 import(path : "wiring/robotDeviceDefinition.fs", version : "");
+import(path : "core/motorRecord.fs", version : "");
 import(path : "testing.fs", version : "");
 
 function wireEnd(position is Vector, direction is Vector, lead is number) returns WireEnd
@@ -245,7 +246,7 @@ export function testCutLength()
 
 export function testWireTableOrder()
 {
-    const record = { "name" : "b", "wireType" : WireType.CAN, "gauge" : "22 AWG", "from" : "x", "to" : "y", "length" : 1 * inch, "cutLength" : 1 * inch, "mass" : 1 * gram } as WireRecord;
+    const record = { "name" : "b", "wireType" : WireType.CAN, "gauge" : "22 AWG", "from" : "x", "to" : "y", "length" : 1 * inch, "cutLength" : 1 * inch, "mass" : 1 * gram, "ports" : [] } as WireRecord;
     var power = record;
     power.wireType = WireType.POWER;
     power.name = "a";
@@ -296,4 +297,51 @@ export function testDefinedDevicePlacesLikeTheModel()
     const placed = portFrame(placement, spec.ports[0]);
     expectTolerantEquals(placed.origin, moved * portFrameOnModel.origin);
     expectTolerantEquals(placed.zAxis, moved.linear * portFrameOnModel.zAxis);
+}
+
+function placedPdp(key is string, origin is Vector) returns WiringDevice
+{
+    return { "key" : key, "name" : "PDP 2.0", "spec" : deviceSpec(ElectronicsDevice.PDP_2), "frame" : coordSystem(origin, vector(1, 0, 0), vector(0, 0, 1)) } as WiringDevice;
+}
+
+export function testFreePortsSkipOtherTypesAndUsedPorts()
+{
+    const pdp = placedPdp("pdp", vector(0, 0, 0) * inch);
+    const power = freePorts(pdp, WireType.POWER, []);
+    expectEqual(size(power), 4);
+    expectTrue(all(power, end => end.port.wireType == WireType.POWER), "only power ports");
+    const rest = freePorts(pdp, WireType.POWER, ["pdp/Channel 1", "pdp/Channel 3"]);
+    expectEqual(mapArray(rest, end => end.port.port), ["Channel 2", "Channel 4"]);
+    expectEqual(freePorts(pdp, WireType.ETHERNET, []), []);
+}
+
+export function testClosestPortsBetweenDevices()
+{
+    const pdp = placedPdp("pdp", vector(0, 0, 0) * inch);
+    // Channel 4 is at x = 3 in.; a mate connector off to the +x side picks it
+    const connector = { "frame" : coordSystem(vector(10, 2.5, 0) * inch, vector(1, 0, 0), vector(0, 0, 1)) } as PortEnd;
+    const ends = closestEnds(freePorts(pdp, WireType.POWER, []), [connector]);
+    expectEqual(ends.from.port.port, "Channel 4");
+    expectEqual(ends.to, connector);
+
+    // Between two devices' ports, the closest pair
+    const other = placedPdp("other", vector(-20, 0, 0) * inch);
+    const pair = closestEnds(freePorts(pdp, WireType.POWER, []), freePorts(other, WireType.POWER, []));
+    expectEqual([pair.from.port.port, pair.to.port.port], ["Channel 1", "Channel 4"]);
+}
+
+export function testSamePortIsNoWire()
+{
+    const pdp = placedPdp("pdp", vector(0, 0, 0) * inch);
+    const can = freePorts(pdp, WireType.CAN, []);
+    expectEqual(closestEnds(can, can), undefined);
+}
+
+export function testMotorIsItsDevice()
+{
+    const frame = coordSystem(vector(0, 0, 0) * inch, vector(1, 0, 0), vector(0, 0, 1));
+    const kraken = motorDevice({ "key" : "motor1", "motor" : "Kraken X60", "frame" : frame } as MotorRecord);
+    expectEqual(kraken.name, "Kraken X60");
+    expectEqual(mapArray(freePorts(kraken, WireType.CAN, []), end => portKey(end.port)), ["motor1/CAN"]);
+    expectEqual(motorDevice({ "key" : "motor2", "motor" : "Falcon 500", "frame" : frame } as MotorRecord), undefined);
 }

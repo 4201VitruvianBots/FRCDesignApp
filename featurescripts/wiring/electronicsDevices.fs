@@ -1,6 +1,7 @@
 FeatureScript 2960;
 import(path : "onshape/std/common.fs", version : "2960.0");
 export import(path : "wiring/wiring.fs", version : "");
+import(path : "core/motorRecord.fs", version : "");
 
 /**
  * The devices Robot electronics places. To add one, add a value to `ElectronicsDevice` and its entry to
@@ -311,4 +312,124 @@ export function holesOffFace(mountingFace is CoordSystem, holeCenters is array) 
         }
     }
     return off;
+}
+
+/** On a placed device's mate connector and its model's parts: a `WiringDevice`. */
+export const DEVICE_ATTRIBUTE = "wiringDevice";
+
+/**
+ * A device as placed, for Robot wire to pick its ports from.
+ *
+ * @param value {{
+ *      @field key {string} : Which feature placed it, unique in the Part Studio.
+ *      @field name {string} : Its name, with the feature's label if it has one.
+ *      @field spec {DeviceSpec}
+ *      @field frame {CoordSystem} : Where it's placed.
+ * }}
+ */
+export type WiringDevice typecheck canBeWiringDevice;
+
+export predicate canBeWiringDevice(value)
+{
+    value is map;
+    value.key is string;
+    value.name is string;
+    canBeDeviceSpec(value.spec);
+    value.frame is CoordSystem;
+}
+
+/**
+ * A port's mate connector, in the world: at the port, its z axis the way the wire leaves.
+ */
+export function portFrame(deviceFrame is CoordSystem, devicePort is DevicePort) returns CoordSystem
+{
+    const origin = toWorld(deviceFrame, devicePort.position);
+    const zAxis = toWorld(deviceFrame).linear * devicePort.direction;
+    // Any x perpendicular to the wire: the device's z, unless the wire leaves along it
+    const reference = parallelVectors(zAxis, deviceFrame.zAxis) ? deviceFrame.xAxis : deviceFrame.zAxis;
+    return coordSystem(origin, normalize(reference - zAxis * dot(reference, zAxis)), zAxis);
+}
+
+/**
+ * What a port's mate connector records of it.
+ */
+export function wiringPort(device is WiringDevice, devicePort is DevicePort) returns WiringPort
+{
+    return {
+            "deviceKey" : device.key,
+            "device" : device.name,
+            "port" : devicePort.name,
+            "wireType" : devicePort.wireType,
+            "leadLength" : devicePort.leadLength,
+            "extraLength" : devicePort.extraLength,
+            "deviceLead" : devicePort.deviceLead
+        } as WiringPort;
+}
+
+/**
+ * Where a wire can end: a frame, its z axis the way the wire leaves, and the port there, if it's a device's.
+ */
+export type PortEnd typecheck canBePortEnd;
+
+export predicate canBePortEnd(value)
+{
+    value is map;
+    value.frame is CoordSystem;
+    value.port == undefined || value.port is WiringPort;
+}
+
+/**
+ * A device's ports for `wireType`, but those in `used` (by `portKey`).
+ */
+export function freePorts(device is WiringDevice, wireType is WireType, used is array) returns array
+{
+    var ends = [];
+    for (var devicePort in device.spec.ports)
+    {
+        const port = wiringPort(device, devicePort as DevicePort);
+        if (port.wireType == wireType && !isIn(portKey(port), used))
+        {
+            ends = append(ends, { "frame" : portFrame(device.frame, devicePort as DevicePort), "port" : port } as PortEnd);
+        }
+    }
+    return ends;
+}
+
+/**
+ * The device Robot motor placed, or `undefined` for a motor with no device here.
+ */
+export function motorDevice(record is MotorRecord)
+{
+    for (var entry in ELECTRONICS_DEVICES)
+    {
+        if (entry.value.name == record.motor)
+        {
+            return { "key" : record.key, "name" : record.motor, "spec" : entry.value, "frame" : record.frame } as WiringDevice;
+        }
+    }
+    return undefined;
+}
+
+/**
+ * The closest pair of ends, one from each array, never the same port twice.
+ */
+export function closestEnds(fromEnds is array, toEnds is array)
+{
+    var best;
+    for (var from in fromEnds)
+    {
+        for (var to in toEnds)
+        {
+            if (from.port != undefined && to.port != undefined && portKey(from.port) == portKey(to.port))
+            {
+                continue;
+            }
+            const distance = norm(to.frame.origin - from.frame.origin);
+            if (best == undefined || distance < best.distance)
+            {
+                best = { "from" : from, "to" : to, "distance" : distance };
+            }
+        }
+    }
+    return best;
 }

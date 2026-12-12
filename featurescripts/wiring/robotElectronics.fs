@@ -144,8 +144,11 @@ export const robotElectronics = defineFeature(function(context is Context, id is
         }
 
         const deviceName = definition.label == "" ? device.name : device.name ~ " (" ~ definition.label ~ ")";
+        const placed = { "key" : toString(id), "name" : deviceName, "spec" : device, "frame" : frame } as WiringDevice;
         opMateConnector(context, id + "device", connectorDefinition(frame, owner));
-        setProperty(context, { "entities" : qCreatedBy(id + "device", EntityType.BODY), "propertyType" : PropertyType.NAME, "value" : deviceName });
+        const deviceConnector = qCreatedBy(id + "device", EntityType.BODY);
+        setProperty(context, { "entities" : deviceConnector, "propertyType" : PropertyType.NAME, "value" : deviceName });
+        setAttribute(context, { "entities" : deviceConnector, "name" : DEVICE_ATTRIBUTE, "attribute" : placed });
 
         for (var i, devicePort in device.ports)
         {
@@ -153,23 +156,17 @@ export const robotElectronics = defineFeature(function(context is Context, id is
             opMateConnector(context, portId, connectorDefinition(portFrame(frame, devicePort), owner));
             const connector = qCreatedBy(portId, EntityType.BODY);
             setProperty(context, { "entities" : connector, "propertyType" : PropertyType.NAME, "value" : deviceName ~ " " ~ devicePort.name });
-            setAttribute(context, {
-                        "entities" : connector,
-                        "name" : PORT_ATTRIBUTE,
-                        "attribute" : {
-                                "device" : deviceName,
-                                "port" : devicePort.name,
-                                "wireType" : devicePort.wireType,
-                                "leadLength" : devicePort.leadLength,
-                                "extraLength" : devicePort.extraLength,
-                                "deviceLead" : devicePort.deviceLead
-                            } as WiringPort
-                    });
+            setAttribute(context, { "entities" : connector, "name" : PORT_ATTRIBUTE, "attribute" : wiringPort(placed, devicePort) });
         }
 
         if (defined != undefined && definition.includeModel)
         {
             placeDeviceModel(context, id + "model", definition.devicePartStudio, toWorld(frame) * fromWorld(defined.frame));
+            setAttribute(context, {
+                        "entities" : qCreatedBy(id + "model", EntityType.BODY)->qBodyType(BodyType.SOLID),
+                        "name" : DEVICE_ATTRIBUTE,
+                        "attribute" : placed
+                    });
         }
 
         cleanup(context, id + "delete", qCreatedBy(id, EntityType.BODY)->qSketchFilter(SketchObject.YES));
@@ -253,18 +250,6 @@ export function deviceReach(device is DeviceSpec) returns ValueWithUnits
         reach = max(reach, norm(vector(devicePort.position[0], devicePort.position[1])));
     }
     return reach;
-}
-
-/**
- * A port's mate connector, in the world: at the port, its z axis the way the wire leaves.
- */
-export function portFrame(deviceFrame is CoordSystem, devicePort is DevicePort) returns CoordSystem
-{
-    const origin = toWorld(deviceFrame, devicePort.position);
-    const zAxis = toWorld(deviceFrame).linear * devicePort.direction;
-    // Any x perpendicular to the wire: the device's z, unless the wire leaves along it
-    const reference = parallelVectors(zAxis, deviceFrame.zAxis) ? deviceFrame.xAxis : deviceFrame.zAxis;
-    return coordSystem(origin, normalize(reference - zAxis * dot(reference, zAxis)), zAxis);
 }
 
 /**

@@ -104,7 +104,8 @@ also sets the shown Merge scope and Flip primary axis (see How it works).
       board. Its face is on its Top plane with its shaft up, so it's placed with its z axis against the plane's normal
       and its x axis the drawing's right, then turned the table's `blockAngle` (-90° for the Krakens, whose bumps it
       has at 0°, where their missing hole is at 270°). Or for motors it doesn't have, our own: cylinders for the body
-      (in front of the plane), pilot, and shaft (behind it), unioned. Declared, it's made the Auto Assembly body
+      (in front of the plane), pilot, and shaft (behind it), unioned. Either carries a `robotMotor` attribute (a
+      `MotorRecord`: the motor's name and the plane's frame), so Robot wire can route to its ports. Declared, it's made the Auto Assembly body
       (`makeAutoAssemblyBody`: named for the library part, excluded from the bill of materials, translucent, with its own
       `face` connector carrying the declaration); otherwise it's named for the motor, colored, and given a mate
       connector on the plane.
