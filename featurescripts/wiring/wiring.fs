@@ -503,6 +503,38 @@ export function turnAngle(points is array, i is number) returns ValueWithUnits
 }
 
 /**
+ * Points along `points` with each corner bent, as near `radius` as fits between its neighbors: a preview of a path
+ * whose bends don't all fit.
+ */
+export function bentPreview(points is array, radius is ValueWithUnits) returns array
+{
+    var preview = [points[0]];
+    for (var i = 1; i < size(points) - 1; i += 1)
+    {
+        const turn = turnAngle(points, i);
+        const incoming = normalize(points[i] - points[i - 1]);
+        const outgoing = normalize(points[i + 1] - points[i]);
+        if (tolerantEqualsZero(turn) || parallelVectors(incoming, outgoing))
+        {
+            preview = append(preview, points[i]);
+            continue;
+        }
+        const room = min(norm(points[i] - points[i - 1]), norm(points[i + 1] - points[i])) / 2;
+        const reach = min(radius * tan(turn / 2), room);
+        const bent = reach / tan(turn / 2);
+        const center = points[i] + normalize(outgoing - incoming) * bent / cos(turn / 2);
+        const start = points[i] - incoming * reach;
+        const axis = normalize(cross(incoming, outgoing));
+        const count = max(1, ceil(turn / (10 * degree)));
+        for (var k = 0; k <= count; k += 1)
+        {
+            preview = append(preview, center + rotationMatrix3d(axis, turn * k / count) * (start - center));
+        }
+    }
+    return append(preview, points[size(points) - 1]);
+}
+
+/**
  * How far a bend of `radius` at an interior corner reaches along each of its segments.
  */
 export function bendReach(points is array, i is number, radius is ValueWithUnits) returns ValueWithUnits

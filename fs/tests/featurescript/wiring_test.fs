@@ -409,3 +409,16 @@ export function testWireWithNoLead()
     expectEqual(path.error, undefined);
     expectTolerantEquals(path.points[0], vector(0, 0, 0) * inch);
 }
+
+export function testBentPreviewFitsTightCorners()
+{
+    // A 90° corner with 1 in. legs and a 2 in. radius: bent at the 0.5 in. that fits
+    const points = [vector(0, 0, 0) * inch, vector(1, 0, 0) * inch, vector(1, 1, 0) * inch];
+    const preview = bentPreview(points, 2 * inch);
+    expectTolerantEquals(preview[1], vector(0.5, 0, 0) * inch);
+    expectTolerantEquals(preview[size(preview) - 2], vector(1, 0.5, 0) * inch);
+    for (var point in preview)
+    {
+        expectTrue(norm(point - vector(0.5, 0.5, 0) * inch) < 0.5 * inch + 1e-9 * meter || point == points[0] || point == points[2], "on the arc");
+    }
+}

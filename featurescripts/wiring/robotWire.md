@@ -35,8 +35,8 @@ Unreleased.
 | Wire type doesn't match the highlighted port. | error | a port takes another wire type | `from` or `to`, `wireType` | none |
 | Select a mount. | error | an empty mount | the mount | none |
 | Selected part is not a zip tie or wire mount. | error | a mount pick without `wiringZipTie` or `wiringMount` | the mount | none |
-| Wire turns back on itself at the highlighted point. Select mounts in order. | error | a corner turns 180° | `mounts`, the point | none |
-| Minimum bend radius doesn't fit between the highlighted points. Move the mounts apart. | error | a segment shorter than its bends | `mounts`, its ends | `SWEEP_PATH_FAILED`'s kind |
+| Wire turns back on itself at the highlighted corner. Select mounts in order. | error | a corner turns 180° | `mounts`, the corner's two segments | none |
+| Minimum bend radius doesn't fit along the highlighted segment. Move its mounts apart. | error | a segment shorter than its bends | `mounts`, the segment | `SWEEP_PATH_FAILED`'s kind |
 | Failed to build the wire along the highlighted path: `<error>` | error | an operation building it fails | `from`, `to`, the path | `SWEEP_FAILED`'s kind |
 | Wire length `<length>`, cut length `<length>`. | info | always | | none |
 
@@ -69,7 +69,7 @@ Unreleased.
       `wiringMountedWires` gets this wire.
    7. The path and sketches are deleted.
 
-One `try`, around building the path and conductors: a failure shows the path, unbent (`showPath`), and throws "Failed to build the wire along the highlighted path: `<error>`". A path error shows the path too, with its points. Editing logic reads the port's attribute in a `try silent`, as it mustn't throw while the dialog
+One `try`, around building the path and conductors: a failure shows the path, unbent (`showPath`), and throws "Failed to build the wire along the highlighted path: `<error>`". A path error draws the whole path in blue debug lines, bent as far as fits (`bentPreview`), and highlights only the bad corner or segment. Editing logic reads the port's attribute in a `try silent`, as it mustn't throw while the dialog
 is filled in.
 
 ## Issues found

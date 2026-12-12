@@ -124,16 +124,20 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
         const path = wirePath(from.end, waypoints, to.end, spec.bendRadius);
         if (path.error != undefined)
         {
-            const points = path.error.point != undefined ? [path.points[path.error.point]] :
+            // The whole wire, bent where it fits, and only the bad corner or segment highlighted
+            const bad = path.error.point != undefined ?
+                [path.points[path.error.point - 1], path.points[path.error.point], path.points[path.error.point + 1]] :
                 [path.points[path.error.segment], path.points[path.error.segment + 1]];
-            for (var i, point in points)
+            const preview = bentPreview(path.points, spec.bendRadius);
+            for (var i = 1; i < size(preview); i += 1)
             {
-                opPoint(context, id + ("errorPoint" ~ i), { "point" : point });
+                addDebugLine(context, preview[i - 1], preview[i], DebugColor.BLUE);
             }
-            showPath(context, id, path.points);
+            opPolyline(context, id + "errorPath", { "points" : bad });
+            setErrorEntities(context, id, { "entities" : qCreatedBy(id + "errorPath", EntityType.EDGE) });
             throw regenError(path.error.point != undefined ?
-                    "Wire turns back on itself at the highlighted point. Select mounts in order." :
-                    "Minimum bend radius doesn't fit between the highlighted points. Move the mounts apart.",
+                    "Wire turns back on itself at the highlighted corner. Select mounts in order." :
+                    "Minimum bend radius doesn't fit along the highlighted segment. Move its mounts apart.",
                 ["mounts"]);
         }
         // 3. The conductors along it; a failure shows the path it was building on
