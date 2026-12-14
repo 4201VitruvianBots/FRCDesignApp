@@ -91,6 +91,11 @@ export function diagnostics(parsed: ParsedProgram): Diagnostic[] {
                 hint.token,
                 `'${hint.token.value}' is a built-in type name, which FeatureScript reserves; rename it.`
             );
+        } else if (hint.type === "property" && RESERVED_TYPE_NAMES.has(hint.token.value)) {
+            error(
+                hint.token,
+                `'${hint.token.value}' is a built-in type name, which can't follow '.'; use ["${hint.token.value}"] or rename the key.`
+            );
         }
     }
 
@@ -130,5 +135,34 @@ export function diagnostics(parsed: ParsedProgram): Diagnostic[] {
     for (const unclosed of stack) {
         error(unclosed, `'${unclosed.value}' is never closed (expected '${OPENERS[unclosed.value]}').`);
     }
+    chainedConditionals(parsed, error);
     return results;
+}
+
+/**
+ * Flags `a ? b : c ? d : e`: Onshape's conditional is left-associative, so it runs `(a ? b : c) ? d : e`.
+ */
+function chainedConditionals(parsed: ParsedProgram, error: (token: Token, message: string) => void): void {
+    // Per bracket depth: conditionals awaiting their ':', and whether one has just ended
+    const frames = [{ pending: 0, ended: false }];
+    for (const token of parsed.tokens) {
+        if (token.kind !== "operator" && token.kind !== "punctuation") continue;
+        const frame = frames[frames.length - 1]!;
+        if (token.value in OPENERS) {
+            frames.push({ pending: 0, ended: false });
+        } else if (CLOSERS.has(token.value)) {
+            if (frames.length > 1) frames.pop();
+        } else if (token.value === "?") {
+            if (frame.pending === 0 && frame.ended) {
+                error(token, "Onshape reads 'a ? b : c ? d : e' as '(a ? b : c) ? d : e'; parenthesize the second conditional.");
+            }
+            frame.pending++;
+        } else if (token.value === ":" && frame.pending > 0) {
+            frame.pending--;
+            frame.ended = frame.pending === 0;
+        } else if (token.value === ";" || token.value === ",") {
+            frame.pending = 0;
+            frame.ended = false;
+        }
+    }
 }

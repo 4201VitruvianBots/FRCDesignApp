@@ -442,6 +442,18 @@ describe("diagnostics", () => {
         expect(found.filter((m) => m.includes("reserves"))).toHaveLength(2);
         expect(messages("function f(value is box, other is map)\n{\n    return value[];\n}")).toEqual([]);
         expect(messages("const lookup = (name is string, data is map) => data[name];")).toEqual([]);
+        expect(messages("function f(gauge is map)\n{\n    return gauge.number + gauge[\"string\"];\n}")).toEqual([
+            `'number' is a built-in type name, which can't follow '.'; use ["number"] or rename the key.`
+        ]);
+    });
+
+    it("chained conditionals", () => {
+        const chained = (source: string) => messages(source).filter((m) => m.includes("left") || m.includes("parenthesize"));
+        expect(chained("const a = x ? 1 : y ? 2 : 3;")).toHaveLength(1);
+        expect(chained("const a = x ? 1 : (y ? 2 : 3);")).toEqual([]);
+        expect(chained("const a = x ? y ? 1 : 2 : 3;")).toEqual([]);
+        expect(chained("const a = { \"k\" : x ? 1 : 2, \"j\" : y ? 3 : 4 };")).toEqual([]);
+        expect(chained("const a = f(x ? 1 : 2) ? 3 : 4;")).toEqual([]);
     });
 
     it("brackets and operators", () => {
