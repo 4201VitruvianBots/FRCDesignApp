@@ -169,8 +169,8 @@ export const ELECTRONICS_DEVICES = {
                 "screw" : "#10",
                 "pilotDiameter" : 0.75 * inch,
                 "ports" : [
-                    port("Power", WireType.POWER, vector(0, -1.2, 2.6) * inch, vector(0, -1, 0), 2 * inch, 1 * inch, 12 * inch),
-                    port("CAN", WireType.CAN, vector(0.4, -1.2, 2.6) * inch, vector(0, -1, 0), 2 * inch, 1 * inch, 12 * inch)
+                    port("Power", WireType.POWER, vector(0, -1.2, 2.6) * inch, vector(0, -1, 0), 0 * inch, 1 * inch, 12 * inch),
+                    port("CAN", WireType.CAN, vector(0.4, -1.2, 2.6) * inch, vector(0, -1, 0), 0 * inch, 1 * inch, 12 * inch)
                 ]
             },
         ElectronicsDevice.KRAKEN_X44 : {
@@ -179,8 +179,8 @@ export const ELECTRONICS_DEVICES = {
                 "screw" : "#10",
                 "pilotDiameter" : 0.75 * inch,
                 "ports" : [
-                    port("Power", WireType.POWER, vector(0, -1, 2) * inch, vector(0, -1, 0), 2 * inch, 1 * inch, 12 * inch),
-                    port("CAN", WireType.CAN, vector(0.4, -1, 2) * inch, vector(0, -1, 0), 2 * inch, 1 * inch, 12 * inch)
+                    port("Power", WireType.POWER, vector(0, -1, 2) * inch, vector(0, -1, 0), 0 * inch, 1 * inch, 12 * inch),
+                    port("CAN", WireType.CAN, vector(0.4, -1, 2) * inch, vector(0, -1, 0), 0 * inch, 1 * inch, 12 * inch)
                 ]
             },
         ElectronicsDevice.SYSTEMCORE : {

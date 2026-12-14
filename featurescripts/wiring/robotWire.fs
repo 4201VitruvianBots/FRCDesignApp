@@ -67,8 +67,16 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
         annotation { "Group Name" : "Other options", "Collapsed By Default" : true }
         {
             annotation { "Name" : "Lead length", "UIHint" : ["REMEMBER_PREVIOUS_VALUE"],
-                        "Description" : "How far the wire runs straight out of a mate connector that isn't a device's port." }
+                        "Description" : "How far the wire runs straight out of an end before it bends." }
             isLength(definition.leadLength, LEAD_LENGTH_BOUNDS);
+
+            annotation { "Name" : "Match colors", "Default" : true,
+                        "Description" : "Land each conductor on its own color's terminal. Off for pigtails, where either goes." }
+            definition.matchColors is boolean;
+
+            annotation { "Name" : "Override port leads", "Default" : false,
+                        "Description" : "Use Lead length at device ports too, in place of each port's own." }
+            definition.overridePortLeads is boolean;
 
             annotation { "Name" : "Custom size" }
             definition.customSize is boolean;
@@ -155,16 +163,26 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
                         continue;
                     }
                     const atStart = end == ends.from;
+                    var terminals = end.terminals;
+                    if (!definition.matchColors)
+                    {
+                        // Either conductor may take either terminal: the nearer way round
+                        const reached = mapArray(conductorPaths, points => atStart ? points[0] : points[size(points) - 1]);
+                        if (norm(terminals[0] - reached[1]) + norm(terminals[1] - reached[0]) < norm(terminals[0] - reached[0]) + norm(terminals[1] - reached[1]))
+                        {
+                            terminals = [terminals[1], terminals[0]];
+                        }
+                    }
                     var longest = 0 * meter;
                     for (var i in [0, 1])
                     {
                         const points = atStart ? conductorPaths[i] : reverse(conductorPaths[i]);
-                        longest = max(longest, norm(end.terminals[i] - points[0]));
+                        longest = max(longest, norm(terminals[i] - points[0]));
                     }
                     const length = min(fanLength(spec.bendRadius, longest), path.length / 2);
                     for (var i in [0, 1])
                     {
-                        const fanned = fanToTerminal(atStart ? conductorPaths[i] : reverse(conductorPaths[i]), end.terminals[i], length);
+                        const fanned = fanToTerminal(atStart ? conductorPaths[i] : reverse(conductorPaths[i]), terminals[i], length);
                         conductorPaths[i] = atStart ? fanned : reverse(fanned);
                     }
                     splitLength += longest;
@@ -475,7 +493,7 @@ function wireEndOf(definition is map, end is PortEnd) returns map
 {
     const port = end.port;
     return {
-            "end" : { "position" : end.frame.origin, "direction" : end.frame.zAxis, "leadLength" : port == undefined ? definition.leadLength : port.leadLength } as WireEnd,
+            "end" : { "position" : end.frame.origin, "direction" : end.frame.zAxis, "leadLength" : (port == undefined || definition.overridePortLeads) ? definition.leadLength : port.leadLength } as WireEnd,
             "extraLength" : port == undefined ? 0 * meter : port.extraLength,
             "deviceLead" : port == undefined ? 0 * meter : port.deviceLead,
             "name" : port == undefined ? "mate connector" : port.device ~ " " ~ port.port

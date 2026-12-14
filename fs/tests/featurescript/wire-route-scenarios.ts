@@ -34,6 +34,14 @@ export const ROUTE_SCENARIOS: RouteScenario[] = [
         bendRadius: 1
     },
     {
+        // Team 4201's first test wire: a PDP 2.0's angled port to a Kraken X60, 10 AWG, neither end with a lead
+        name: "PDP to a Kraken through one tie",
+        start: { position: [-6.925, 3.6245, 1.1014], direction: [0, -0.6666666666666669, 0.7453559924999298], lead: 0 },
+        end: { position: [6.7356, -5.4508, 2.725], direction: [-1, 0, 0], lead: 0 },
+        mounts: [{ position: [2.1943, -3.5523, 0.2096], run: [1, 0, 0], width: TIE }],
+        bendRadius: 0.8465
+    },
+    {
         name: "Along a tube, three ties",
         start: { position: [0, 0, 0], direction: [0, 0, 1], lead: 0.5 },
         end: { position: [20, 0, 0], direction: [0, 0, 1], lead: 0.5 },
@@ -288,6 +296,22 @@ export function routeProblems(scenario: RouteScenario, route: Route): string[] {
     if (!close(pieces.at(-1)!.end, endPosition)) problems.push("doesn't end at the end port");
     if (!close(directions(pieces[0]!)[0], unit(scenario.start.direction))) problems.push("doesn't leave the start port along it");
     if (!close(directions(pieces.at(-1)!)[1], scale(unit(scenario.end.direction), -1))) problems.push("doesn't enter the end port along it");
+    // Each end runs straight for its lead, then starts bending (unless the route goes on straight)
+    const straightRun = (ordered: Piece[]): number => {
+        const first = ordered[0]!;
+        if (first.center !== undefined) return 0;
+        const next = ordered[1];
+        const turns = next === undefined || next.center !== undefined;
+        return turns ? norm(sub(first.end, first.start)) : Infinity;
+    };
+    for (const [end, ordered] of [
+        [scenario.start, pieces],
+        [scenario.end, [...pieces].reverse()]
+    ] as const) {
+        const run = straightRun(ordered);
+        if (run !== Infinity && Math.abs(run - end.lead * INCH) > TOLERANCE)
+            problems.push(`runs straight ${(run / INCH).toFixed(3)} in out of a port with a ${end.lead} in lead`);
+    }
     let length = 0;
     pieces.forEach((piece, i) => {
         if (piece.center !== undefined) {
