@@ -19,7 +19,6 @@ Unreleased.
 | A device, a motor, a port's point, or a mate connector. | From's and To's description |
 | A zip tie, or its mount's mate connector. | Mount's description |
 | How far the wire runs straight out of an end before it bends. | Lead length's description |
-| Land each conductor on its own color's terminal. Off for pigtails, where either goes. | Match colors' description |
 | Use Lead length at device ports too, in place of each port's own. | Override port leads' description |
 | `<wire type>: <from device> <port> to <to device> <port>` (`mate connector` for one that isn't a port) | the part's name |
 | `Length <in.> in. (<mm> mm), cut <in.> in. (<mm> mm)` | the part's description |
@@ -72,8 +71,7 @@ Unreleased.
       direction carried round each bend without twisting, then twisted evenly between mounts so the pair lies flat
       across each mount (the least twist, either conductor first), and fitted with a spline (`opFitSpline`). At the
       start the pair lies along the From end's x axis, or with its first conductor toward the first terminal. At an end
-      with terminals, each conductor eases sideways onto its own terminal (`fanToTerminal`; with Match colors off, either
-      terminal, the nearer way round), over a length that keeps
+      with terminals, each conductor eases sideways onto its own terminal (`fanToTerminal`), over a length that keeps
       it no tighter than the bend radius (`fanLength`); the farthest terminal's offset at each end is added to the
       length. The two are unioned into one part.
    6. Its `WireRecord`: its length (the path plus both ports' extra lengths), cut length (less both device leads),

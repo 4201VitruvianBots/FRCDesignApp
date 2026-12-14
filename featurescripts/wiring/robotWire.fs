@@ -70,10 +70,6 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
                         "Description" : "How far the wire runs straight out of an end before it bends." }
             isLength(definition.leadLength, LEAD_LENGTH_BOUNDS);
 
-            annotation { "Name" : "Match colors", "Default" : true,
-                        "Description" : "Land each conductor on its own color's terminal. Off for pigtails, where either goes." }
-            definition.matchColors is boolean;
-
             annotation { "Name" : "Override port leads", "Default" : false,
                         "Description" : "Use Lead length at device ports too, in place of each port's own." }
             definition.overridePortLeads is boolean;
@@ -163,16 +159,7 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
                         continue;
                     }
                     const atStart = end == ends.from;
-                    var terminals = end.terminals;
-                    if (!definition.matchColors)
-                    {
-                        // Either conductor may take either terminal: the nearer way round
-                        const reached = mapArray(conductorPaths, points => atStart ? points[0] : points[size(points) - 1]);
-                        if (norm(terminals[0] - reached[1]) + norm(terminals[1] - reached[0]) < norm(terminals[0] - reached[0]) + norm(terminals[1] - reached[1]))
-                        {
-                            terminals = [terminals[1], terminals[0]];
-                        }
-                    }
+                    const terminals = end.terminals;
                     var longest = 0 * meter;
                     for (var i in [0, 1])
                     {
