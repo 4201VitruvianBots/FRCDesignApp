@@ -134,6 +134,26 @@ export function testPairLiesFlatAtAMount()
     expectTolerantEquals(abs(dot(normalize(paths[0][half] - paths[1][half]), vector(0, 1, 0))), cos(45 * degree));
 }
 
+export function testConductorFansGentlyOntoItsTerminal()
+{
+    const bendRadius = 20 * millimeter;
+    const terminal = vector(0, 5, 0) * millimeter;
+    const length = fanLength(bendRadius, norm(terminal));
+    const points = mapArray(range(0, 60), i => vector(i, 0, 0) * millimeter);
+    const fanned = fanToTerminal(points, terminal, length);
+    expectTolerantEquals(fanned[0], terminal);
+    expectTolerantEquals(fanned[60], points[60]);
+    for (var i = 1; i < 60; i += 1)
+    {
+        // The circle through three neighbours is no tighter than the bend radius
+        const a = fanned[i - 1];
+        const b = fanned[i];
+        const c = fanned[i + 1];
+        const sine = norm(cross(b - a, c - b)) / norm(b - a) / norm(c - b);
+        expectTrue(tolerantEqualsZero(sine) || norm(c - a) / (2 * sine) > 0.95 * bendRadius, "point " ~ i ~ " bends gently");
+    }
+}
+
 export function testTouchingBendsSampleEachPointOnce()
 {
     // The bends at (2, 0) and (2, 1) meet with no straight between them, as a bend split in parts does

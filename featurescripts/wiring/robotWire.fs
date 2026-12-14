@@ -158,9 +158,14 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
                     var longest = 0 * meter;
                     for (var i in [0, 1])
                     {
-                        const points = conductorPaths[i];
-                        longest = max(longest, norm(end.terminals[i] - (atStart ? points[0] : points[size(points) - 1])));
-                        conductorPaths[i] = atStart ? concatenateArrays([[end.terminals[i]], points]) : append(points, end.terminals[i]);
+                        const points = atStart ? conductorPaths[i] : reverse(conductorPaths[i]);
+                        longest = max(longest, norm(end.terminals[i] - points[0]));
+                    }
+                    const length = min(fanLength(spec.bendRadius, longest), path.length / 2);
+                    for (var i in [0, 1])
+                    {
+                        const fanned = fanToTerminal(atStart ? conductorPaths[i] : reverse(conductorPaths[i]), end.terminals[i], length);
+                        conductorPaths[i] = atStart ? fanned : reverse(fanned);
                     }
                     splitLength += longest;
                 }

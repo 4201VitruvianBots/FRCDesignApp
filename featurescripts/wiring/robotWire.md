@@ -69,8 +69,9 @@ Unreleased.
       overlap: the centerline sampled every 5 mm and every 10° of a bend (`centerlineSamples`), its side-to-side
       direction carried round each bend without twisting, then twisted evenly between mounts so the pair lies flat
       across each mount (the least twist, either conductor first), and fitted with a spline (`opFitSpline`). At the
-      start the pair lies along the From end's x axis, or with its first conductor toward the first terminal. A pair
-      whose end has terminals goes on from there, each conductor to its own; the longest leg at each end is added to the
+      start the pair lies along the From end's x axis, or with its first conductor toward the first terminal. At an end
+      with terminals, each conductor eases sideways onto its own terminal (`fanToTerminal`), over a length that keeps
+      it no tighter than the bend radius (`fanLength`); the farthest terminal's offset at each end is added to the
       length. The two are unioned into one part.
    6. Its `WireRecord`: its length (the path plus both ports' extra lengths), cut length (less both device leads),
       mass, and the ports it ends at. The part's name, color, description, mass and `wiringWire` attribute come from it; each mount's

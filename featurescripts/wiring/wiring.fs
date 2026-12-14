@@ -629,6 +629,35 @@ export function signedAngle(from is Vector, to is Vector, axis is Vector) return
 }
 
 /**
+ * How far along the wire a conductor takes to move `offset` sideways onto its terminal, curving no tighter than
+ * `bendRadius`.
+ */
+export function fanLength(bendRadius is ValueWithUnits, offset is ValueWithUnits) returns ValueWithUnits
+{
+    return PI * sqrt(bendRadius * offset / 2);
+}
+
+/**
+ * A conductor's path moved onto `terminal` at its start, easing back onto the path over `length`.
+ */
+export function fanToTerminal(points is array, terminal is Vector, length is ValueWithUnits) returns array
+{
+    const shift = terminal - points[0];
+    var fanned = [];
+    var along = 0 * meter;
+    for (var i, point in points)
+    {
+        if (i > 0)
+        {
+            along += norm(point - points[i - 1]);
+        }
+        const weight = along >= length ? 0 : (1 + cos(PI * radian * along / length)) / 2;
+        fanned = append(fanned, point + shift * weight);
+    }
+    return fanned;
+}
+
+/**
  * The paths of a pair's two conductors, `spacing` apart either side of the centerline: side by side along `lateral`
  * at the start, and along each key's `across` at its key, twisting evenly in between, the least way round (either
  * side may come first). After the last key, they keep its twist.
