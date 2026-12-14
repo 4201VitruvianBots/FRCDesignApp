@@ -89,6 +89,9 @@ export predicate canBeDeviceSpec(value)
  *      @field terminals {array} : @optional For a pair whose conductors end apart, like a PDP channel's + and -: where
  *          each conductor ends, the first (red, yellow) then the second (black, green), 3D length vectors. The pair
  *          runs together from `position` and splits to them.
+ *      @field ties {array} : @optional Tie points built into the device, like a strain relief, that the wire always
+ *          passes through, in order out from the port: each a `CoordSystem` at the wire's center, its x axis along the
+ *          wire (either way) and its z axis the side a pair lies flat against.
  * }}
  */
 export type DevicePort typecheck canBeDevicePort;
@@ -104,6 +107,15 @@ export predicate canBeDevicePort(value)
     isLength(value.extraLength);
     isLength(value.deviceLead);
     value.terminals == undefined || (value.terminals is array && size(value.terminals) == 2 && all(value.terminals, terminal => is3dLengthVector(terminal)));
+    value.ties == undefined || (value.ties is array && all(value.ties, tie => tie is CoordSystem));
+}
+
+/**
+ * `frame` moved by `transform`.
+ */
+export function transformFrame(transform is Transform, frame is CoordSystem) returns CoordSystem
+{
+    return coordSystem(transform * frame.origin, transform.linear * frame.xAxis, transform.linear * frame.zAxis);
 }
 
 function port(name is string, wireType is WireType, position is Vector, direction is Vector, leadLength is ValueWithUnits, extraLength is ValueWithUnits) returns DevicePort
@@ -361,7 +373,7 @@ export function deviceFrame(mountingFace is CoordSystem) returns CoordSystem
 /**
  * A device's spec from what's picked on its model, all in world coordinates: the mounting face's mate connector, the
  * holes' centers, an optional center hole's diameter, and each port's mate connector (its z axis the way the wire
- * leaves) with its name, wire type, lengths, and optional `terminals` (world points).
+ * leaves) with its name, wire type, lengths, and optional `terminals` (world points) and `ties` (world frames).
  */
 export function definedDeviceSpec(name is string, screw is string, mountingFace is CoordSystem, holeCenters is array, pilotDiameter,
     ports is array) returns DeviceSpec
@@ -382,6 +394,10 @@ export function definedDeviceSpec(name is string, screw is string, mountingFace 
                 if (item.terminals != undefined)
                 {
                     result.terminals = mapArray(item.terminals, terminal => fromWorld(frame, terminal));
+                }
+                if (item.ties != undefined && item.ties != [])
+                {
+                    result.ties = mapArray(item.ties, tie => transformFrame(fromWorld(frame), tie));
                 }
                 return result;
             })
@@ -463,7 +479,8 @@ export function wiringPort(device is WiringDevice, devicePort is DevicePort) ret
 
 /**
  * Where a wire can end: a frame, its z axis the way the wire leaves, and the port there, if it's a device's, with
- * where each of a pair's conductors ends, if apart (`DevicePort`'s `terminals`, in world coordinates).
+ * where each of a pair's conductors ends, if apart, and the device's own ties (`DevicePort`'s `terminals` and `ties`, in
+ * world coordinates).
  */
 export type PortEnd typecheck canBePortEnd;
 
@@ -473,6 +490,7 @@ export predicate canBePortEnd(value)
     value.frame is CoordSystem;
     value.port == undefined || value.port is WiringPort;
     value.terminals == undefined || value.terminals is array;
+    value.ties == undefined || value.ties is array;
 }
 
 /**
@@ -484,6 +502,10 @@ export function portEnd(device is WiringDevice, devicePort is DevicePort) return
     if (devicePort.terminals != undefined)
     {
         end.terminals = mapArray(devicePort.terminals, terminal => toWorld(device.frame, terminal));
+    }
+    if (devicePort.ties != undefined)
+    {
+        end.ties = mapArray(devicePort.ties, tie => transformFrame(toWorld(device.frame), tie));
     }
     return end as PortEnd;
 }

@@ -36,9 +36,9 @@ Unreleased.
 | Wire type doesn't match the highlighted port. | error | a port takes another wire type | `from` or `to`, `wireType` | none |
 | Select a mount. | error | an empty mount | the mount | none |
 | Selected part is not a zip tie or wire mount. | error | a mount pick without `wiringZipTie` or `wiringMount` | the mount | none |
-| `<From or mount n>` and `<mount n or To>` overlap. About `<length>` apart would fit. | warning | two mounts, or a mount and a port's lead, take up the same place | `mounts`, every leg that doesn't fit | none |
-| Wire loops round between `<From or mount n>` and `<mount n or To>`: too close for the bend radius, or facing the wrong way. About `<length>` apart would fit. | warning | a leg turns more than 270° | `mounts`, every leg that doesn't fit | none |
-| Wire can't bend between `<From or mount n>` and `<mount n or To>` at the bend radius. About `<length>` apart would fit. | warning | no leg joins them | `mounts`, every leg that doesn't fit | none |
+| `<From, From's tie n or mount n>` and `<mount n, To's tie n or To>` overlap. About `<length>` apart would fit. | warning | two mounts, or a mount and a port's lead, take up the same place | `mounts`, every leg that doesn't fit | none |
+| Wire loops round between `<From, From's tie n or mount n>` and `<mount n, To's tie n or To>`: too close for the bend radius, or facing the wrong way. About `<length>` apart would fit. | warning | a leg turns more than 270° | `mounts`, every leg that doesn't fit | none |
+| Wire can't bend between `<From, From's tie n or mount n>` and `<mount n, To's tie n or To>` at the bend radius. About `<length>` apart would fit. | warning | no leg joins them | `mounts`, every leg that doesn't fit | none |
 | `<the first of those>` `<n>` more place(s) is/are highlighted. | warning | more than one leg doesn't fit | `mounts`, every leg that doesn't fit | none |
 | Failed to bend the wire along the highlighted path. | error | the route's corners don't hold their bends (not seen) | `mounts`, the path | none |
 | Failed to build the wire along the highlighted path: `<error>` | error | an operation building it fails | `from`, `to`, the path | `SWEEP_FAILED`'s kind |
@@ -54,9 +54,10 @@ Unreleased.
       (`robotMotor`, `motorDevice`) gives its ports of the wire's type (`freePorts`), less those in an earlier wire's
       `WireRecord` (`usedPorts`). Any other mate connector is a plain end. Each end (`wireEndOf`) is its frame's
       origin and z axis, with its port's lead, extra length and device lead, or Lead length and none for a plain end. With Override port leads, Lead length replaces every port's lead.
-   2. Each mount (`mountOf`: a zip tie's mount by its key, or the mount's mate connector), and where the wire passes
+   2. The From port's built-in ties (`PortEnd`'s `ties`), nearest the port first, then each mount (`mountOf`: a zip tie's mount by its key, or the mount's mate connector), and where the wire passes
       through it (`routeMount`): on the part (half a conductor above its mate connector), beside the wires already
-      through it (`nextMountOffset`, along the mount's y), running along its x, straight for the zip tie's width.
+      through it (`nextMountOffset`, along the mount's y), running along its x, straight for the zip tie's width. Then the To port's built-in ties,
+      nearest the port last. A built-in tie holds the wire at its frame's origin, along its x, flat across its z.
    3. The route (`wireRoute`, in `wireRoute.fs`): straight out of each port for its lead and straight through each
       mount, either way along its run, with a leg between each: a bend at the minimum bend radius, a straight, and a
       bend (the shortest such path, a 3D Dubins curve). Each mount is tried first the way it faces along the route;

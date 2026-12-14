@@ -24,6 +24,7 @@ Unreleased.
 | How far the wire runs straight out of the connector to its first tie-down. | Tie-down distance's description |
 | Wire to add for the crimp or connector. | Extra length's description |
 | How much of the wire comes with the device, which isn't cut. | Device lead's description |
+| Where the device holds the wire, like a strain relief: x along the wire, z the side it lies flat on. | a port's Built-in ties' description |
 | `<name> definition` | the definition's mate connector's name |
 
 ### Errors, warnings, and info
@@ -44,7 +45,8 @@ Unreleased.
    2. The holes' centers (a circle's center, or a sketch point), checked to lie on the face (`holesOffFace`). The
       center hole's diameter, if one is picked.
    3. Each port's mate connector, and a cyan debug line from it to its tie-down point. With both conductor ends
-      picked (`pointOf`), its `terminals`, each with a cyan line to the port; one without the other is an error.
+      picked (`pointOf`), its `terminals`, each with a cyan line to the port; one without the other is an error. Its
+      built-in ties' frames (`ties`), ordered by distance from the port, each with a short cyan line along its x.
    4. The spec (`definedDeviceSpec`): holes and ports in the device's frame, the screw's name (`DEVICE_SCREWS`).
    5. A mate connector on the mounting face, named `<name> definition`, carrying a `DeviceDefinition`: the spec and
       the device's frame.

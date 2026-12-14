@@ -278,13 +278,21 @@ export function testDefinedDevicePlacesLikeTheModel()
     // Placed, a port is where its mate connector is on the model, moved as the device is
     const mountingFace = coordSystem(vector(1, 2, 3) * inch, vector(0, 1, 0), vector(1, 0, 0));
     const portFrameOnModel = coordSystem(vector(0, 2.5, 3.5) * inch, vector(0, 0, 1), vector(0, 1, 0));
-    const ports = [{ "name" : "Power", "wireType" : WireType.POWER, "frame" : portFrameOnModel, "leadLength" : 1 * inch, "extraLength" : 0 * inch, "deviceLead" : 0 * inch }];
+    const tieOnModel = coordSystem(vector(0, 3.5, 3.5) * inch, vector(0, 1, 0), vector(1, 0, 0));
+    const ports = [{ "name" : "Power", "wireType" : WireType.POWER, "frame" : portFrameOnModel, "leadLength" : 1 * inch, "extraLength" : 0 * inch, "deviceLead" : 0 * inch,
+                "ties" : [tieOnModel] }];
     const spec = definedDeviceSpec("Test", "#10", mountingFace, [], undefined, ports);
     const placement = coordSystem(vector(10, 0, 0) * inch, vector(0, 0, 1), vector(0, 1, 0));
     const moved = toWorld(placement) * fromWorld(deviceFrame(mountingFace));
     const placed = portFrame(placement, spec.ports[0]);
     expectTolerantEquals(placed.origin, moved * portFrameOnModel.origin);
     expectTolerantEquals(placed.zAxis, moved.linear * portFrameOnModel.zAxis);
+    // And so is each tie built into it
+    const device = { "key" : "test", "name" : "Test", "spec" : spec, "frame" : placement } as WiringDevice;
+    const tie = portEnd(device, spec.ports[0]).ties[0];
+    expectTolerantEquals(tie.origin, moved * tieOnModel.origin);
+    expectTolerantEquals(tie.xAxis, moved.linear * tieOnModel.xAxis);
+    expectTolerantEquals(tie.zAxis, moved.linear * tieOnModel.zAxis);
 }
 
 function placedPdp(key is string, origin is Vector) returns WiringDevice

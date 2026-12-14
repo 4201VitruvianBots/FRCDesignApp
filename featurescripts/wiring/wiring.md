@@ -72,6 +72,9 @@ electronics, from that Part Studio. No code changes.
      - **Red or yellow end** and **Black or green end**: for a pair whose conductors end apart, like a PDP
        channel's + and - or CAN's two terminals, a sketch point or mate connector where each ends. The pair runs
        together from the port's mate connector and splits to them. Leave both empty for a plug.
+     - **Built-in ties**: mate connectors where the device itself holds the wire, like a Kraken's strain relief, at
+       the wire's center with x along the wire and z the side a pair lies flat on. Every wire from the port runs
+       straight through each, nearest the port first, before the mounts picked in Robot wire. They cut no holes.
 5. **Place it.** In a robot's Part Studio, add Robot electronics, set **Device from** to Part Studio, and pick the
    device's Part Studio. **Include device model** brings its parts in too, to check the fit.
 

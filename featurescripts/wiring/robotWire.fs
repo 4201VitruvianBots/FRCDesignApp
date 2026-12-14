@@ -111,6 +111,14 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
         var mountedWires = [];
         var flatKeys = [];
         var mounts = [];
+        var stopNames = ["From"];
+        const fromTies = ends.from.ties ?? [];
+        for (var i, tie in fromTies)
+        {
+            routeMounts = append(routeMounts, routeMount(tie.origin, tie.xAxis, ZIP_TIE_WIDTH / 2));
+            flatKeys = append(flatKeys, { "position" : tie.origin, "across" : cross(tie.zAxis, tie.xAxis) } as FlatKey);
+            stopNames = append(stopNames, "From's tie " ~ (i + 1));
+        }
         for (var i, item in definition.mounts)
         {
             const mount = mountOf(context, item.mount, "mounts[" ~ i ~ "].mount");
@@ -123,7 +131,16 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
             routeMounts = append(routeMounts, routeMount(position, frame.xAxis, ZIP_TIE_WIDTH / 2));
             flatKeys = append(flatKeys, { "position" : position, "across" : across } as FlatKey);
             mountedWires = append(mountedWires, append(mounted, { "wire" : toString(id), "offset" : offset, "width" : width, "height" : spec.conductorDiameter } as MountedWire));
+            stopNames = append(stopNames, "mount " ~ (i + 1));
         }
+        const toTies = reverse(ends.to.ties ?? []);
+        for (var i, tie in toTies)
+        {
+            routeMounts = append(routeMounts, routeMount(tie.origin, tie.xAxis, ZIP_TIE_WIDTH / 2));
+            flatKeys = append(flatKeys, { "position" : tie.origin, "across" : cross(tie.zAxis, tie.xAxis) } as FlatKey);
+            stopNames = append(stopNames, "To's tie " ~ (size(toTies) - i));
+        }
+        stopNames = append(stopNames, "To");
 
         // 2. The route: straight out of each port and through each zip tie, bent at the bend radius between
         const route = wireRoute(wirePose(from.end.position, from.end.direction), from.end.leadLength, routeMounts,
@@ -266,7 +283,7 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
             setErrorEntities(context, id, { "entities" : shown });
             opDeleteBodies(context, id + "deleteProblems", { "entities" : shown });
             const more = size(route.problems) - 1;
-            reportFeatureWarning(context, id, problemText(route.problems[0], size(routeMounts)) ~
+            reportFeatureWarning(context, id, problemText(route.problems[0], stopNames) ~
                     (more == 0 ? "" : " " ~ more ~ (more == 1 ? " more place is" : " more places are") ~ " highlighted."), ["mounts"]);
         }
 
@@ -281,11 +298,9 @@ export const robotWire = defineFeature(function(context is Context, id is Id, de
 /**
  * What's wrong with a leg of the route, naming its ends as the dialog does.
  */
-function problemText(problem is RouteProblem, mountCount is number) returns string
+function problemText(problem is RouteProblem, stopNames is array) returns string
 {
-    const from = problem.leg == 0 ? "From" : "mount " ~ problem.leg;
-    const to = problem.leg == mountCount ? "To" : "mount " ~ (problem.leg + 1);
-    const pair = from ~ " and " ~ to;
+    const pair = stopNames[problem.leg] ~ " and " ~ stopNames[problem.leg + 1];
     const room = problem.neededRoom == undefined ? "" : " About " ~ lengthText(problem.neededRoom) ~ " apart would fit.";
     if (problem.reason == RouteProblemReason.OVERLAP)
     {

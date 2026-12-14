@@ -103,6 +103,10 @@ export const robotDeviceDefinition = defineFeature(function(context is Context, 
             annotation { "Name" : "Black or green end", "Filter" : (EntityType.VERTEX && SketchObject.YES) || BodyType.MATE_CONNECTOR, "MaxNumberOfPicks" : 1,
                         "Description" : "Where the second conductor ends." }
             item.secondEnd is Query;
+
+            annotation { "Name" : "Built-in ties", "Filter" : BodyType.MATE_CONNECTOR,
+                        "Description" : "Where the device holds the wire, like a strain relief: x along the wire, z the side it lies flat on." }
+            item.ties is Query;
         }
     }
     {
@@ -154,6 +158,16 @@ export const robotDeviceDefinition = defineFeature(function(context is Context, 
                         addDebugLine(context, terminal, frame.origin, DebugColor.CYAN);
                     }
                 }
+            }
+            // In order out from the port
+            port.ties = sort(mapArray(evaluateQuery(context, item.ties), tie => evMateConnector(context, { "mateConnector" : tie })),
+                function(a, b)
+                {
+                    return norm(a.origin - frame.origin) - norm(b.origin - frame.origin);
+                });
+            for (var tie in port.ties)
+            {
+                addDebugLine(context, tie.origin - tie.xAxis * 0.25 * inch, tie.origin + tie.xAxis * 0.25 * inch, DebugColor.CYAN);
             }
             ports = append(ports, port);
             // Where the wire is first tied down
