@@ -444,14 +444,15 @@ export class Parser {
 
     expression(): ast.Expression {
         const start = this.token;
-        const condition = this.binary(0);
-        if (this.accept("?")) {
+        let result = this.binary(0);
+        // Onshape's conditional is left-associative: `a ? b : c ? d : e` is `(a ? b : c) ? d : e`
+        while (this.accept("?")) {
             const then = this.expression();
             this.expect(":");
-            const otherwise = this.expression();
-            return this.node(new ast.Ternary(condition, then, otherwise), start);
+            const otherwise = this.binary(0);
+            result = this.node(new ast.Ternary(result, then, otherwise), start);
         }
-        return condition;
+        return result;
     }
 
     binary(level: number): ast.Expression {
