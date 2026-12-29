@@ -6,7 +6,7 @@ description: Write a new FeatureScript feature from scratch with this repo's too
 # Writing a new feature
 
 The loop is offline until the last step: write, check, test and audit locally, and reach Onshape only to try the
-feature there, once the user says yes. `fs/AGENTS.md` and `docs/featurescripts/` hold the rules this follows.
+feature there. `fs/AGENTS.md` and `docs/featurescripts/` hold the rules this follows.
 
 ## Before writing
 
@@ -36,7 +36,8 @@ feature there, once the user says yes. `fs/AGENTS.md` and `docs/featurescripts/`
 
 ## Trying it in Onshape
 
-Ask the user first, every time: a push changes their Onshape document.
+These go through the browser and need no asking. Push, read the errors, fix them and push again until it works. A push
+overwrites the team document's tabs of the same names, so if one holds something that isn't in git, tell the user first.
 
 ```
 npm run fs -- push <featureName> --dry-run --to team    # what would be pushed
