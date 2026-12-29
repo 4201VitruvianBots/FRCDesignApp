@@ -9,13 +9,19 @@ FeatureScript here (including selections, editing logic, and manipulator change 
 
 ## Onshape API calls
 
-Ask before anything that calls Onshape, and run it only once the user says yes, every time: the Onshape FeatureScript
+Ask before anything that calls Onshape with API keys, and run it only once the user says yes, every time: the Onshape FeatureScript
 MCP's tools, and every `fs` command that talks to Onshape (`push`, `pull`, `sync`, `status`, `release`, `build`,
 `publish`, `deprecate`, `releases --run`, `configuration`, `features`, `pull-std`, `update-std`, and the rest). Each call
 spends the user's Onshape API allocation, and a write to a released or library document can't be undone. Offline work needs no
 asking: `fs gen`, `check`, `format`, `audit`, `ui`, `eval`, `table`, and the tests, which run against fakes. Nor does regenerating the API reference (`npx tsx fs/src/onshape-api/reference/generate.ts`): it downloads Onshape's
 OpenAPI definition unsigned, which spends no allocation. When the
 user runs a command themselves, say exactly what to run.
+
+What goes through the signed-in browser needs no asking, as it spends no allocation: `fs push NAME --to team`,
+`fs notices`, `fs view`, and trying features in the team document (see `docs/featurescripts/browser.md`). Tell the user
+first, and wait for a yes, before anything there that could destroy work they care about: deleting or overwriting what
+others made or what isn't in git, or changing a document other than `team`. With `FS_BROWSER=0` a push to `team` uses
+the API keys, so ask.
 
 `fs/README.md` is for users: an overview of the repo, setup, and links. How the tools work, and anything else written for
 agents, goes in `docs/featurescripts/`, a skill, or here.
@@ -40,7 +46,7 @@ After changing a feature, check, test, and show it as `.claude/skills/feature-au
 comment on).
 
 `docs/featurescripts/browser.md` is for reaching Onshape through the signed-in browser, which spends no API calls:
-`fs push NAME --to team --notices`, `fs notices` and `fs view`. A push still needs the user's yes.
+`fs push NAME --to team --notices`, `fs notices` and `fs view`.
 
 `docs/featurescripts/using-onshape.md` is for driving Onshape from Chrome: opening tabs, reading FeatureScript notices, monitoring and
 profiling, the logging variable, and trying changes without `fs push`.
@@ -64,7 +70,7 @@ FeatureScript-backed parts (FRCDesign's fasteners) are part sets, built by `fs b
 To try a change in Onshape, push just the FeatureScripts being tested (they bring what they import) to another backend
 with `fs push NAME --to enterprise` (FRCDesign's Enterprise document, with its own keys), rather than everything to the
 backend with plain `fs push`, unless the test needs every FeatureScript in one document; see
-`docs/featurescripts/fs-cli.md#pushing-to-another-backend`. It needs the user's yes like any push. A backend reached with the usual
+`docs/featurescripts/fs-cli.md#pushing-to-another-backend`. It needs the user's yes, like any push with API keys. A backend reached with the usual
 keys must be public or link-shared (link sharing is enough), as fs refuses others: it lists tabs anonymously, which only
 works for documents anyone with the link can open. To try a release in a test FRCDesignApp, `fs release NAME --to
 library` releases it to the library, from any branch.

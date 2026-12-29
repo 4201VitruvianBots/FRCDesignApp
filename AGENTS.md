@@ -210,6 +210,12 @@ against a real Onshape session, and the `fs` commands that talk to Onshape
 library document can't be undone. Tests mock Onshape and need no asking. When
 the user runs a command themselves, say exactly what to run.
 
+Going through the signed-in browser (`docs/featurescripts/browser.md`) spends no
+allocation and needs no asking: pushing to the team document, reading notices,
+trying features there. Tell the user first, and wait for a yes, before anything
+that could destroy work they care about: deleting or overwriting what others made
+or what isn't in git, or changing a document other than the team's.
+
 # Feature tracking
 
 Every new or major feature records its use in analytics, in the same change:
