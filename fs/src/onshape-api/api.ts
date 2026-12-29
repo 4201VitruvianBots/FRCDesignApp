@@ -193,7 +193,7 @@ export async function makeAuthorization(
     return `On ${accessKey}:HmacSHA256:${btoa(binary)}`;
 }
 
-function encodeQuery(query: RequestOptions["query"]): string {
+export function encodeQuery(query: RequestOptions["query"]): string {
     if (query === undefined) return "";
     if (typeof query === "string") return query;
     // As Python's urlencode writes booleans: True and False

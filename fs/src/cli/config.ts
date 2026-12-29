@@ -16,6 +16,9 @@ export const CONFIG_FILE = "fs.toml";
 export const STATE_FILE = ".fs-cache.json";
 export const STUDIOS_FILE = "fs-studios.json";
 
+/** The only Onshape the browser extension works on. */
+export const BROWSER_BASE_URL = "https://cad.onshape.com";
+
 export class ConfigError extends Error {}
 
 /** What a document is for. */
@@ -42,7 +45,9 @@ export class Document {
         /** The workspace its url names; null to use its default workspace (looked up with a call). */
         public workspaceId: string | null = null,
         /** The prefix of `<keys>_API_ACCESS_KEY` and `<keys>_API_SECRET_KEY`; null for the usual keys. */
-        public keys: string | null = null
+        public keys: string | null = null,
+        /** Whether it's reached through the signed-in browser, which spends no API calls (see browser.ts). */
+        public browser = false
     ) {}
 
     get url(): string {
@@ -67,7 +72,8 @@ export class Document {
             other.baseUrl === this.baseUrl &&
             other.documentId === this.documentId &&
             other.workspaceId === this.workspaceId &&
-            other.keys === this.keys
+            other.keys === this.keys &&
+            other.browser === this.browser
         );
     }
 }
@@ -281,9 +287,9 @@ const URL_PATTERN =/^(https:\/\/[a-z0-9-]+\.onshape\.com)\/documents\/(\w+)(?:\/
 
 function parseDocument(name: string, entry: Table): Document {
     const where = `[documents.${name}]`;
-    const unknown = Object.keys(entry).filter((key) => !["role", "url", "keys"].includes(key));
+    const unknown = Object.keys(entry).filter((key) => !["role", "url", "keys", "browser"].includes(key));
     if (unknown.length) {
-        throw new ConfigError(`${where} has unknown keys: ${unknown.sort().join(", ")} (it takes role, url, and keys).`);
+        throw new ConfigError(`${where} has unknown keys: ${unknown.sort().join(", ")} (it takes role, url, keys, and browser).`);
     }
     const role = entry.role;
     if (!ROLES.includes(role as Role)) throw new ConfigError(`${where} role must be ${ROLES.join(", ")}.`);
@@ -299,7 +305,12 @@ function parseDocument(name: string, entry: Table): Document {
     if (keys !== undefined && (typeof keys !== "string" || !/^[A-Z][A-Z0-9_]*$/.test(keys))) {
         throw new ConfigError(`${where} keys must be the prefix of its keys' variables, like FRCDESIGN.`);
     }
-    return new Document(name, role as Role, found[1]!, found[2]!, found[3] ?? null, (keys as string | undefined) ?? null);
+    const browser = entry.browser ?? false;
+    if (typeof browser !== "boolean") throw new ConfigError(`${where} browser must be true or false.`);
+    if (browser && (keys !== undefined || found[1] !== BROWSER_BASE_URL)) {
+        throw new ConfigError(`${where} browser is only for documents on ${BROWSER_BASE_URL}, without keys of their own.`);
+    }
+    return new Document(name, role as Role, found[1]!, found[2]!, found[3] ?? null, (keys as string | undefined) ?? null, browser);
 }
 
 function named(config: Config, where: string, name: unknown, role: Role): Document {

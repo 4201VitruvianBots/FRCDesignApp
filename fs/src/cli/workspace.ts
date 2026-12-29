@@ -187,10 +187,10 @@ export class Workspace {
     /** What reaches a document: the backend's remote, unless it's reached another way. */
     remoteFor(document: Document): Remote {
         const backend = this.config.backendDocument;
-        if (this.connect === null || (document.keys === backend.keys && document.baseUrl === backend.baseUrl)) {
+        if (this.connect === null || (document.keys === backend.keys && document.baseUrl === backend.baseUrl && document.browser === backend.browser)) {
             return this.remote;
         }
-        const way = JSON.stringify([document.keys, document.baseUrl]);
+        const way = JSON.stringify([document.keys, document.baseUrl, document.browser]);
         if (!this.remotes.has(way)) this.remotes.set(way, this.connect(document));
         return this.remotes.get(way)!;
     }

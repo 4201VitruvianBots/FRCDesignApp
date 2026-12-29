@@ -30,6 +30,8 @@ default_icon = "core/robotIcon.svg"
 #   set's to its own.
 # `keys` names the variables holding a document's own API keys (`<keys>_API_ACCESS_KEY` and `<keys>_API_SECRET_KEY`, in
 # .env), like an Enterprise's, which reach it on its url's domain; without, it's reached with the usual keys.
+# `browser = true` reaches it through the signed-in browser instead, which spends no API calls (see
+# docs/featurescripts/browser.md).
 [documents.backend]
 role = "backend"
 url = "https://cad.onshape.com/documents/00dd11dabe44da2db458f898/w/6c20cd994b174cc99668701f"
@@ -42,6 +44,7 @@ keys = "FRCDESIGN"
 [documents.team]   # Team 4201's document, to try new FeatureScripts in
 role = "backend"
 url = "https://cad.onshape.com/documents/7c62ccc72046d34b8c269680/w/8f6a232027cb153bae4e0740"
+browser = true
 
 [documents.library]   # FRCDesignLib Test Document, for a local FRCDesignApp
 role = "library"

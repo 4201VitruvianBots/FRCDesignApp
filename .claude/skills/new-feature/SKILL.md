@@ -36,14 +36,19 @@ feature there, once the user says yes. `fs/AGENTS.md` and `docs/featurescripts/`
 
 ## Trying it in Onshape
 
-Ask the user first, every time: each push spends their Onshape API allocation.
+Ask the user first, every time: a push changes their Onshape document.
 
 ```
-npm run fs -- push <featureName> --dry-run --to team   # what would be pushed
-npm run fs -- push <featureName> --to team             # the feature, with every studio it imports
+npm run fs -- push <featureName> --dry-run --to team    # what would be pushed
+npm run fs -- push <featureName> --to team --notices    # the feature, with every studio it imports, then its errors
+npm run fs -- notices "<Part Studio>" --to team         # its failed features and runtime errors
+npm run fs -- view "<Part Studio>" --to team            # a picture of it
 ```
 
-`team` (`[documents.team]` in `fs.toml`) is Team 4201's document. It must be link-shared, and the API keys in `.env`
-must belong to an account that can edit it. Never use a plain `fs push`: that writes to FRCDesign's backend.
-Onshape doesn't report compile errors through the API, so ask the user to open the Feature Studio in the team
-document and add the feature to a Part Studio there, then fix what Onshape reports and push again.
+`team` (`[documents.team]` in `fs.toml`) is Team 4201's document. These reach it through the browser the user is signed
+in to Onshape with, on the same computer, and spend no API calls; `docs/featurescripts/browser.md` sets it up. In a
+cloud session, give the user the commands to run instead. Never use a plain `fs push`: that writes to FRCDesign's
+backend.
+
+Fix what the notices report, and push again. Adding the feature to a Part Studio the first time is done in Onshape, so
+ask the user to.

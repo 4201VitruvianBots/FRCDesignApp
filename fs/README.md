@@ -100,7 +100,8 @@ Open the repo's root folder. VS Code offers the extensions it recommends (`.vsco
 ```
 npm run fs -- push               # push local changes to the backend document (and commit them)
 npm run fs -- push NAME --to enterprise   # push a FeatureScript, with what it imports, to another backend to try it
-npm run fs -- push NAME --to team         # push one to Team 4201's document, to try it
+npm run fs -- push NAME --to team --notices   # push one to Team 4201's document through the browser, and show its errors
+npm run fs -- notices TAB --to team       # a Part Studio's or Feature Studio's errors, from the notices pane
 npm run fs -- status             # what differs between the repo and Onshape
 npm run fs -- pull               # bring changes made in Onshape into the repo
 npm run fs -- check              # find problems in the FeatureScripts (--fix fixes the obvious ones)
@@ -117,6 +118,8 @@ npm run test:fs                  # run the tests
 
 - [docs/featurescripts/fs-cli.md](../docs/featurescripts/fs-cli.md): the `fs` command: syncing with Onshape, checking, generated files, releasing,
   and the std library
+- [docs/featurescripts/browser.md](../docs/featurescripts/browser.md): reaching Onshape through your browser, which spends no API calls, and
+  setting it up
 - [docs/featurescripts/testing.md](../docs/featurescripts/testing.md): testing FeatureScript with the evaluator, and running the tests
 - [docs/featurescripts/featurescript-style.md](../docs/featurescripts/featurescript-style.md): conventions for writing FeatureScripts
 - [docs/featurescripts/feature-writeups.md](../docs/featurescripts/feature-writeups.md) and [docs/featurescripts/icons.md](../docs/featurescripts/icons.md): features' writeups and

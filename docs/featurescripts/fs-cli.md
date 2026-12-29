@@ -47,6 +47,9 @@ workspace. Each is reached:
 - Without, with the usual keys (`API_ACCESS_KEY` and `API_SECRET_KEY`). Requests Onshape answers without credentials
   are made anonymously first (see [API usage](#api-usage)).
 
+- With `browser = true`, through the browser you're signed in to Onshape with, which spends no API calls (see
+  [browser.md](browser.md)).
+
 `fs` writes only to these documents, and each command only to the roles it's for: `--to` names a document of the role
 the command takes, and anything else is refused. Two names can't be the same document.
 
@@ -170,6 +173,8 @@ run as often as you like from any branch. `fs build SET --to DOC` builds a part 
   in the target is deleted, and its other tabs are left alone.
 - Imports are pointed at the target's tabs, at the versions just pushed, as each is pushed after what it imports; the
   local files keep their imports by path.
+- A document with `browser = true` (`team`) is reached through the browser, needs no sharing, and spends no calls.
+  `--notices` then shows the compile errors of the FeatureScripts named (see [browser.md](browser.md)).
 - A document with `keys` is reached with them alone: `fs push --to` doesn't touch the backend. One reached with the
   usual keys must be **public or link-shared** (link sharing is enough): fs lists a document's tabs and their
   microversions with anonymous requests (see [API usage](#api-usage)), which only work for those, so it checks first,

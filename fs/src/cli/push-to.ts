@@ -12,6 +12,7 @@
  * listed with anonymous requests, which only work for those. See docs/featurescripts/fs-cli.md#pushing-to-another-backend.
  */
 
+import { usesBrowser } from "./browser.ts";
 import type { Config, Document } from "./config.ts";
 import { type Remote, type RemoteImage, type RemoteStudio, imageType, isLocal } from "./remote.ts";
 import { importVersions, loadImageFiles, loadStudioFiles, pathImports, resolvePathImports, retargetImports } from "./state.ts";
@@ -57,10 +58,11 @@ export class PushToPlan {
 
 /**
  * Refuses a document reached with the usual keys which anyone with its link can't open (with an anonymous request,
- * so free); its name. One with keys of its own is reached with them, and every request signed, so isn't checked.
+ * so free); its name. One with keys of its own, or reached through the browser, needs no anonymous requests, so isn't
+ * checked.
  */
 export async function checkTarget(remote: Remote, target: Document): Promise<string> {
-    if (target.keys !== null) return target.name;
+    if (target.keys !== null || usesBrowser(target, process.env)) return target.name;
     const document = await remote.sharedDocument(target.documentId);
     if (document === null) {
         throw new UsageError(

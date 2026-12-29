@@ -11,6 +11,7 @@ import * as fs from "node:fs";
 import * as readline from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { config as loadDotenv } from "dotenv";
+import { BrowserLink, answered, browserApi, pairingCode, usesBrowser } from "./browser.ts";
 import { BranchError, checkHard, checkMainBranch, checkPublishBranch, checkSyncedWithOrigin } from "./branches.ts";
 import { type Config, ConfigError, type Document, type PartSet, Role, loadConfig } from "./config.ts";
 import { commitAll, commitPaths, fetch, fileAt, hasRef, isClean } from "./git.ts";
@@ -50,6 +51,7 @@ import {
     resolve,
     rglob,
     unlink,
+    writeBytes,
     writeText
 } from "../util/node-io.ts";
 import { basename, dirname, isInside, join, relativeTo, stem, withSuffix } from "../util/path.ts";
@@ -133,8 +135,42 @@ export function makeParser(): ArgumentParser {
             "push the targets (FeatureScripts), and every studio and image they import, to another backend document in " +
             "[documents] in fs.toml instead, to try them there: tabs are matched by name, and nothing local changes or is committed"
     });
+    push.addArgument("--notices", {
+        action: "store_true",
+        help: "with --to, then show the FeatureScript notices of the targets pushed, as `fs notices` does"
+    });
     dryRun(push);
     yesToDeletes(push);
+
+    const browser = command(
+        "browser",
+        "check the connection to the browser extension fs reaches Onshape through, or set it up (no API calls)",
+        false
+    );
+    browser.addArgument("--code", { action: "store_true", help: "show the pairing code to paste in the extension" });
+    browser.addArgument("--new-code", { action: "store_true", help: "make a new pairing code, which unpairs the old one" });
+
+    const inBrowser = (subparser: ArgumentParser): void => {
+        subparser.addArgument("--to", {
+            metavar: "DOC",
+            help: "the document in [documents] in fs.toml the tabs are in (default: the backend)"
+        });
+    };
+    const notices = command(
+        "notices",
+        "show the FeatureScript notices (compile and runtime errors, and println output) of Feature Studios and Part " +
+            "Studios, and the features which failed, through the browser (no API calls)",
+        false
+    );
+    notices.addArgument("tabs", { nargs: "+", metavar: "tab", help: "Feature Studios' or Part Studios' names or element ids" });
+    notices.addArgument("--show", { action: "store_true", help: "bring the tab it opens to the front, and leave it open" });
+    inBrowser(notices);
+    const view = command("view", "save a picture of a Part Studio, through the browser (no API calls)", false);
+    view.addArgument("tab", { help: "the Part Studio's name or element id" });
+    view.addArgument("--view", { default: "iso", help: "iso (default), front, back, top, bottom, left, or right" });
+    view.addArgument("--size", { type: "int", default: 800, help: "its width and height in pixels (default: 800)" });
+    view.addArgument("-o", "--output", { help: "the PNG to write (default: <tab>.png)" });
+    inBrowser(view);
 
     const pull = command("pull", "pull changes made in Onshape into the repo");
     pull.addArgument("-f", "--force", { action: "store_true", help: "overwrite local changes" });
@@ -594,6 +630,9 @@ export async function main(argv: string[] = process.argv.slice(2), remote: Remot
         if (command in OFFLINE_COMMANDS && !STATE_COMMANDS.has(command) && !online(args)) {
             return await OFFLINE_COMMANDS[command]!(config, args);
         }
+        if (command === "browser") return await browserCommand(args);
+        if (command === "notices" || command === "view") return await inBrowserCommand(config, args);
+        if (command === "push" && args.notices && !args.to) throw new UsageError("--notices goes with --to.");
         if (command === "push" && args.to !== null && args.to !== undefined) {
             const document = config.findDocument(args.to, Role.BACKEND);
             if (!document.equals(config.backendDocument)) {
@@ -649,11 +688,15 @@ function findDotenv(): string | null {
     }
 }
 
-/** Onshape, reaching a document: on its domain, with its own keys (every request signed) or the usual ones. */
+/**
+ * Onshape, reaching a document: through the browser, or on its domain, with its own keys (every request signed) or the
+ * usual ones.
+ */
 export function onshapeRemote(log: boolean, document: Document): OnshapeRemote {
     if (log) process.env.API_LOGGING = "true";
     const dotenv = findDotenv();
     if (dotenv !== null) loadDotenv({ path: dotenv, quiet: true });
+    if (usesBrowser(document, process.env)) return new OnshapeRemote(browserApi(log));
     try {
         if (document.keys !== null) {
             return new OnshapeRemote(makeKeyApi(process.env, { prefix: document.keys, baseUrl: document.baseUrl, anonymous: false }));
@@ -841,6 +884,49 @@ async function pushTo(config: Config, args: Args, remote: Remote, document: Docu
     await runPushTo(remote, plan);
     const pushed = plan.studios.length + plan.images.length - unchanged.length;
     print(`Pushed ${plural(pushed, "tab")} to ${document.name}.`);
+    if (!args.notices) return 0;
+    return await noticesOf(args, document, scripts.map((path) => basename(path)));
+}
+
+/** How long `fs browser` waits for the extension to be set up. */
+const PAIRING_MS = 5 * 60_000;
+
+/** `fs browser`: checks the extension answers, with the pairing code to set it up if it's new or asked for. */
+async function browserCommand(args: Args): Promise<number> {
+    const { code, made } = pairingCode(args.new_code);
+    const setUp = made || args.code;
+    if (setUp) {
+        print("In the Vitruvian Browser extension's popup, turn on FeatureScript tools and paste this pairing code:");
+        print(`\n  ${code}\n`);
+        print("Then open an Onshape document. Waiting for the extension...");
+    }
+    const link = new BrowserLink(code, setUp ? { connectMs: PAIRING_MS } : {});
+    try {
+        const { version, documents = [] } = answered(await link.run({ type: "ping" }));
+        print(`Connected to the browser extension (${version}).`);
+        print(documents.length ? `Documents it lets fs use: ${documents.join(", ")}` : "It lets fs use no documents yet.");
+        return 0;
+    } finally {
+        link.close();
+    }
+}
+
+async function noticesOf(args: Args, document: Document, tabs: string[]): Promise<number> {
+    const { showNotices } = await import("./notices.ts");
+    return (await showNotices(browserApi(args.log), document, tabs, Boolean(args.show), print)) ? 0 : 1;
+}
+
+/** `fs notices` and `fs view`, which only the browser can do without spending API calls, so always use it. */
+async function inBrowserCommand(config: Config, args: Args): Promise<number> {
+    const document = args.to ? config.findDocument(args.to, Role.BACKEND, Role.LIBRARY, Role.FRONTEND) : config.backendDocument;
+    if (!usesBrowser(document, { FS_BROWSER: "1" })) {
+        throw new UsageError(`${document.name} is in an Enterprise, which the browser extension doesn't work on.`);
+    }
+    if (args.command === "notices") return await noticesOf(args, document, args.tabs);
+    const { drawPartStudio } = await import("./notices.ts");
+    const output = resolve(args.output ?? `${args.tab.replace(/[^\w.-]+/g, "-")}.png`);
+    writeBytes(output, await drawPartStudio(browserApi(args.log), document, args.tab, args.view, args.size));
+    print(`Wrote ${displayPath(output)}`);
     return 0;
 }
 

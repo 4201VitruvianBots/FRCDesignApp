@@ -293,6 +293,10 @@ errors.
 - **The app's App Store listing is public**, and calls from a public App Store
   OAuth app don't count toward the annual API limits — the owner, from Onshape
   staff. The per-endpoint limits still apply.
+- **Calls made from the browser with an Onshape session don't count** toward
+  the annual limits; calls with API keys or a private OAuth app do —
+  _documented_ (<https://onshape-public.github.io/docs/auth/limits>). It
+  doesn't mention browser extensions. The per-endpoint limits still apply.
 - **Each answer says how many calls are left** in `x-rate-limit-remaining`,
   and in no other header: nothing names the limit or when it resets —
   _observed_ (2026-11-08, the owner's OAuth token through the testbench). What
