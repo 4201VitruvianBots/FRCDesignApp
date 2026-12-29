@@ -3,6 +3,9 @@
 How to drive Onshape from Chrome (the Claude in Chrome extension's `mcp__claude-in-chrome__*` tools), to see how a
 feature behaves, read its errors, and try changes. The user is logged in to cad.onshape.com in that Chrome.
 
+`fs` does the everyday parts of this from the terminal, through the browser extension: `fs push --to team --notices`,
+`fs notices` and `fs view` (see [browser.md](browser.md)). Drive Chrome for what they don't cover.
+
 When a feature misbehaves, read its errors and notices (below) before theorizing about what Onshape does.
 
 ## Opening tabs

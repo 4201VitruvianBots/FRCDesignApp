@@ -187,6 +187,22 @@ export function getFeatures(api: Api, partStudioPath: ElementPath): Promise<any>
     return api.get(apiPath("partstudios", partStudioPath, "element", "features"), { anonymous: true });
 }
 
+/**
+ * Draws a Part Studio, fitted to `size` pixels square: `images`, each a PNG in base64.
+ *
+ * @param viewMatrix A named view (`front`), or the 12 numbers of a view matrix.
+ */
+export function getShadedViews(
+    api: Api,
+    partStudioPath: ElementPath,
+    viewMatrix: string,
+    size: number
+): Promise<{ images?: string[] }> {
+    return api.get(apiPath("partstudios", partStudioPath, "element", "shadedviews"), {
+        query: { viewMatrix, outputWidth: size, outputHeight: size, pixelSize: 0 }
+    });
+}
+
 /** Replaces a feature (by its `featureId`) in a Part Studio, as it was at sourceMicroversion. */
 export function updateFeature(api: Api, partStudioPath: ElementPath, feature: any, sourceMicroversion: string): Promise<any> {
     assertWorkspace(partStudioPath);

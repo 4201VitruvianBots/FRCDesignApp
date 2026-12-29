@@ -39,6 +39,9 @@ After changing a feature, check, test, and show it as `.claude/skills/feature-au
 `fs audit` page, shown to the user (in VS Code, in its feature preview; elsewhere, published as an Artifact they can
 comment on).
 
+`docs/featurescripts/browser.md` is for reaching Onshape through the signed-in browser, which spends no API calls:
+`fs push NAME --to team --notices`, `fs notices` and `fs view`. A push still needs the user's yes.
+
 `docs/featurescripts/using-onshape.md` is for driving Onshape from Chrome: opening tabs, reading FeatureScript notices, monitoring and
 profiling, the logging variable, and trying changes without `fs push`.
 
