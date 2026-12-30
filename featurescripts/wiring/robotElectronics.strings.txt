@@ -8,7 +8,7 @@ FeatureScript by Alex Kempen.
 Dialog
     Device from: List | Part Studio
     Device Part Studio
-    Device: Kraken X60 | Kraken X44 | SystemCore | CANcoder | Pigeon 2 | PDP 2.0 | Limelight 4 | Bulkhead
+    Device: Kraken X60 | Kraken X44 | SystemCore | CANcoder | Pigeon 2 | PDP 2.0 | REV PDH | Limelight 4 | Bulkhead
     Include device model
     Label
     [Bulkhead]
