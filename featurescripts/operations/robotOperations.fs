@@ -16,12 +16,13 @@ import(path : "released/gear/gearCommon.fs", version : "");
 import(path : "released/nutStrip/robotNutStrip.fs", version : "");
 import(path : "released/printAdapter/robotPrintAdapter.fs", version : "");
 import(path : "released/shaft/robotShaft.fs", version : "");
-import(path : "wiring/wireRoute.fs", version : "");
-import(path : "wiring/wiring.fs", version : "");
 export import(path : "released/belt/robotBeltTables.gen.fs", version : "");
 export import(path : "released/frame/frameTables.gen.fs", version : "");
 export import(path : "released/nutStrip/nutStripTables.gen.fs", version : "");
 export import(path : "released/shaft/robotShaftTables.gen.fs", version : "");
+// For assembly files, which route wires by evaluating these
+export import(path : "wiring/wireRoute.fs", version : "");
+export import(path : "wiring/wiring.fs", version : "");
 
 /**
  * Creates a length of FRC tube, channel, angle or extrusion as it's sold, holes and all: Robot frame's, cut to length.
