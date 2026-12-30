@@ -1,4 +1,9 @@
-import { type MotorFace, tieConnectors, withMotors, withTies } from "./mounts.ts";
+import {
+    type MotorFace,
+    tieConnectors,
+    withMotors,
+    withTies
+} from "./mounts.ts";
 import { acrossThread } from "./clearance.ts";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -408,7 +413,9 @@ export class Loader {
                               )
                           )
                       )
-                    : written;
+                    : "shape" in written && written.shape === "tube"
+                      ? explained(id, () => withTies(written))
+                      : written;
             const own = new Map([
                 ...ownConnectors(entry, units),
                 ...("shape" in entry && entry.shape === "plate"

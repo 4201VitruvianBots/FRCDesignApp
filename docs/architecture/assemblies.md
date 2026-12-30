@@ -128,5 +128,9 @@ viewer. `skill/src/assembly/` holds the file format and checks,
 - **An energy chain is laid out, not simulated**: straight, half a turn, and
   straight, between ends that slide past each other. One that twists or goes to
   an arm isn't drawn.
+- **A wire is routed by Robot wire's own router** (`featurescripts/wiring/wireRoute.fs`),
+  so a wire bends in Aster as it does in Onshape. It's drawn where it runs at the
+  start, as a part in the robot's axes, and doesn't follow what moves. A wire
+  may bend over the edge of what it's tied to, but never passes through it.
 - **Poses are checked where they end**, not on the way, which would take many
   times as long.

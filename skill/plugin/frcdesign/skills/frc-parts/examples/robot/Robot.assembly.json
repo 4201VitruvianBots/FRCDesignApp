@@ -124,47 +124,145 @@
         ]
     ],
     "cables": {
-        "Elevator Left Power": {
-            "wire": "power",
-            "from": "Elevator/Stages/Base Stage/Left Motor.power",
-            "to": "Drivetrain/Electronics/Power Distribution Hub.channel2",
-            "through": [
-                "Drivetrain/Electronics/Belly Pan.powerTies#24",
-                "Drivetrain/Electronics/Belly Pan.powerTies#25"
-            ]
-        },
-        "Elevator Right Power": {
-            "wire": "power",
-            "from": "Elevator/Stages/Base Stage/Right Motor.power",
-            "to": "Drivetrain/Electronics/Power Distribution Hub.channel7",
-            "through": [
-                "Drivetrain/Electronics/Belly Pan.powerTies#26",
-                "Drivetrain/Electronics/Belly Pan.powerTies#27"
-            ]
-        },
         "Intake Pivot Power": {
             "wire": "power",
             "from": "Intake/Pivot Gearbox/Pivot Motor.power",
-            "to": "Drivetrain/Electronics/Power Distribution Hub.channel15",
+            "to": "Drivetrain/Electronics/Power Distribution Hub.channel14",
             "through": [
-                "Drivetrain/Electronics/Belly Pan.powerTies#28",
-                "Drivetrain/Electronics/Belly Pan.powerTies#29"
+                "Drivetrain/Electronics/Belly Pan.powerTies#9",
+                "Drivetrain/Electronics/Belly Pan.powerTies#10"
             ]
         },
         "Mechanism CAN 1": {
             "wire": "can",
             "from": "Drivetrain/Electronics/SystemCore.can2",
-            "to": "Intake/Pivot Gearbox/Pivot Motor.can"
+            "to": "Intake/Pivot Gearbox/Pivot Motor.can",
+            "through": []
         },
-        "Mechanism CAN 2": {
+        "Back Left Drive Power": {
+            "wire": "power",
+            "gauge": 12,
+            "from": "Drivetrain/Back Left Module.drivePower",
+            "to": "Drivetrain/Electronics/Power Distribution Hub.channel9",
+            "through": [
+                "Drivetrain/Electronics/Belly Pan.backTies#1",
+                "Drivetrain/Electronics/Belly Pan.backTies#2",
+                "Elevator/Stages/Base Stage/Bottom Rail.wires.back#1",
+                "Elevator/Stages/Base Stage/Bottom Rail.wires#1"
+            ]
+        },
+        "Back Left Steer Power": {
+            "wire": "power",
+            "gauge": 12,
+            "from": "Drivetrain/Back Left Module.steerPower",
+            "to": "Drivetrain/Electronics/Power Distribution Hub.channel8",
+            "through": [
+                "Drivetrain/Electronics/Belly Pan.backTies#3",
+                "Drivetrain/Electronics/Belly Pan.backTies#12",
+                "Drivetrain/Electronics/Belly Pan.backTies#4",
+                "Elevator/Stages/Base Stage/Bottom Rail.wires.back#2",
+                "Elevator/Stages/Base Stage/Bottom Rail.wires#2"
+            ]
+        },
+        "Back Right Drive Power": {
+            "wire": "power",
+            "gauge": 12,
+            "from": "Drivetrain/Back Right Module.drivePower",
+            "to": "Drivetrain/Electronics/Power Distribution Hub.channel7",
+            "through": [
+                "Drivetrain/Electronics/Belly Pan.backTies#5",
+                "Drivetrain/Electronics/Belly Pan.backTies#6",
+                "Elevator/Stages/Base Stage/Bottom Rail.wires.back#3",
+                "Elevator/Stages/Base Stage/Bottom Rail.wires#3"
+            ]
+        },
+        "Back Right Steer Power": {
+            "wire": "power",
+            "gauge": 12,
+            "from": "Drivetrain/Back Right Module.steerPower",
+            "to": "Drivetrain/Electronics/Power Distribution Hub.channel6",
+            "through": [
+                "Drivetrain/Electronics/Belly Pan.backTies#7",
+                "Drivetrain/Electronics/Belly Pan.backTies#8",
+                "Elevator/Stages/Base Stage/Bottom Rail.wires.back#4",
+                "Elevator/Stages/Base Stage/Bottom Rail.wires#4"
+            ]
+        },
+        "Drivetrain CAN 5": {
             "wire": "can",
-            "from": "Intake/Pivot Gearbox/Pivot Motor.can",
-            "to": "Elevator/Stages/Base Stage/Right Motor.can"
+            "from": "Drivetrain/Electronics/SystemCore.can3",
+            "to": "Drivetrain/Back Left Module.steerCan",
+            "through": [
+                "Drivetrain/Electronics/Belly Pan.canTies#14",
+                "Elevator/Stages/Base Stage/Bottom Rail.wires#5",
+                "Elevator/Stages/Base Stage/Bottom Rail.wires.back#5",
+                "Drivetrain/Electronics/Belly Pan.backTies#9"
+            ]
         },
-        "Mechanism CAN 3": {
+        "Drivetrain CAN 6": {
+            "wire": "can",
+            "from": "Drivetrain/Back Left Module.steerCan",
+            "to": "Drivetrain/Back Left Module.driveCan"
+        },
+        "Drivetrain CAN 7": {
+            "wire": "can",
+            "from": "Drivetrain/Back Left Module.driveCan",
+            "to": "Drivetrain/Back Right Module.driveCan",
+            "through": [
+                "Drivetrain/Electronics/Belly Pan.backTies#9",
+                "Drivetrain/Electronics/Belly Pan.backTies#10",
+                "Drivetrain/Electronics/Belly Pan.backTies#11",
+                "Drivetrain/Electronics/Belly Pan.backTies#5"
+            ]
+        },
+        "Drivetrain CAN 8": {
+            "wire": "can",
+            "from": "Drivetrain/Back Right Module.driveCan",
+            "to": "Drivetrain/Back Right Module.steerCan"
+        },
+        "Elevator Left Motor Power": {
+            "wire": "power",
+            "gauge": 12,
+            "from": "Elevator/Stages/Base Stage/Left Motor.power",
+            "to": "Drivetrain/Electronics/Power Distribution Hub.channel0",
+            "through": [
+                "Elevator/Stages/Base Stage/Bottom Rail.motorTies#1",
+                "Drivetrain/Electronics/Belly Pan.powerTies#11"
+            ]
+        },
+        "Elevator Right Motor Power": {
+            "wire": "power",
+            "gauge": 12,
+            "from": "Elevator/Stages/Base Stage/Right Motor.power",
+            "to": "Drivetrain/Electronics/Power Distribution Hub.channel5",
+            "through": [
+                "Elevator/Stages/Base Stage/Bottom Rail.motorTies#2",
+                "Drivetrain/Electronics/Belly Pan.powerTies#12",
+                "Drivetrain/Electronics/Belly Pan.powerTies#13",
+                "Drivetrain/Electronics/Belly Pan.powerTies#14"
+            ]
+        },
+        "Elevator CAN 1": {
+            "wire": "can",
+            "from": "Drivetrain/Electronics/SystemCore.can4",
+            "to": "Elevator/Stages/Base Stage/Right Motor.can",
+            "through": [
+                "Drivetrain/Electronics/Belly Pan.powerTies#12",
+                "Elevator/Stages/Base Stage/Bottom Rail.motorTies#2"
+            ]
+        },
+        "Elevator CAN 2": {
             "wire": "can",
             "from": "Elevator/Stages/Base Stage/Right Motor.can",
-            "to": "Elevator/Stages/Base Stage/Left Motor.can"
+            "to": "Elevator/Stages/Base Stage/Left Motor.can",
+            "through": [
+                "Elevator/Stages/Base Stage/Bottom Rail.motorTies#2",
+                "Drivetrain/Electronics/Belly Pan.powerTies#12",
+                "Drivetrain/Electronics/Belly Pan.powerTies#13",
+                "Drivetrain/Electronics/Belly Pan.powerTies#14",
+                "Drivetrain/Electronics/Belly Pan.powerTies#11",
+                "Elevator/Stages/Base Stage/Bottom Rail.motorTies#1"
+            ]
         }
     },
     "accept": [
@@ -203,6 +301,16 @@
             "parts": ["Intake/Right Pivot Plate"],
             "why": "It's bolted flat to the frame's side, behind the bumpers, so nothing bends it",
             "state": "bbc9469e"
+        },
+        {
+            "check": "tool-access",
+            "parts": [
+                "Elevator/Stages/Base Stage/Left Gusset Bolts#2",
+                "Drivetrain/Electronics/Power Distribution Hub",
+                "Elevator Left Motor Power"
+            ],
+            "why": "It's tightened when the elevator goes in, before the wiring; cut the zip tie to reach it again",
+            "state": "f71a1012"
         }
     ]
 }

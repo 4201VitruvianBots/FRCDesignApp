@@ -73,8 +73,8 @@
                 },
                 "imu": {
                     "at": [
-                        [-0.57, -0.43000000000000005],
-                        [0.57, -1.5699999999999998]
+                        [-0.57, -1.33],
+                        [0.57, -2.47]
                     ],
                     "diameter": 0.125
                 },
@@ -109,57 +109,62 @@
                 }
             },
             "ties": {
-                "batteryTies": {
-                    "at": [
-                        [12.2, 3.5, -90],
-                        [12.2, 0.5, -90],
-                        [8.6, 3.5, -90]
-                    ],
-                    "across": 0.6,
-                    "diameter": 0.19
-                },
                 "powerTies": {
                     "at": [
-                        [-4.4, -10.4, 20],
+                        [-5.05, -10.6, 10],
                         [2.26, -8.2, 90],
-                        [-4.4, -8.6, 25],
-                        [2.85, -8.2, 90],
-                        [5.0, -10.4, 165],
+                        [-5.05, -8.9, 10],
+                        [2.85, -7.6, 90],
+                        [5.05, -10.5, 170],
                         [4.03, -8.2, 90],
-                        [5.2, -8.9, 155],
+                        [5.05, -9.0, 170],
                         [3.44, -7.2, 90],
-                        [-10.8, 4.6, -70],
-                        [-3, 1.4, 0],
-                        [2.29, 0.4, -90],
-                        [-8.9, 4.6, -66],
-                        [-3, 1.9, 0],
-                        [2.88, 0.4, -90],
-                        [11.0, 4.6, -110],
-                        [7.72, 0.6, -90],
-                        [9.3, 4.6, -114],
-                        [7.13, 0.6, -90],
-                        [4.62, -7.0, -90],
-                        [-5, -7.9, 180],
-                        [8.9, -7.2, -90],
-                        [-1, -6.6, 180],
-                        [8.62, -7.0, -90],
-                        [10.8, 1.6, 180],
-                        [6.54, 0.4, -90],
-                        [-10.8, 1.6, 0],
-                        [3.47, 0.6, -90],
-                        [0.5, -9.4, 0],
-                        [5.33, -7.6, 90]
+                        [0.0, -8.0, 0],
+                        [4.62, -7.2, 90],
+                        [10.2, -1.3, 180],
+                        [-10.6, -0.6, 0],
+                        [-4.0, -0.5, 0],
+                        [3.6, -0.5, 0]
                     ],
                     "across": 0.3,
                     "diameter": 0.19
                 },
                 "canTies": {
                     "at": [
-                        [-9.5, -2.4, 0],
-                        [-5.5, -0.9, 0],
-                        [6, -4.75, 0]
+                        [4.0, -6.35, 180],
+                        [-8.2, -5.3, 180],
+                        [7.0, -6.35, 180],
+                        [-1.0, -6.4, 180],
+                        [7.6, -6.35, 180],
+                        [0.45, -4.2, 90],
+                        [-4.5, -5.55, 0],
+                        [-0.45, -4.2, 90],
+                        [0.6, -6.2, 0],
+                        [4.9, -6.6, 0],
+                        [11.0, -5.8, 90],
+                        [-5.05, -9.9, 10],
+                        [5.05, -11.3, 170],
+                        [-8.6, -2.4, 0]
                     ],
                     "across": 0.15,
+                    "diameter": 0.19
+                },
+                "backTies": {
+                    "at": [
+                        [-6.1, 6.0, -90],
+                        [-2.5, 3.0, 0],
+                        [-6.1, 7.2, -90],
+                        [-1.5, 3.6, 0],
+                        [6.2, 5.6, 180],
+                        [4.4, 3.0, 180],
+                        [6.3, 6.4, -90],
+                        [5.2, 3.6, 180],
+                        [-6.5, 5.0, 135],
+                        [-3.6, 4.7, 0],
+                        [3.0, 4.7, 0],
+                        [-5.95, 4.85, -90]
+                    ],
+                    "across": 0.3,
                     "diameter": 0.19
                 }
             },
@@ -346,7 +351,7 @@
         },
         "Pigeon": {
             "partNumber": "WCP-1521",
-            "at": [0, -1, 0.09],
+            "at": [0, -1.9, 0.09],
             "connectors": {
                 "mounts": {
                     "at": [
@@ -354,7 +359,8 @@
                         [0.57, -0.57, 0.37]
                     ]
                 }
-            }
+            },
+            "turn": 180
         },
         "Pigeon Screws": {
             "part": "fasteners/screw",
@@ -470,55 +476,42 @@
         ["Power Distribution Hub", "Pigeon"]
     ],
     "cables": {
-        "Battery Positive": {
-            "wire": "battery",
-            "from": "Battery.positive",
-            "to": "Main Breaker.stud2"
-        },
-        "Hub Positive": {
-            "wire": "battery",
-            "from": "Main Breaker.stud1",
-            "to": "Power Distribution Hub.batteryPositive",
-            "through": ["Belly Pan.batteryTies#1", "Belly Pan.batteryTies#2"]
-        },
-        "Battery Negative": {
-            "wire": "battery",
-            "from": "Battery.negative",
-            "to": "Power Distribution Hub.batteryNegative",
-            "through": ["Belly Pan.batteryTies#3"]
-        },
         "Controller Power": {
             "wire": "power",
             "gauge": 18,
-            "from": "Power Distribution Hub.channel14",
+            "from": "Power Distribution Hub.channel15",
             "to": "SystemCore.power",
-            "through": ["Belly Pan.powerTies#19", "Belly Pan.powerTies#20"]
+            "through": ["Belly Pan.canTies#1", "Belly Pan.canTies#2"]
         },
         "Radio Power": {
             "wire": "power",
             "gauge": 18,
             "from": "Power Distribution Hub.channel22",
             "to": "Robot Radio.power",
-            "through": ["Belly Pan.powerTies#21", "Belly Pan.powerTies#22"]
+            "through": ["Belly Pan.canTies#3", "Belly Pan.canTies#4"]
         },
         "Pigeon Power": {
             "wire": "power",
             "gauge": 22,
             "from": "Power Distribution Hub.channel21",
             "to": "Pigeon.wires",
-            "through": ["Belly Pan.powerTies#23"]
+            "through": ["Belly Pan.canTies#5", "Belly Pan.canTies#6"]
         },
         "Pigeon CAN": {
             "wire": "can",
             "from": "SystemCore.can0",
             "to": "Pigeon.wires",
-            "through": ["Belly Pan.canTies#1", "Belly Pan.canTies#2"]
+            "through": ["Belly Pan.canTies#7", "Belly Pan.canTies#8"]
         },
         "Hub CAN": {
             "wire": "can",
             "from": "Pigeon.wires",
             "to": "Power Distribution Hub.can",
-            "through": ["Belly Pan.canTies#3"]
+            "through": [
+                "Belly Pan.canTies#9",
+                "Belly Pan.canTies#10",
+                "Belly Pan.canTies#11"
+            ]
         }
     }
 }

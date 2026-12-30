@@ -467,11 +467,18 @@ export class Operations {
      * Robot wire's route from `start` to `end`, through each mount in order, in millimeters: the way out of `start`, and
      * into `end`. Each leg's points, a point every few degrees of its bends.
      */
-    wireRoute(start: Pose, mounts: readonly RouteMount[], end: Pose, bend: number): WireRoute {
+    wireRoute(
+        start: Pose,
+        mounts: readonly RouteMount[],
+        end: Pose,
+        bend: number
+    ): WireRoute {
         const vector = (v: readonly number[]) => `vector(${v.join(", ")})`;
-        const pose = ({ at, along }: Pose) => `wirePose(${vector(at)} * millimeter, ${vector(along)})`;
+        const pose = ({ at, along }: Pose) =>
+            `wirePose(${vector(at)} * millimeter, ${vector(along)})`;
         const through = mounts.map(
-            ({ at, run, halfWidth }) => `routeMount(${vector(at)} * millimeter, ${vector(run)}, ${halfWidth} * millimeter)`
+            ({ at, run, halfWidth }) =>
+                `routeMount(${vector(at)} * millimeter, ${vector(run)}, ${halfWidth} * millimeter)`
         );
         return toPython(
             this.eval(`(function() {

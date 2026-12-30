@@ -208,7 +208,7 @@ export function check(whole: Assembly): Report {
         }
     }
     settleLinks(worlds, settled);
-    settleCables(worlds, settled);
+    settleCables(worlds, settled, findings);
     // Its race turns to meet a hex shaft's flats, so only its size matters
     for (const [bearing, shaft] of turning) {
         const { origin, z } = bearing.at;
@@ -300,15 +300,59 @@ function settleLinks(worlds: readonly World[], settled: Pairs): void {
 }
 
 /** A wire meets what it's on at its ends and ties, and lies against other wires as it crosses them. */
-function settleCables(worlds: readonly World[], settled: Pairs): void {
-    const cables = worlds.filter(({ part }) => isCable(part));
-    for (const one of cables) {
-        const { from, to, through } = (one.part as CablePart).cable;
+function settleCables(
+    worlds: readonly World[],
+    settled: Pairs,
+    findings: Finding[]
+): void {
+    for (const one of worlds.filter(({ part }) => isCable(part))) {
+        const { from, to, through, line } = (one.part as CablePart).cable;
         for (const world of worlds) {
-            const isOn = isCable(world.part) || [from, to, ...through].some((id) => isPartOf(world.part, id));
-            if (isOn && world !== one) settled.add(one, world);
+            if (world === one) continue;
+            const isEnd =
+                isCable(world.part) ||
+                [from, to].some((id) => isPartOf(world.part, id));
+            const isTied = through.some((id) => isPartOf(world.part, id));
+            if (!isEnd && !isTied) continue;
+            settled.add(one, world);
+            // A wire bends over the edge of what it's tied to, but mustn't pass through it
+            const inside =
+                isTied && !isEnd
+                    ? alongLine(line).find((point) =>
+                          holds(world.placed, point)
+                      )
+                    : undefined;
+            if (!inside) continue;
+            findings.push({
+                check: "overlap",
+                severity: "error",
+                parts: [one.part.id, world.part.id],
+                message: `${labelOf(one.part.id)} runs through ${labelOf(world.part.id)}.`,
+                fix: "Move its ties so that it goes around, or through a hole.",
+                atMm: inside
+            });
         }
     }
+}
+
+/** Points along a line no more than a millimeter apart, so that it can't step over a thin plate. */
+function alongLine(line: readonly Vec3[]): Vec3[] {
+    return line.flatMap((point, i) => {
+        if (!i) return [point];
+        const from = line[i - 1];
+        const steps = Math.max(
+            1,
+            Math.ceil(Math.hypot(...point.map((each, k) => each - from[k])))
+        );
+        return Array.from(
+            { length: steps },
+            (_, step) =>
+                point.map(
+                    (each, k) =>
+                        from[k] + ((each - from[k]) * (step + 1)) / steps
+                ) as Vec3
+        );
+    });
 }
 
 function rounded(value: number): number {
@@ -750,7 +794,11 @@ function checkGroups(
 function checkMechanisms({ file, parts }: Assembly, findings: Finding[]): void {
     if (file.kind !== "robot") return;
     const own = parts.filter(
-        (part) => !part.entry.folder && !isMockup(part) && !isLaterLink(part)
+        (part) =>
+            !part.entry.folder &&
+            !isMockup(part) &&
+            !isLaterLink(part) &&
+            !isCable(part)
     );
     if (!own.length) return;
     findings.push({
@@ -779,7 +827,7 @@ function checkHeld(
         const part = byId.get(id)!;
         const { entry: made } = part.entry;
         const isShaft = "shape" in made && made.shape === "shaft";
-        const isRun = "around" in made || "links" in made;
+        const isRun = "around" in made || "links" in made || "wire" in made;
         return !part.model.part && !isShaft && !isRun && !isMockup(part);
     };
     if (assembly.parts.length > 1) {

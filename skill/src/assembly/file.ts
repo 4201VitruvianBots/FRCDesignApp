@@ -234,7 +234,9 @@ const plate = z.strictObject({
             word,
             z.strictObject({
                 /** Each tie's middle, and which way its wire runs, in degrees from X: `[x, y, degrees]`. */
-                at: z.array(z.tuple([z.number(), z.number(), z.number()])).min(1),
+                at: z
+                    .array(z.tuple([z.number(), z.number(), z.number()]))
+                    .min(1),
                 /** How wide what it holds is, between its holes. */
                 across: positive,
                 /** Its holes'. */
@@ -337,6 +339,21 @@ const tube = z
                     face: z.enum(["+y", "-y", "+z", "-z"]),
                     /** Through both walls, or only its face's. */
                     through: z.boolean().default(true)
+                })
+            )
+            .optional(),
+        /** Zip ties' pairs of holes through one face, each tie a connector by the name, as a plate's. */
+        ties: z
+            .record(
+                word,
+                z.strictObject({
+                    face: z.enum(["+y", "-y", "+z", "-z"]),
+                    /** Each tie's middle along it and across its face, and which way its wire runs, in degrees from X: `[along, across, degrees]`. */
+                    at: z
+                        .array(z.tuple([z.number(), z.number(), z.number()]))
+                        .min(1),
+                    across: positive,
+                    diameter: positive
                 })
             )
             .optional()
