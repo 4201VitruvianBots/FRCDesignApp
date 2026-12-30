@@ -56,9 +56,19 @@ them and the urls they become.
   in the body as well as the document in the path, and needs write on the
   document — _documented_. Onshape's own dialog suggests `V<n>`, one past the
   highest such name — _observed_.
+  Whether two versions of a document may share a name is _unverified_: a
+  Preview's push adds " (2)" to a name already taken
+  ([releases.md](./architecture/releases.md)).
+- **A new document** is made by `POST /documents` with its `name` and
+  `isPublic`, owned by the signed-in user, and answers it with its `id` —
+  _unverified_: the trimmed spec in `fs/src/onshape-api/reference/` leaves it out. Create document uses it with `isPublic: false`
+  ([environments.md](./architecture/environments.md)).
 - **Contents** (`GET /documents/d/{did}/{wvm}/{wvmid}/contents`) answers a
   folder tree in tab-bar order and a flat list of elements. Some tabs are in
   the flat list and missing from the tree — _observed_.
+- **Folders and tab order** are read-only to the API: no endpoint makes a
+  folder, moves a tab into one or reorders tabs. `moveelement` only moves tabs
+  between documents — _documented_, by their absence from the OpenAPI spec.
 - **A few endpoints take a bare document id with no `/d/`**:
   `GET /documents/{did}` and `GET /documents/{did}/permissionset` —
   _documented_.
@@ -105,14 +115,26 @@ The testbench's **Copy tab** tries both
   studio whose parts include a composite (`bodyType: "composite"`) beside the
   parts it is made of; the composite is the one to use, and its constituents
   are ignored — _observed_.
+- **An assembly definition lists each distinct part and subassembly once**, in
+  `parts` and `subAssemblies`, nested ones included, however many instances it
+  has. An instance finds its entry by tab, configuration, microversion and part
+  id, never by position — _documented_ (`BTAssemblyDefinitionInfo` in
+  <https://cad.onshape.com/api/openapi>).
 - A part studio's thumbnail is rendered when it is saved, and can still be
   being written out just after — _observed_.
+- A document's list of elements can leave out a tab created seconds before,
+  though the create call returned its id and writes to it work: `fs` lists
+  again after a pause (`listUntilFound`) — _observed_.
 - **A Hole feature attributes every face it makes** with a `HoleAttribute`:
   the hole's cylinder and a countersink's cone alike. Its `holeType` is the
   hole's style (`SIMPLE`, `C_BORE`, `C_SINK`), and a tapped hole's says
   `isTappedHole` with its `majorDiameter`. Its edges carry none, but in sheet
   metal. Std's source (`hole.fs`, `holeAttribute.fs`) says so; std's types are
   internal, so this can change — _documented_.
+- **A Part Studio's feature list can name a feature that's gone.** Deleting the
+  one it named answered 404, "Feature not found", an hour after the tab was last
+  built, with no other write to it by `fs` between — _observed_ (2026-12-23). That
+  the list was behind is _unverified_.
 
 ## Configurations
 
@@ -147,6 +169,20 @@ the app makes of them.
 - **Onshape names a render by the value it computes from what it is sent**, so
   the same length spelled in other units, or rounded, can render separately —
   _observed_.
+- **An integer quantity parameter** (`BTMConfigurationParameterQuantity-1826`,
+  `quantityType` `INTEGER`) holds its range and default in `rangeAndDefault`,
+  as ConfigLib's custom pulleys' Teeth does — _observed_. A feature parameter
+  reads it by the expression `#<parameterId>`. Writing one as `fs build` does
+  (`rangeAndDefault` as `BTQuantityRange-181`, `units` empty) — _unverified_.
+  Nor is writing a length or angle one, with its `units` as Onshape spells
+  them (`inch`), or a condition that names a checkbox — _unverified_.
+- **A text parameter** (`BTMConfigurationParameterString-872`) holds its
+  default in `defaultValue`, as ConfigLib's custom pulleys' Color does
+  (`4DD188`) — _observed_. An `isAnything` feature parameter reads it by the
+  expression `#<parameterId>`, as any expression reads a variable
+  (fsdoc/uispec.md) — _documented_. That a Text input is such a variable, and
+  `fs build` storing the parameter as a `BTMParameterQuantity-147` expression
+  — _unverified_.
 - **Inserting a part studio** with an empty configuration is refused; an
   assembly's is fine — _observed_.
 - **Metadata** (`GET /metadata/...`) with computed properties is slow, which
@@ -188,6 +224,9 @@ the app makes of them.
 
 - The element thumbnail endpoint is unreliable in its version form and reliable
   in its workspace form — _observed_.
+- An empty Part Studio may have no thumbnail: the workspace form answered 404,
+  "No thumbnail found with that ID.", moments after one was made, and still
+  hours later — _observed_.
 - Asked with `Accept: image/*`, a thumbnail still rendering answers 406 rather
   than 404; `*/*` gets the 404 — _observed_.
 - **A configuration's thumbnail.** On a version, `insertables` with
@@ -225,8 +264,8 @@ the app makes of them.
   — _observed_. Whether any user may also export one is _unverified_. Some reads
   of a public document answer without credentials, but a translation doesn't
   ("Unauthenticated API request", 401) — _observed_. Listing a public or
-  link-shared document's tabs is one of them: `fs` and demo mode
-  (`environments/demo.ts`) list them so — _observed_.
+  link-shared document's tabs is one of them: `fs` lists them so —
+  _observed_.
 - **A private OAuth app can be shared with a team,** whose members then see its
   extensions; nobody else does — _observed_ by the owner, 2026-12-01.
 - **Teams** are owned by a company, or by a person (an old kind Onshape no
@@ -234,6 +273,20 @@ the app makes of them.
   company that owns it, by an admin of that company; a person's team has no
   such company, so it can't be watched — _documented_ (`companyId` on a
   webhook) and _observed_. Members are paged, 20 at a time — _observed_.
+- **Who administers a company**: `GET /companies/{cid}` answers `BTCompanyInfo`,
+  whose `admin` says whether the caller administers it. Registering a team
+  relies on it — _unverified_, and unverified for a classroom in particular.
+- **A company's people**: `GET /companies/{cid}/users` lists them, 20 a page,
+  each with `admin` and `guest`; `roleFilter` narrows it by role ordinal, `0`
+  owner and `1` admin — _documented_. How it reads several `roleFilter`s, and
+  whether anyone but a company admin may list them, a classroom's in
+  particular — _unverified_. Team syncs run under an admin's session for this.
+- **Who may read a team's members**: a sync reads a registered Onshape team's
+  members, and an admin team's, under an admin's session, and keeps the last
+  list when refused. Whether an ordinary member may read them — _unverified_.
+- **A company's documents are the company's**: a document in an enterprise is
+  owned by it, never by an Onshape team in it, so nothing on the document says
+  which of its teams it belongs to — _unverified_.
 
 ## Permissions
 
@@ -433,6 +486,23 @@ What the panel's window messages say about what's picked, in `SELECTION` and
   resumes a selection request it cancelled. _Observed._
 - A highlight of a whole instance, as an `OCCURRENCE` selection with its
   `occurrencePath` alone, lights that instance up. _Unverified._
+
+What the web client does with the messages the panel sends, read from its
+bundle on 2026-12-23. All _observed_:
+
+- `requestSelection` reads `messageId`, `requiredSelectionCount`,
+  `entityTypeSpecifier`, `bodyTypeSpecifier` and `geometryTypeSpecifier`, and
+  ignores anything else. It takes no `selections`, so a request can't start
+  with picks lit up, and there is no filter by `selectionType`.
+- Each specifier is an array. A pick has to match any one value of every array
+  given. Values the client doesn't know are skipped, and a request left with
+  none is refused. As a geometry type, `CIRCLE` is a closed circle and `ARC` an
+  open one.
+- `requestSelectionHighlight` cancels a pending request before anything else. An
+  empty `selections` clears what's selected, unless a selection list has focus,
+  and gets no answer.
+- The answer to `stopRequest` names the request it stopped as
+  `stoppedRequestId`, not the `stoppedMessageId` Onshape documents.
 
 ## Custom toolbar
 

@@ -405,12 +405,15 @@ function formatTimes(count: number, feature: AppFeature): string {
             return m.dashboardFeatureReachRuns({ count });
         case AppFeature.FEATURESCRIPTS:
             return m.dashboardFeatureReachAdds({ count });
-        case AppFeature.DEFAULT_CONFIGURATION:
+        case AppFeature.SAVED_CONFIGURATION:
             return m.dashboardFeatureReachSaves({ count });
         case AppFeature.MASS_ANALYSIS:
+        case AppFeature.ASTER:
             return m.dashboardFeatureReachViews({ count });
+        case AppFeature.FRCSHAPER:
+            return m.dashboardFeatureReachClicks({ count });
         case AppFeature.SEARCH:
-        case AppFeature.FAVORITES:
+        case AppFeature.SAVED:
         case AppFeature.RECENTS:
         case AppFeature.QUICK_INSERT:
         case AppFeature.FASTEN:
@@ -418,6 +421,8 @@ function formatTimes(count: number, feature: AppFeature): string {
         case AppFeature.AUTO_ASSEMBLY:
         case AppFeature.INSERT_LOCATION:
         case AppFeature.DOWNLOAD:
+        case AppFeature.TEAM_FAVORITES:
+        case AppFeature.TEAM_RECENTS:
             return m.dashboardFeatureReachUses({ count });
     }
 }

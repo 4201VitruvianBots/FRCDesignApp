@@ -22,11 +22,12 @@ export async function putThumbnail(
     bucket: R2Bucket,
     key: string,
     thumbnail: ArrayBuffer,
-    metadata: ThumbnailMetadata
+    metadata: ThumbnailMetadata,
+    contentType = "image/gif"
 ): Promise<void> {
     await bucket.put(key, thumbnail, {
         httpMetadata: {
-            contentType: "image/gif",
+            contentType,
             cacheControl: immutableCacheControl(CachePolicy.PUBLIC_CACHE)
         },
         customMetadata: metadata
@@ -93,20 +94,23 @@ export async function uploadThumbnails(
 export function thumbnailUrls(
     elementId: string,
     microversionId: string,
-    configurationKey: ConfigurationKey = DEFAULT_CONFIGURATION_KEY
+    configurationKey: ConfigurationKey = DEFAULT_CONFIGURATION_KEY,
+    renderer?: number
 ): ThumbnailUrls {
     return {
         small: thumbnailUrl({
             elementId,
             microversionId,
             size: ThumbnailSize.SMALL,
-            configurationKey
+            configurationKey,
+            renderer
         }),
         large: thumbnailUrl({
             elementId,
             microversionId,
             size: ThumbnailSize.LARGE,
-            configurationKey
+            configurationKey,
+            renderer
         })
     };
 }

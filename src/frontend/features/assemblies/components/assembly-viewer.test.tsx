@@ -1,0 +1,1134 @@
+import {
+    act,
+    cleanup,
+    fireEvent,
+    screen,
+    waitFor,
+    within
+} from "@testing-library/react";
+import { OrthographicCamera } from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { afterEach, expect, it, vi } from "vitest";
+import { renderWithProviders } from "../../../../__test_utils__/render";
+import type { PlacedComment } from "../../../../../skill/src/assembly/comment.ts";
+import type {
+    Finding,
+    Report
+} from "../../../../../skill/src/assembly/report.ts";
+import type { AssemblyScene } from "../../../../../skill/src/assembly/scene.ts";
+import type { CommentStore } from "../comments";
+import { pulled } from "../drag";
+import {
+    NOT_ZOOMED,
+    panBy,
+    partsUnder,
+    type Screenshot,
+    type Shape,
+    zoomAt
+} from "../drawing";
+import { outlineAround } from "../guides";
+import { forgetFingers } from "../lost-fingers";
+import { measuredAt } from "../measure";
+import {
+    DEFAULT_MOUSE_CONTROLS,
+    dragAction,
+    wheelZoomsInToward
+} from "../mouse-controls";
+import { AssemblyViewer } from "./assembly-viewer";
+import { DrawingEditor } from "./drawing-editor";
+import { MeasureWindow } from "./measure-window";
+
+afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
+});
+
+const tight = (copy: number): Finding => ({
+    check: "hole-size",
+    severity: "error",
+    parts: [`Arm/Screws#${copy}`, "Plate"],
+    message: `Screws <${copy}> is too big for its hole in Plate`,
+    fix: `Drill the hole for Screws <${copy}> to 0.196 in`
+});
+
+/** A plate in a folder, and an arm holding two screws. */
+function show(
+    findings: Finding[] | undefined,
+    comments?: CommentStore,
+    rest?: Partial<Pick<AssemblyScene, "limits" | "poses" | "motion">>,
+    team?: Pick<Report, "off" | "guides">
+) {
+    const mesh = { primitives: [], lines: [], connectors: [] };
+    const placed = { start: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0] };
+    const scene = {
+        name: "Robot",
+        units: "in",
+        poses: ["start"],
+        models: [
+            { name: "0.25 in aluminum plate", massGrams: 453.59237, mesh },
+            { name: "Button Head Screw", partNumber: "WCP-0253", mesh }
+        ],
+        parts: [
+            {
+                id: "Plate",
+                entry: "Plate",
+                category: "plate",
+                model: 0,
+                placed
+            },
+            {
+                id: "Arm/Screws#1",
+                entry: "Arm/Screws",
+                category: "cots",
+                model: 1,
+                placed
+            },
+            {
+                id: "Arm/Screws#2",
+                entry: "Arm/Screws",
+                category: "cots",
+                model: 1,
+                placed
+            }
+        ],
+        assemblies: [{ id: "Arm", name: "Arm", file: "arm.assembly.json" }],
+        folders: [{ id: "Drivetrain", entries: ["Plate"] }],
+        ...rest
+    } as unknown as AssemblyScene;
+    const onOpen = vi.fn();
+    renderWithProviders(
+        <AssemblyViewer
+            scene={scene}
+            report={
+                findings && {
+                    findings: findings.filter(
+                        ({ severity }) => severity !== "consideration"
+                    ),
+                    guidance: findings.filter(
+                        ({ severity }) => severity === "consideration"
+                    ),
+                    accepted: [],
+                    joints: [],
+                    parts: 3,
+                    massGrams: 453.59237,
+                    massUnknown: ["Arm/Screws"],
+                    mockups: [],
+                    sizeMm: {},
+                    ...team
+                }
+            }
+            isChecking={!findings}
+            file="robot.assembly.json"
+            documents={[
+                { file: "robot.assembly.json", name: "Robot" },
+                { file: "arm.assembly.json", name: "Arm" }
+            ]}
+            onOpen={onOpen}
+            comments={comments}
+        />
+    );
+    return onOpen;
+}
+
+const row = (label: string) =>
+    screen.getByTitle(label).closest<HTMLElement>("[data-value]")!;
+
+const expand = (label: string) =>
+    fireEvent.click(within(row(label)).getAllByRole("button")[0]);
+
+const isPicked = (label: string) => row(label).dataset.selected === "true";
+
+const choose = async (label: string, item: string) => {
+    fireEvent.contextMenu(row(label));
+    fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+};
+
+const chooseIn = async (label: string, assembly: string, item: string) => {
+    await choose(label, assembly);
+    const items = await screen.findAllByRole("menuitem", { name: item });
+    fireEvent.click(items.at(-1)!);
+};
+
+/** Its corner's buttons have only icons: view options, the mouse, then fit. */
+const openViewOptions = () =>
+    fireEvent.click(screen.getAllByRole("button").at(-3)!);
+
+it("lists a problem its copies share once, with how to fix it, and picks their parts", () => {
+    show([tight(1), tight(2)]);
+    expect(screen.getByText("At least 1.00 lb")).toBeDefined();
+    fireEvent.click(screen.getByText("Problems"));
+
+    expect(
+        screen.getByText("Drill the hole for Screws to 0.196 in")
+    ).toBeDefined();
+    fireEvent.click(
+        screen.getByText("Screws is too big for its hole in Plate")
+    );
+    expect(screen.getByText("Plate, Screws")).toBeDefined();
+});
+
+it("lists what's a matter of judgment apart, with more about it", () => {
+    show([
+        {
+            check: "bearing-retention",
+            severity: "consideration",
+            parts: ["Plate"],
+            message: "Only a tight fit holds Plate in.",
+            guide: "bearings"
+        }
+    ]);
+    fireEvent.click(screen.getByText("Problems"));
+    expect(screen.getByText("No problems found")).toBeDefined();
+    fireEvent.click(screen.getByText("Guidance"));
+    fireEvent.click(screen.getByText("Only a tight fit holds Plate in."));
+    expect(screen.getByText("Holding bearings in")).toBeDefined();
+    expect(screen.getByText("0.25 in aluminum plate")).toBeDefined();
+});
+
+it("says why a team has a check of its own, and why it turned one of ours off", () => {
+    const check = "team/no-small-screws";
+    const finding: Finding = {
+        check,
+        severity: "consideration",
+        parts: ["Plate"],
+        message: "Plate has small screws.",
+        guide: check
+    };
+    show([finding], undefined, undefined, {
+        off: [{ check: "tapped-plate", why: "We use thread locker" }],
+        guides: {
+            [check]: { title: "No small screws", points: ["They strip"] }
+        }
+    });
+    fireEvent.click(screen.getByText("Guidance"));
+    fireEvent.click(screen.getByText("Plate has small screws."));
+    expect(screen.getByText("They strip")).toBeDefined();
+    expect(screen.getByText("Turned off")).toBeDefined();
+    expect(screen.getByText("Tapped plate")).toBeDefined();
+    expect(screen.getByText("We use thread locker")).toBeDefined();
+});
+
+it("lists an assembly's parts under it, and its copies under them", () => {
+    show([]);
+    expect(screen.queryByTitle("Screws")).toBeNull();
+    expand("Arm");
+    fireEvent.click(row("Screws"));
+    expect(screen.getByText("WCP-0253")).toBeDefined();
+    expect(isPicked("Arm")).toBe(true);
+
+    expand("Screws");
+    fireEvent.click(row("Screws <2>"));
+    expect(isPicked("Screws <1>")).toBe(true);
+    expect(isPicked("Screws <2>")).toBe(false);
+    expect(isPicked("Screws")).toBe(false);
+});
+
+it("lists a folder's parts under it, and picks them together", () => {
+    show([]);
+    expect(screen.queryByTitle("Plate")).toBeNull();
+    fireEvent.click(row("Drivetrain"));
+    expand("Drivetrain");
+    expect(isPicked("Plate")).toBe(true);
+});
+
+it("adds each part clicked, until a space clears them", () => {
+    show([]);
+    expand("Drivetrain");
+    fireEvent.click(row("Plate"));
+    fireEvent.click(row("Arm"));
+    expect(screen.getByText("Plate, Screws")).toBeDefined();
+    fireEvent.click(row("Arm"));
+    expect(isPicked("Plate")).toBe(true);
+    expect(isPicked("Arm")).toBe(false);
+
+    fireEvent.keyDown(screen.getByPlaceholderText("Search instances"), {
+        key: " "
+    });
+    expect(isPicked("Plate")).toBe(true);
+    fireEvent.keyDown(document.body, { key: " " });
+    expect(isPicked("Plate")).toBe(false);
+});
+
+it("shows only the parts got one way, wherever they are", () => {
+    show([]);
+    fireEvent.click(screen.getByPlaceholderText("All categories"));
+    fireEvent.click(screen.getByText("COTS (2)"));
+    expect(screen.queryByTitle("Drivetrain")).toBeNull();
+    expect(isPicked("Screws")).toBe(true);
+});
+
+it("hides the assembly around a part from its menu, and shows it again", async () => {
+    show([]);
+    expand("Arm");
+    expand("Screws");
+    await chooseIn("Screws <1>", "Arm", "Hide");
+    // Its row, its copies', and the assembly of nothing else
+    const hidden = ["Arm", "Screws", "Screws <1>", "Screws <2>"];
+    for (const label of hidden) {
+        expect(within(row(label)).getByText(label).style.opacity).toBe("0.5");
+    }
+    fireEvent.click(screen.getByText("Show all"));
+    expect(within(row("Screws")).getByText("Screws").style.opacity).toBe("1");
+});
+
+it("hides and shows a part from its row's eye", () => {
+    show([]);
+    expand("Drivetrain");
+    const eye = () => within(row("Plate")).getAllByRole("button").at(-1)!;
+    fireEvent.click(eye());
+    expect(within(row("Plate")).getByText("Plate").style.opacity).toBe("0.5");
+    expect(isPicked("Plate")).toBe(false);
+    fireEvent.click(eye());
+    expect(within(row("Plate")).getByText("Plate").style.opacity).toBe("1");
+});
+
+it("hides what's picked from its card, and closes it", () => {
+    show([]);
+    expand("Drivetrain");
+    fireEvent.click(row("Plate"));
+    const card = () =>
+        document.querySelector<HTMLElement>(".mantine-FloatingWindow-root");
+    // It has no comments, so its first button hides
+    fireEvent.click(within(card()!).getAllByRole("button")[0]);
+    expect(within(row("Plate")).getByText("Plate").style.opacity).toBe("0.5");
+    expect(card()).toBeNull();
+
+    fireEvent.click(row("Plate"));
+    fireEvent.click(within(card()!).getAllByRole("button").at(-1)!);
+    expect(card()).toBeNull();
+    expect(isPicked("Plate")).toBe(false);
+});
+
+it("isolates what's picked from its card, and shows all again", () => {
+    show([]);
+    expand("Drivetrain");
+    expand("Arm");
+    fireEvent.click(row("Plate"));
+    const card = document.querySelector<HTMLElement>(
+        ".mantine-FloatingWindow-root"
+    )!;
+    const opacityOf = (label: string) =>
+        within(row(label)).getByText(label).style.opacity;
+    // It has no comments, so its second button isolates
+    fireEvent.click(within(card).getAllByRole("button")[1]);
+    expect(opacityOf("Plate")).toBe("1");
+    expect(opacityOf("Arm")).toBe("0.5");
+    fireEvent.click(screen.getByText("Show all"));
+    expect(opacityOf("Arm")).toBe("1");
+});
+
+it("measures from a hole's center, a corner, an edge, or right there", () => {
+    // As finely as meshes are drawn: a #10 hole at 1, 1 in in a plate's corner
+    const round = (value: number) => Math.round(value * 1e6) / 1e6;
+    const inch = 0.0254;
+    const rim = Array.from({ length: 33 }, (_, i) => {
+        const angle = (i / 32) * 2 * Math.PI;
+        return [Math.cos(angle), Math.sin(angle)].map((along) =>
+            round(inch + 0.0025 * along)
+        );
+    });
+    const pieces = [
+        ...rim.slice(1).map((to, i) => [...rim[i], 0, ...to, 0]),
+        [0, 0, 0, round(4 * inch), 0, 0],
+        [0, 0, 0, 0, round(2 * inch), 0]
+    ];
+    const at = (x: number, y: number) =>
+        measuredAt([x * inch, y * inch, 0], pieces.flat(), 0.001).map(
+            (value) => Number((value / inch).toFixed(3)) || 0
+        );
+    expect(at(1.1, 1)).toEqual([1, 1, 0]);
+    expect(at(0.02, 0.01)).toEqual([0, 0, 0]);
+    expect(at(2, 0.02)).toEqual([2, 0, 0]);
+    expect(at(2, 1)).toEqual([2, 1, 0]);
+});
+
+it("says how far apart what's measured is, along each axis too", () => {
+    renderWithProviders(
+        <MeasureWindow
+            ends={[
+                [0.0254, 0, 0],
+                [-0.0508, 0.1016, 0]
+            ]}
+            units="in"
+            onClose={() => undefined}
+        />
+    );
+    expect(screen.getByText("5.000 in")).toBeTruthy();
+    expect(
+        screen.getByText("X 3.000 in · Y 4.000 in · Z 0.000 in")
+    ).toBeTruthy();
+});
+
+it("hides everything in a folder from its menu", async () => {
+    show([]);
+    await choose("Drivetrain", "Hide");
+    expand("Drivetrain");
+    expect(within(row("Plate")).getByText("Plate").style.opacity).toBe("0.5");
+});
+
+it("isolates a part, or the whole assembly around it", async () => {
+    show([]);
+    expand("Drivetrain");
+    expand("Arm");
+    expand("Screws");
+    const isHidden = (label: string) =>
+        within(row(label)).getByText(label).style.opacity === "0.5";
+    await chooseIn("Screws <1>", "Arm", "Isolate");
+    expect(isHidden("Plate")).toBe(true);
+    expect(isHidden("Screws <2>")).toBe(false);
+    await choose("Screws <1>", "Isolate");
+    expect(isHidden("Screws <2>")).toBe(true);
+    fireEvent.click(screen.getByText("Show all"));
+    fireEvent.doubleClick(row("Arm"));
+    expect(isHidden("Plate")).toBe(true);
+    expect(isHidden("Arm")).toBe(false);
+});
+
+it("leaves out of its menu what there's nothing to do with", async () => {
+    show([]);
+    expand("Drivetrain");
+    fireEvent.contextMenu(row("Plate"));
+    await screen.findByRole("menuitem", { name: "Collapse all" });
+    expect(screen.queryByRole("menuitem", { name: "Expand" })).toBeNull();
+});
+
+it("offers the extension limits only where the assembly has them", async () => {
+    show([]);
+    openViewOptions();
+    expect(await screen.findByLabelText("Origin")).toBeDefined();
+    expect(screen.queryByLabelText("Extension limits")).toBeNull();
+    cleanup();
+
+    const frame: [number, number][] = [
+        [0, 0],
+        [1, 0],
+        [1, 1]
+    ];
+    show([], undefined, { limits: { frame, reach: 0.3 } });
+    openViewOptions();
+    fireEvent.click(await screen.findByLabelText("Extension limits"));
+    expect(JSON.parse(localStorage.getItem("assembly-viewer-guides")!)).toEqual(
+        {
+            hasOrigin: true,
+            hasLimits: true,
+            hasComments: true
+        }
+    );
+});
+
+it("opens a comment from its mark on a part, until marks are turned off", async () => {
+    // As it was saved before comments could be turned off
+    localStorage.setItem(
+        "assembly-viewer-guides",
+        JSON.stringify({ hasOrigin: false, hasLimits: false })
+    );
+    const comment = {
+        id: "one",
+        file: "robot.assembly.json",
+        status: "open",
+        type: "change",
+        parts: ["Plate"],
+        hasPicture: false,
+        messages: [{ by: "team", at: "2026-01-01T00:00:00Z", text: "Thicker" }]
+    } as PlacedComment;
+    show([], {
+        comments: [comment],
+        add: vi.fn(),
+        reply: vi.fn(),
+        pictureUrl: () => "",
+        canPropose: true
+    });
+    const scroll = vi
+        .spyOn(Element.prototype, "scrollIntoView")
+        .mockImplementation(() => undefined);
+    fireEvent.click(screen.getByRole("button", { name: "1" }));
+    expect(scroll).toHaveBeenCalled();
+    screen.getByPlaceholderText("Reply");
+    // The part it's about is picked, and its card's last button closes it
+    fireEvent.click(screen.getAllByRole("button").at(-1)!);
+    openViewOptions();
+    fireEvent.click(await screen.findByLabelText("Comments"));
+    expect(screen.queryByRole("button", { name: "1" })).toBeNull();
+});
+
+it("expands and collapses one row or all of them from the menu", async () => {
+    show([]);
+    await choose("Arm", "Expand");
+    screen.getByTitle("Screws");
+    expect(screen.queryByTitle("Plate")).toBeNull();
+    await choose("Arm", "Collapse");
+    expect(screen.queryByTitle("Screws")).toBeNull();
+    await choose("Arm", "Expand all");
+    screen.getByTitle("Plate");
+    screen.getByTitle("Screws <1>");
+    await choose("Plate", "Collapse all");
+    expect(screen.queryByTitle("Plate")).toBeNull();
+    expect(screen.queryByTitle("Screws")).toBeNull();
+});
+
+it("moves the view as each program does", () => {
+    const press = { button: 1, ctrlKey: false, metaKey: false };
+    const plain = { ...press, shiftKey: false };
+    const shift = { ...press, shiftKey: true };
+    const ctrl = { ...plain, ctrlKey: true };
+    const right = { ...plain, button: 2 };
+    const presses = [plain, shift, ctrl, right, { ...ctrl, button: 2 }];
+    const actions = (program: Parameters<typeof dragAction>[0]) =>
+        presses.map((each) => dragAction(program, each));
+    expect(actions("onshape")).toEqual(["pan", "pan", "pan", "rotate", "pan"]);
+    expect(actions("solidworks").slice(0, 3)).toEqual([
+        "rotate",
+        "zoom",
+        "pan"
+    ]);
+    expect(actions("inventor").slice(0, 2)).toEqual(["pan", "rotate"]);
+
+    const isWheelReversed = true;
+    expect(wheelZoomsInToward({ program: "onshape", isWheelReversed })).toBe(
+        true
+    );
+    expect(wheelZoomsInToward({ program: "inventor", isWheelReversed })).toBe(
+        false
+    );
+});
+
+it("comments on what's picked, with no screenshot", async () => {
+    const add = vi.fn(() => Promise.resolve());
+    show([], {
+        comments: [],
+        add,
+        reply: vi.fn(),
+        pictureUrl: () => "",
+        canPropose: true
+    });
+    expand("Arm");
+    await choose("Screws", "Comment");
+    screen.getByPlaceholderText("What should change?");
+    fireEvent.click(screen.getByRole("radio", { name: "Question" }));
+    fireEvent.change(
+        screen.getByPlaceholderText("What do you want to understand?"),
+        { target: { value: "Use longer ones" } }
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    await waitFor(() =>
+        expect(add).toHaveBeenCalledWith(
+            expect.objectContaining({
+                text: "Use longer ones",
+                type: "question",
+                parts: ["Arm/Screws"],
+                picture: undefined,
+                drawnOn: undefined,
+                pose: "start"
+            })
+        )
+    );
+    expect(await screen.findByText("No comments yet")).toBeDefined();
+});
+
+/** 100 by 100 pixels: a part on its left half, and another on its right. */
+const screenshot: Screenshot = {
+    picture: document.createElement("canvas"),
+    width: 100,
+    height: 100,
+    view: { direction: [0, -1, 0], target: [0, 0, 0], height: 1 },
+    pose: "start",
+    partAt: (x) => (x < 50 ? "Left" : "Right")
+};
+
+it("draws on a screenshot, and takes it back", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    HTMLElement.prototype.setPointerCapture = vi.fn();
+    const onDone = vi.fn();
+    renderWithProviders(
+        <DrawingEditor
+            screenshot={screenshot}
+            shapes={[]}
+            mouse={DEFAULT_MOUSE_CONTROLS}
+            onDone={onDone}
+            onCancel={vi.fn()}
+        />
+    );
+    fireEvent.click(await screen.findByText("Text"));
+    const canvas = document.querySelector("canvas")!;
+    canvas.getBoundingClientRect = () => new DOMRect(0, 0, 200, 200);
+    const write = (text: string) => {
+        fireEvent.pointerDown(canvas, { button: 0, clientX: 20, clientY: 40 });
+        const input = screen.getByPlaceholderText("Text");
+        fireEvent.change(input, { target: { value: text } });
+        fireEvent.keyDown(input, { key: "Enter" });
+    };
+    write("Longer");
+    write("Wrong");
+    fireEvent.click(screen.getByText("Undo"));
+    fireEvent.click(screen.getByText("Done"));
+    expect(onDone).toHaveBeenCalledWith([
+        expect.objectContaining({ kind: "text", text: "Longer", at: [10, 20] })
+    ]);
+});
+
+it("draws a line where it's seen while zoomed in", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    HTMLElement.prototype.setPointerCapture = vi.fn();
+    const onDone = vi.fn();
+    renderWithProviders(
+        <DrawingEditor
+            screenshot={screenshot}
+            shapes={[]}
+            mouse={DEFAULT_MOUSE_CONTROLS}
+            onDone={onDone}
+            onCancel={vi.fn()}
+        />
+    );
+    fireEvent.click(await screen.findByText("Line"));
+    const canvas = document.querySelector("canvas")!;
+    const frame = canvas.parentElement!.parentElement!.parentElement!;
+    frame.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+    expect(screen.queryByText("Zoom to fit")).toBeNull();
+    // Onshape's wheel zooms in rolled away
+    fireEvent.wheel(frame, { deltaY: -500, clientX: 0, clientY: 0 });
+    expect(screen.getByText("Zoom to fit")).toBeDefined();
+
+    canvas.getBoundingClientRect = () => new DOMRect(0, 0, 400, 400);
+    fireEvent.pointerDown(canvas, { button: 1, clientX: 40, clientY: 40 });
+    fireEvent.pointerMove(canvas, { clientX: 20, clientY: 40 });
+    fireEvent.pointerUp(canvas, { button: 1 });
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 40, clientY: 80 });
+    fireEvent.pointerMove(canvas, { clientX: 200, clientY: 80 });
+    fireEvent.pointerUp(canvas, { button: 0 });
+    fireEvent.click(screen.getByText("Done"));
+    expect(onDone).toHaveBeenCalledWith([
+        expect.objectContaining({ kind: "line", from: [10, 20], to: [50, 20] })
+    ]);
+});
+
+it("zooms a picture in toward the pointer, and never past its edges", () => {
+    const frame: [number, number] = [100, 100];
+    const near = zoomAt(NOT_ZOOMED, 2, [50, 50], frame);
+    expect(near).toEqual({ scale: 2, x: -50, y: -50 });
+    expect(panBy(near, [500, -500], frame)).toEqual({
+        scale: 2,
+        x: 0,
+        y: -100
+    });
+    expect(zoomAt(near, 0.1, [0, 0], frame)).toEqual(NOT_ZOOMED);
+});
+
+it("finds the parts a drawing is about", () => {
+    const color = "red";
+    const under = (shape: Shape) => partsUnder([shape], screenshot);
+    expect(
+        under({ kind: "arrow", color, from: [10, 10], to: [90, 10] })
+    ).toEqual(["Right"]);
+    expect(under({ kind: "box", color, from: [48, 100], to: [0, 0] })).toEqual([
+        "Left"
+    ]);
+    expect(
+        under({ kind: "line", color, from: [10, 10], to: [90, 10] })
+    ).toEqual(["Left", "Right"]);
+    // Mostly within neither, so the most seen
+    expect(
+        under({ kind: "circle", color, from: [40, 40], to: [80, 80] })
+    ).toEqual(["Right"]);
+    expect(under({ kind: "text", color, at: [10, 10], text: "Here" })).toEqual(
+        []
+    );
+});
+
+it("draws the extension limits as far out from a corner as from a side", () => {
+    const outline = outlineAround(
+        [
+            [0, 0],
+            [2, 0],
+            [2, 2],
+            [0, 2]
+        ],
+        1
+    );
+    const far = outline.map(([x, y]) =>
+        Math.hypot(
+            x - Math.min(2, Math.max(0, x)),
+            y - Math.min(2, Math.max(0, y))
+        )
+    );
+    for (const each of far) expect(each).toBeCloseTo(1);
+    expect(Math.max(...outline.map(([x]) => x))).toBeCloseTo(3);
+});
+
+it("says which assembly a part is in, and picks it all", () => {
+    show([]);
+    expand("Arm");
+    expand("Screws");
+    fireEvent.click(row("Screws <1>"));
+    expect(isPicked("Screws <2>")).toBe(false);
+    const path = document.querySelector<HTMLElement>(
+        ".mantine-Breadcrumbs-root"
+    )!;
+    fireEvent.click(within(path).getByText("Arm"));
+    expect(isPicked("Screws <2>")).toBe(true);
+});
+
+it("shows a comment's parts and replies, and resolves it", async () => {
+    const at = "2026-12-01T12:00:00.000Z";
+    const comment: PlacedComment = {
+        id: "abcdefgh",
+        file: "robot.assembly.json",
+        status: "open",
+        type: "question",
+        parts: ["Arm/Screws"],
+        hasPicture: false,
+        messages: [
+            { by: "team", at, text: "Too short", name: "Ada" },
+            {
+                by: "ai",
+                at: "2026-12-01T12:01:00.000Z",
+                text: "Which ones?",
+                name: "Ada"
+            },
+            { by: "ai", at: "2026-12-01T12:02:00.000Z", text: "These?" }
+        ]
+    };
+    const reply = vi.fn(() => Promise.resolve());
+    show([], {
+        comments: [comment],
+        add: vi.fn(),
+        reply,
+        pictureUrl: () => "",
+        canPropose: true
+    });
+    fireEvent.click(screen.getByText("Comments"));
+    fireEvent.click(screen.getByText("Too short"));
+    expect(screen.getByText("Which ones?")).toBeDefined();
+    expect(screen.getByText("Ada")).toBeDefined();
+    expect(screen.getByText("Ada's AI")).toBeDefined();
+    expect(screen.getByText("AI")).toBeDefined();
+    expect(screen.getByText("WCP-0253")).toBeDefined();
+
+    fireEvent.click(screen.getByText("Resolve"));
+    await waitFor(() =>
+        expect(reply).toHaveBeenCalledWith(comment, {
+            status: "resolved",
+            text: undefined
+        })
+    );
+});
+
+it("marks what's gone from a comment, and highlights the rest again once let go of", async () => {
+    const comment: PlacedComment = {
+        id: "abcdefgh",
+        file: "robot.assembly.json",
+        status: "open",
+        type: "change",
+        parts: ["Old Bracket", "Plate"],
+        hasPicture: false,
+        messages: [
+            { by: "team", at: "2026-12-01T12:00:00.000Z", text: "Too thin" }
+        ]
+    };
+    show([], {
+        comments: [comment],
+        add: vi.fn(),
+        reply: vi.fn(),
+        pictureUrl: () => "",
+        canPropose: true
+    });
+    fireEvent.click(screen.getByText("Comments"));
+    fireEvent.click(screen.getByText("Too thin"));
+    const isPicked = () =>
+        screen.queryByText("0.25 in aluminum plate") !== null;
+    expect(isPicked()).toBe(true);
+    screen.getByRole("button", { name: "Plate" });
+    expect(screen.queryByRole("button", { name: "Old Bracket" })).toBeNull();
+    fireEvent.mouseEnter(screen.getByText("Old Bracket"));
+    await screen.findByText("No longer in the assembly");
+
+    fireEvent.keyDown(window, { key: " " });
+    expect(isPicked()).toBe(false);
+    fireEvent.click(screen.getByText("Too thin"));
+    expect(isPicked()).toBe(true);
+    fireEvent.click(screen.getByText("Too thin"));
+    expect(isPicked()).toBe(false);
+});
+
+it("isolates what a comment is about, or resolves it, from its menu", async () => {
+    const comment: PlacedComment = {
+        id: "abcdefgh",
+        file: "robot.assembly.json",
+        status: "open",
+        type: "question",
+        parts: ["Arm/Screws"],
+        hasPicture: false,
+        messages: [
+            { by: "team", at: "2026-12-01T12:00:00.000Z", text: "Too short" }
+        ]
+    };
+    const reply = vi.fn(() => Promise.resolve());
+    show([], {
+        comments: [comment],
+        add: vi.fn(),
+        reply,
+        pictureUrl: () => "",
+        canPropose: true
+    });
+    expand("Drivetrain");
+    fireEvent.click(screen.getByText("Comments"));
+    const pick = async (name: string) => {
+        fireEvent.contextMenu(screen.getByText("Too short"));
+        fireEvent.click(await screen.findByRole("menuitem", { name }));
+    };
+    await pick("Isolate");
+    expect(within(row("Plate")).getByText("Plate").style.opacity).toBe("0.5");
+    await pick("Resolve");
+    await waitFor(() =>
+        expect(reply).toHaveBeenCalledWith(comment, { status: "resolved" })
+    );
+});
+
+it("opens the list again with a click once it's closed", () => {
+    localStorage.setItem("assembly-viewer-list-width", JSON.stringify(0));
+    show([]);
+    const handle = document.querySelector(".mantine-Splitter-handle")!;
+    fireEvent.click(handle);
+    expect(
+        JSON.parse(localStorage.getItem("assembly-viewer-list-width")!)
+    ).toBe("24rem");
+});
+
+it("starts a reply with the option picked, for a person to say why", async () => {
+    const at = "2026-12-01T12:00:00.000Z";
+    const reply = vi.fn(() => Promise.resolve());
+    const ask = { by: "team" as const, at, text: "Lighter?" };
+    const answer = {
+        by: "ai" as const,
+        at: "2026-12-01T12:01:00.000Z",
+        text: "Two ways",
+        parts: ["Arm/Screws"],
+        options: ["Pocket the plate", "Use thinner plate"]
+    };
+    const comment: PlacedComment = {
+        id: "abcdefgh",
+        file: "robot.assembly.json",
+        status: "open",
+        type: "idea",
+        parts: ["Plate"],
+        hasPicture: false,
+        messages: [ask, answer]
+    };
+    show([], {
+        comments: [comment],
+        add: vi.fn(),
+        reply,
+        pictureUrl: () => "",
+        canPropose: true
+    });
+    fireEvent.click(screen.getByText("Comments"));
+    screen.getByText("Idea");
+    fireEvent.click(screen.getByText("Lighter?"));
+    fireEvent.click(screen.getByRole("button", { name: "Screws" }));
+    screen.getByText("WCP-0253");
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[1]);
+    const box = screen.getByPlaceholderText<HTMLTextAreaElement>("Reply");
+    expect(box.value).toBe("Option 2, because ");
+    expect(reply).not.toHaveBeenCalled();
+    fireEvent.change(box, { target: { value: "Option 2, because it's easy" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    await waitFor(() =>
+        expect(reply).toHaveBeenCalledWith(comment, {
+            text: "Option 2, because it's easy"
+        })
+    );
+});
+
+it("shows where a comment's parts were dragged, until a pose is picked", () => {
+    const comment = {
+        id: "abcdefgh",
+        file: "robot.assembly.json",
+        status: "open",
+        type: "change",
+        parts: ["Plate"],
+        hasPicture: false,
+        pose: "start",
+        moved: { Arm: 40 },
+        messages: [{ by: "team", at: "2026-12-01T12:00:00.000Z", text: "Hits" }]
+    } satisfies PlacedComment;
+    show(
+        [],
+        {
+            comments: [comment],
+            add: vi.fn(),
+            reply: vi.fn(),
+            pictureUrl: () => "",
+            canPropose: true
+        },
+        {
+            poses: ["start", "Up"],
+            motion: {
+                movers: [{ id: "Arm", type: "turn", units: "in" }],
+                joints: [{ mover: 0, origin: [0, 0, 0], axis: [0, 0, 1] }],
+                linkages: [],
+                poses: { start: {}, Up: { Arm: 90 } }
+            }
+        }
+    );
+    const isShown = (pose: string) =>
+        screen.getByRole<HTMLInputElement>("radio", { name: pose }).checked;
+    expect(isShown("Start")).toBe(true);
+    fireEvent.click(screen.getByText("Comments"));
+    fireEvent.click(screen.getByText("Hits"));
+    expect(isShown("Start")).toBe(false);
+    fireEvent.click(screen.getByRole("radio", { name: "Start" }));
+    expect(isShown("Start")).toBe(true);
+});
+
+it("drags a part as near the pointer as it goes", () => {
+    const slide = (to: [number, number]) =>
+        pulled({
+            amount: 0,
+            range: [0, 50],
+            seenAt: (amount) => [amount, 2 * amount],
+            to,
+            nudge: 0.01,
+            most: 100,
+            least: 0.1
+        });
+    expect(slide([20, 40])).toBeCloseTo(20, 1);
+    expect(slide([22, 39])).toBeCloseTo(20, 1);
+    expect(slide([200, 400])).toBe(50);
+    expect(slide([-10, -10])).toBe(0);
+
+    const turn = (to: [number, number], from = 0, tilt = 1) =>
+        pulled({
+            amount: from,
+            seenAt: (amount) => {
+                const angle = (amount * Math.PI) / 180;
+                return [100 * Math.cos(angle) * tilt, 100 * Math.sin(angle)];
+            },
+            to,
+            nudge: 0.01,
+            most: 15,
+            least: 0
+        });
+    expect(turn([-50, 50])).toBeCloseTo(135, 0);
+    // From its side, where its end is as far across as it gets
+    expect(Math.sin((turn([0, 20], 90, 0) * Math.PI) / 180)).toBeCloseTo(
+        0.2,
+        1
+    );
+});
+
+it("shows an assembly before it's checked", () => {
+    show(undefined);
+    expect(row("Arm")).toBeDefined();
+    expect(screen.getByText("At least 1.00 lb")).toBeDefined();
+    fireEvent.click(screen.getByText("Problems"));
+    expect(screen.queryByText("No problems found")).toBeNull();
+});
+
+/** A phone held upright, until it's turned. */
+function holdPhone() {
+    const queries = new EventTarget();
+    let isUpright = true;
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => {
+        const isEither = query.includes("max-height");
+        const matches = () =>
+            isEither || (isUpright && query.includes("max-width"));
+        return {
+            matches: matches(),
+            addEventListener: (_: string, listener: (event: object) => void) =>
+                queries.addEventListener("turn", () =>
+                    listener({ matches: matches() })
+                ),
+            removeEventListener: () => undefined
+        } as unknown as MediaQueryList;
+    });
+    return () =>
+        act(() => {
+            isUpright = false;
+            queries.dispatchEvent(new Event("turn"));
+        });
+}
+
+it.each(["blocks", "full"])("asks for a proposal in %s", async (detail) => {
+    const add = vi.fn(() => Promise.resolve());
+    show([], {
+        comments: [],
+        add,
+        reply: vi.fn(),
+        pictureUrl: () => "",
+        canPropose: true
+    });
+    await choose("Drivetrain", "Comment");
+    fireEvent.click(screen.getByText("Proposal"));
+    if (detail === "full") fireEvent.click(screen.getByText("Detailed"));
+    fireEvent.change(
+        screen.getByPlaceholderText("What should your AI agent model?"),
+        { target: { value: "A climber" } }
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    await waitFor(() =>
+        expect(add).toHaveBeenCalledWith(
+            expect.objectContaining({ type: "proposal", detail })
+        )
+    );
+});
+
+it("asks for no proposal where none can be made", async () => {
+    show([], {
+        comments: [],
+        add: vi.fn(),
+        reply: vi.fn(),
+        pictureUrl: () => "",
+        canPropose: false
+    });
+    await choose("Drivetrain", "Comment");
+    screen.getByText("Question");
+    expect(screen.queryByText("Proposal")).toBeNull();
+});
+
+it("closes a part's card on a phone when it's swiped down", () => {
+    holdPhone();
+    show([]);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
+    const card = () => screen.queryByText("0.25 in aluminum plate");
+    let time = 0;
+    /** Drags the card to each height, a while apart. */
+    const swipe = (...heights: number[]) => {
+        const send = (type: string, target: Node, clientY: number) => {
+            const event = new PointerEvent(type, {
+                bubbles: true,
+                pointerId: 1,
+                pointerType: "touch",
+                clientY
+            });
+            time += 200;
+            Object.defineProperty(event, "timeStamp", { value: time });
+            fireEvent(target, event);
+        };
+        send("pointerdown", card()!, 0);
+        heights.forEach((height) => send("pointermove", document, height));
+        send("pointerup", document, heights.at(-1)!);
+    };
+    fireEvent.click(row("Drivetrain"));
+    swipe(20, 40);
+    expect(card()).not.toBeNull();
+    swipe(-60);
+    expect(card()).not.toBeNull();
+    swipe(30, 60);
+    expect(card()).toBeNull();
+});
+
+it("shows one card at a time on a phone, in the drawing", async () => {
+    holdPhone();
+    const pictureUrl = () => "";
+    show([], {
+        comments: [],
+        add: vi.fn(),
+        reply: vi.fn(),
+        pictureUrl,
+        canPropose: true
+    });
+    fireEvent.click(row("Drivetrain"));
+    expect(screen.getByText("0.25 in aluminum plate")).toBeDefined();
+    expect(document.querySelector(".mantine-FloatingWindow-root")).toBeNull();
+
+    await choose("Drivetrain", "Comment");
+    expect(screen.getByText("New comment")).toBeDefined();
+    expect(screen.queryByText("0.25 in aluminum plate")).toBeNull();
+});
+
+it("keeps a half-written comment and the drawing when a phone is turned", async () => {
+    const turn = holdPhone();
+    const pictureUrl = () => "";
+    show([], {
+        comments: [],
+        add: vi.fn(),
+        reply: vi.fn(),
+        pictureUrl,
+        canPropose: true
+    });
+    const splitter = document.querySelector(".mantine-Splitter-root")!;
+    const panes = () => [
+        ...splitter.querySelectorAll(".mantine-Splitter-pane")
+    ];
+    const [drawing, list] = panes();
+    expect(list.contains(row("Drivetrain"))).toBe(true);
+    await choose("Drivetrain", "Comment");
+    const input = screen.getByPlaceholderText("What should change?");
+    fireEvent.change(input, { target: { value: "Shorter" } });
+
+    turn();
+    expect(panes()).toEqual([list, drawing]);
+    expect(screen.getByDisplayValue("Shorter")).toBe(input);
+});
+
+it("pinches a picture with two fingers, rather than drawing on it", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    HTMLElement.prototype.setPointerCapture = vi.fn();
+    const onDone = vi.fn();
+    renderWithProviders(
+        <DrawingEditor
+            screenshot={screenshot}
+            shapes={[]}
+            mouse={DEFAULT_MOUSE_CONTROLS}
+            onDone={onDone}
+            onCancel={vi.fn()}
+        />
+    );
+    fireEvent.click(await screen.findByText("Line"));
+    const canvas = document.querySelector("canvas")!;
+    const frame = canvas.parentElement!.parentElement!.parentElement!;
+    frame.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+    const finger = (pointerId: number, clientX: number) => ({
+        pointerType: "touch",
+        pointerId,
+        button: 0,
+        clientX,
+        clientY: 50
+    });
+    fireEvent.pointerDown(canvas, finger(1, 40));
+    fireEvent.pointerDown(canvas, finger(2, 60));
+    fireEvent.pointerMove(canvas, finger(2, 80));
+    fireEvent.pointerUp(canvas, finger(2, 80));
+    fireEvent.pointerMove(canvas, finger(1, 10));
+    fireEvent.pointerUp(canvas, finger(1, 10));
+    expect(screen.getByText("Zoom to fit")).toBeDefined();
+    fireEvent.click(screen.getByText("Done"));
+    expect(onDone).toHaveBeenCalledWith([]);
+});
+
+it("opens a row's menu when a finger holds it, but not for a pinch", async () => {
+    show([]);
+    const target = row("Drivetrain");
+    const at = (clientX: number) => ({ clientX, clientY: 10, target });
+    const hold = async (...touches: object[]) => {
+        fireEvent.touchStart(target, { touches: [at(10)] });
+        if (touches.length) fireEvent.touchStart(target, { touches });
+        await act(() => new Promise((done) => setTimeout(done, 550)));
+        // Or it's a click, which would close the menu
+        return fireEvent.touchEnd(target, { touches: [] });
+    };
+    await hold(at(10), at(60));
+    expect(screen.queryByRole("menuitem")).toBeNull();
+    expect(isPicked("Drivetrain")).toBe(false);
+
+    expect(await hold()).toBe(false);
+    expect(await screen.findByRole("menuitem", { name: "Hide" })).toBeDefined();
+    expect(isPicked("Drivetrain")).toBe(true);
+});
+
+it("turns with one finger after another's lifting was never reported", () => {
+    const canvas = document.createElement("canvas");
+    canvas.setPointerCapture = vi.fn();
+    const controls = new OrbitControls(new OrthographicCamera(), canvas);
+    const stateOf = () => (controls as unknown as { state: number }).state;
+    const press = (pointerId: number) =>
+        fireEvent.pointerDown(canvas, { pointerType: "touch", pointerId });
+    press(1);
+    const turning = stateOf();
+    press(2);
+    expect(stateOf()).not.toBe(turning);
+    forgetFingers(controls);
+    press(3);
+    expect(stateOf()).toBe(turning);
+});

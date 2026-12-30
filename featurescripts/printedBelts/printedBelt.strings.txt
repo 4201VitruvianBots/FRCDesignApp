@@ -1,0 +1,14 @@
+Generated from printedBelt.fs by `fs gen` -- DO NOT EDIT
+
+Printed belt
+============
+A 3D printed timing belt.
+FeatureScript by Alex Kempen.
+
+Dialog
+    Belt type: 2mm GT2 | 3mm GT2 | 3mm HTD | 5mm HTD | RT25
+    Width
+    Teeth
+    Back thickness: Thin | Standard | Thick
+    Color
+    Catalog: FRC | FTC

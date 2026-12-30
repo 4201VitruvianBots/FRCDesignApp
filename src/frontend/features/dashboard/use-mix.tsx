@@ -1,8 +1,10 @@
-import { Card, Group, Progress, Stack, Text } from "@mantine/core";
+import { BarsList } from "@mantine/charts";
+import { Card, Stack, Text } from "@mantine/core";
 import { type ReactNode } from "react";
 import {
     type AnalyticsTotals,
     insertsOf,
+    type ListedUseSource,
     type UseSourceUsage
 } from "@backend/features/analytics/contract";
 import { UseSource, UseTarget } from "@backend/features/analytics/usage";
@@ -11,7 +13,7 @@ import { formatCount, formatFraction } from "./format";
 import { DashboardEmpty } from "./dashboard-state";
 import { m } from "../../paraglide/messages";
 
-function sourceLabel(source: UseSource): string {
+function sourceLabel(source: ListedUseSource): string {
     switch (source) {
         case UseSource.SEARCH:
             return m.dashboardSourceSearch();
@@ -19,14 +21,16 @@ function sourceLabel(source: UseSource): string {
             return m.dashboardSourceGroupSearch();
         case UseSource.BROWSE:
             return m.dashboardSourceBrowse();
-        case UseSource.FAVORITES:
-            return m.dashboardSourceFavorites();
+        case UseSource.SAVED:
+            return m.dashboardSourceSaved();
         case UseSource.RECENTS:
             return m.dashboardSourceRecents();
+        case UseSource.TEAM_FAVORITES:
+            return m.dashboardSourceTeamFavorites();
+        case UseSource.TEAM_RECENTS:
+            return m.dashboardSourceTeamRecents();
         case UseSource.AUTO_ASSEMBLY:
             return m.dashboardAutoAssembly();
-        case UseSource.FEATURESCRIPT_PARTS:
-            return m.dashboardSourceFeatureScriptParts();
         case UseSource.UNKNOWN:
             return m.dashboardSourceUnknown();
         case UseSource.EDIT:
@@ -45,7 +49,7 @@ interface ShareBarsProps {
     empty: string;
 }
 
-/** Each share as a fraction of their sum. */
+/** The longest bar is the largest share; each value states its fraction of the sum. */
 function ShareBars({ shares, empty }: ShareBarsProps): ReactNode {
     const total = shares.reduce((sum, share) => sum + share.count, 0);
 
@@ -54,20 +58,15 @@ function ShareBars({ shares, empty }: ShareBarsProps): ReactNode {
     }
 
     return (
-        <Stack gap="xs">
-            {shares.map((share) => (
-                <div key={share.label}>
-                    <Group justify="space-between" gap="xs" mb={4}>
-                        <Text>{share.label}</Text>
-                        <Text c="dimmed">
-                            {formatCount(share.count)} (
-                            {formatFraction(share.count, total)})
-                        </Text>
-                    </Group>
-                    <Progress value={(share.count / total) * 100} size="sm" />
-                </div>
-            ))}
-        </Stack>
+        <BarsList
+            data={shares.map((share) => ({
+                name: share.label,
+                value: share.count
+            }))}
+            valueFormatter={(count) =>
+                `${formatCount(count)} (${formatFraction(count, total)})`
+            }
+        />
     );
 }
 

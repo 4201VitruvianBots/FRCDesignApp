@@ -2,12 +2,14 @@ import {
     cloudflareTest,
     readD1Migrations
 } from "@cloudflare/vitest-pool-workers";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { alias } from "./vite.config";
 import { featureScriptsBundle } from "./scripts/featurescripts-bundle";
 
-// `.env` is for driving the app locally (see AGENTS.md); letting it reach the
+// `.env` is for driving the app locally (see docs/RUNNING.md); letting it reach the
 // test Worker would make FORCE_SIGNED_IN rewrite what the auth tests assert.
 process.env.CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV = "false";
 
@@ -53,6 +55,26 @@ function phosphorIconPerModule(): Plugin {
     };
 }
 
+/**
+ * Resolves an import of a file in `public/` by its absolute path (`/part-studio.svg`) to that path, as Vite's build
+ * does. Left to Vitest, Windows reads it as `file:///part-studio.svg`, a url with no drive, and fails the file.
+ */
+function publicAssets(): Plugin {
+    const PREFIX = "\0public-asset:";
+    return {
+        name: "public-assets",
+        enforce: "pre",
+        resolveId(id) {
+            if (/^\/[^/]/.test(id) && existsSync(join("public", id)))
+                return PREFIX + id;
+        },
+        load(id) {
+            if (id.startsWith(PREFIX))
+                return `export default ${JSON.stringify(id.slice(PREFIX.length))};`;
+        }
+    };
+}
+
 export default defineConfig({
     test: {
         // Tests must pass in any order; a run prints the seed that reproduces it.
@@ -61,7 +83,7 @@ export default defineConfig({
         projects: [
             {
                 resolve: { alias },
-                plugins: [phosphorIconPerModule()],
+                plugins: [phosphorIconPerModule(), publicAssets()],
                 test: {
                     name: "node",
                     environment: "node",
@@ -72,7 +94,7 @@ export default defineConfig({
             {
                 // Components, rendered into a DOM the way the app renders them.
                 resolve: { alias },
-                plugins: [phosphorIconPerModule()],
+                plugins: [phosphorIconPerModule(), publicAssets()],
                 test: {
                     name: "dom",
                     environment: "jsdom",
@@ -93,10 +115,23 @@ export default defineConfig({
                 }
             },
             {
+                // The agents' plugin, whose tests build parts as the FeatureScripts' do. Vitest
+                // runs projects by name, and this has the longest file, so it goes first.
+                resolve: { alias },
+                test: {
+                    name: "agent-plugin",
+                    environment: "node",
+                    include: ["skill/**/*.test.ts"],
+                    testTimeout: 60000
+                }
+            },
+            {
                 // Real, per-test isolated D1/R2/KV bindings from wrangler.jsonc.
                 resolve: { alias },
                 plugins: [
-                    featureScriptsBundle(),
+                    // The branch's would make what's tested depend on its diff, and can outgrow
+                    // the test runtime's module messages.
+                    featureScriptsBundle({ empty: true }),
                     cloudflareTest(async () => {
                         const migrations = await readD1Migrations("./drizzle");
                         return {
@@ -106,10 +141,11 @@ export default defineConfig({
                                 bindings: {
                                     TEST_MIGRATIONS: migrations,
                                     RENDER_TICKET_SECRET:
-                                        "test-render-ticket-secret"
+                                        "test-render-ticket-secret",
+                                    RELEASE_TOKEN: "test-release-token"
                                 },
                                 // Bound in Previews alone, which wrangler.jsonc doesn't declare.
-                                r2Buckets: ["SEED"]
+                                r2Buckets: ["STAGING_BLOB", "STAGING_PARTS"]
                             }
                         };
                     })

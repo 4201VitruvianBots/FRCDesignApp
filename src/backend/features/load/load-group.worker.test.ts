@@ -14,8 +14,12 @@ import * as PartsEndpoints from "../../lib/onshape/endpoints/parts";
 import * as PartStudioEndpoints from "../../lib/onshape/endpoints/part-studios";
 import { featureList } from "../../../__test_utils__/feature-fixtures";
 import * as BlobEndpoints from "../../lib/onshape/endpoints/blob-elements";
-import { getGeneratedSet } from "../generated-parts/store";
+import { storePartSet } from "../releases/store";
+import { partSetRecord } from "../../../__test_utils__/release-fixtures";
+import { NUT_TAB } from "../../../__test_utils__/generated-fixtures";
 import * as ThumbnailStore from "../thumbnails/store";
+import { parseThumbnailUrl } from "../thumbnails/keys";
+import { RENDERER_VERSION } from "../generated-parts/render-contract";
 import { getDb } from "../../db/client";
 import { groups, insertables } from "../../db/schema";
 import {
@@ -36,6 +40,7 @@ import {
     type LoadContext
 } from "./context";
 import { createLimiter } from "../../lib/limiter";
+import { ElementType } from "../../lib/onshape/element-type";
 import * as LoadCommonModule from "./context";
 import {
     FAKE_STEP,
@@ -105,7 +110,10 @@ function storedRow(
         elementId,
         microversionId: "mv-1",
         buildIssues,
-        sortOrder
+        sortOrder,
+        folder: null,
+        partSet: null,
+        replacedById: null
     };
 }
 
@@ -170,41 +178,9 @@ describe("selectInsertablesToLoad", () => {
         expect(toLoad[0].insertableId).toBe("row-e1");
     });
 
-    it("marks the tabs a released manifest names as generated", () => {
-        const nut = { set: "fasteners", key: "nut", manifestElementId: "m" };
-        const targets = selectInsertablesToLoad(
-            GROUP,
-            [tab("e-nut"), tab("e-other")],
-            [],
-            false,
-            { "e-nut": nut }
-        );
-        expect(targets.map((target) => target.generated)).toEqual([
-            nut,
-            undefined
-        ]);
-        expect(targets.map((target) => target.name)).toEqual([
-            "Tab e-nut",
-            "Tab e-other"
-        ]);
-    });
-
-    it("names a generated tab as its manifest does", () => {
-        const [target] = selectInsertablesToLoad(
-            GROUP,
-            [tab("e-nut")],
-            [],
-            false,
-            {
-                "e-nut": {
-                    set: "fasteners",
-                    key: "nut",
-                    manifestElementId: "m",
-                    name: "Hex nut"
-                }
-            }
-        );
-        expect(target.name).toBe("Hex nut");
+    it("never reloads a replaced element, even on forceReload", () => {
+        const replaced = { ...storedRow("e1"), replacedById: "row-e2" };
+        expect(select([tab("e1", "mv-2")], [replaced], true)).toEqual([]);
     });
 
     it("seeds sortOrder from the tab position", () => {
@@ -246,8 +222,18 @@ describe("findMovedInsertables", () => {
             [storedRow("e1", [], 0), storedRow("e2", [], 1)]
         );
         expect(moved).toEqual([
-            { insertableId: "row-e2", sortOrder: 0 },
-            { insertableId: "row-e1", sortOrder: 1 }
+            { insertableId: "row-e2", sortOrder: 0, folder: null },
+            { insertableId: "row-e1", sortOrder: 1, folder: null }
+        ]);
+    });
+
+    it("returns a row moved into a folder, though its place in tab order held", () => {
+        const moved = findMovedInsertables(
+            [tab("e1"), { ...tab("e2"), folder: "Gears" }],
+            [storedRow("e1", [], 0), storedRow("e2", [], 1)]
+        );
+        expect(moved).toEqual([
+            { insertableId: "row-e2", sortOrder: 1, folder: "Gears" }
         ]);
     });
 
@@ -264,7 +250,9 @@ describe("findMovedInsertables", () => {
             [tab("new"), tab("e1")],
             [storedRow("e1", [], 0), storedRow("gone", [], 1)]
         );
-        expect(moved).toEqual([{ insertableId: "row-e1", sortOrder: 1 }]);
+        expect(moved).toEqual([
+            { insertableId: "row-e1", sortOrder: 1, folder: null }
+        ]);
     });
 });
 
@@ -380,9 +368,26 @@ describe("loadGroup", () => {
         }
     });
 
-    it("stores a released manifest's catalog, which Auto Assembly sizes fasteners by", async () => {
+    it("places a released set in place of its tabs, reading no manifest of it", async () => {
+        await storePartSet(db, env.PARTS, partSetRecord());
+        // The nut as the last placement stored it
+        await db.insert(insertables).values({
+            id: "loaded-nut",
+            groupId: TEST_GROUP_ID,
+            libraryId: TEST_LIBRARY_ID,
+            documentId: `doc-${TEST_GROUP_ID}`,
+            elementId: NUT_TAB,
+            name: "Nut",
+            elementType: ElementType.PART_STUDIO,
+            microversionId: "mv-1",
+            versionId: "inst-1",
+            partSet: "fasteners",
+            studioKey: "nut"
+        });
         mockContents([
             tab("e1"),
+            tab(NUT_TAB, "mv-2"),
+            tab("LOCKNUT_TAB"),
             {
                 id: "manifest",
                 name: "fasteners.parts.json",
@@ -390,37 +395,33 @@ describe("loadGroup", () => {
                 microversionId: "mv-1"
             }
         ]);
-        vi.spyOn(ConfigurationEndpoints, "getConfiguration").mockResolvedValue(
-            NO_CONFIGURATION
-        );
-        vi.spyOn(BlobEndpoints, "getBlobText").mockResolvedValue(
-            JSON.stringify({
-                source: "robot-code",
-                studios: {
-                    nut: {
-                        feature: "fastenerNut",
-                        elementId: "elsewhere",
-                        configuration: { configurationParameters: [] },
-                        records: []
-                    }
-                },
-                sizes: [{ id: "NO_10_32" }]
-            })
-        );
+        const getConfiguration = vi
+            .spyOn(ConfigurationEndpoints, "getConfiguration")
+            .mockResolvedValue(NO_CONFIGURATION);
+        const getBlobText = vi.spyOn(BlobEndpoints, "getBlobText");
 
         await loadGroup(CTX, LOADED_TARGET, false);
 
-        expect(await getGeneratedSet(db, TEST_LIBRARY_ID, "fasteners")).toEqual(
-            {
-                libraryId: TEST_LIBRARY_ID,
-                set: "fasteners",
-                groupId: TEST_GROUP_ID,
-                features: {
-                    nut: { elementId: "elsewhere", type: "fastenerNut" }
-                },
-                catalog: { sizes: [{ id: "NO_10_32" }] }
-            }
-        );
+        expect(getBlobText).not.toHaveBeenCalled();
+        expect(getConfiguration).toHaveBeenCalledOnce();
+        const rows = await db
+            .select()
+            .from(insertables)
+            .orderBy(asc(insertables.sortOrder))
+            .all();
+        expect(
+            rows.map((row) => [row.id === "loaded-nut", row.elementId])
+        ).toEqual([
+            [false, "e1"],
+            [true, "backend-nut"],
+            [false, "backend-locknut"]
+        ]);
+        // Each placed studio points at its release's version, not the group's
+        expect(rows.map((row) => row.versionId)).toEqual([
+            "v-2",
+            "bv-1",
+            "bv-1"
+        ]);
     });
 
     it("clears a new group's not-loaded issue once it saves", async () => {
@@ -571,6 +572,36 @@ describe("loadGroup", () => {
         expect(document).not.toHaveBeenCalled();
     });
 
+    it("takes a released studio's render for its tab's group thumbnail, asking Onshape for none", async () => {
+        await storePartSet(db, env.PARTS, partSetRecord());
+        mockContents([tab("e1"), tab(NUT_TAB)]);
+        vi.spyOn(ConfigurationEndpoints, "getConfiguration").mockResolvedValue(
+            NO_CONFIGURATION
+        );
+        const uploaded = vi
+            .spyOn(ThumbnailStore, "uploadThumbnails")
+            .mockResolvedValue({ small: "s", large: "l" });
+
+        await loadGroup(
+            CTX,
+            { ...LOADED_TARGET, thumbnailElementId: NUT_TAB },
+            false
+        );
+
+        expect(
+            uploaded.mock.calls.some((args) => args[2].elementId === NUT_TAB)
+        ).toBe(false);
+        const group = await readGroup();
+        expect(parseThumbnailUrl(group?.largeThumbnailUrl ?? "")).toEqual({
+            elementId: "backend-nut",
+            microversionId: "mv-nut",
+            renderer: RENDERER_VERSION
+        });
+        expect(group?.buildIssues).not.toContainEqual({
+            type: BuildIssueType.THUMBNAIL_FAILED
+        });
+    });
+
     // Its id is what inserts and document links are built from.
     it("advances a skipped insertable's version along with the group's", async () => {
         mockContents([tab("e1")]);
@@ -635,6 +666,70 @@ describe("loadGroup", () => {
         expect(rows.map((row) => row.elementId)).toEqual(["e2", "e1"]);
     });
 
+    it("files each insertable under its tab's outermost folder, reloaded or not", async () => {
+        vi.spyOn(DocumentEndpoints, "getContents").mockResolvedValue({
+            elements: [tab("top"), tab("kept"), tab("new")],
+            folders: {
+                btType: OnshapeFolderEntryType.GROUP,
+                groups: [
+                    {
+                        btType: OnshapeFolderEntryType.ELEMENT,
+                        elementId: "top"
+                    },
+                    {
+                        btType: OnshapeFolderEntryType.GROUP,
+                        groupName: "Gears",
+                        groups: [
+                            {
+                                btType: OnshapeFolderEntryType.ELEMENT,
+                                elementId: "kept"
+                            },
+                            {
+                                btType: OnshapeFolderEntryType.GROUP,
+                                groupName: "Spur",
+                                groups: [
+                                    {
+                                        btType: OnshapeFolderEntryType.ELEMENT,
+                                        elementId: "new"
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        });
+        await seedInsertable(db, {
+            id: "ins-top",
+            elementId: "top",
+            microversionId: "mv-1",
+            sortOrder: 0
+        });
+        await seedInsertable(db, {
+            id: "ins-kept",
+            elementId: "kept",
+            microversionId: "mv-1",
+            sortOrder: 1
+        });
+        vi.spyOn(ConfigurationEndpoints, "getConfiguration").mockResolvedValue(
+            NO_CONFIGURATION
+        );
+
+        await loadGroup(CTX, LOADED_TARGET, false);
+
+        const rows = await db
+            .select()
+            .from(insertables)
+            .orderBy(asc(insertables.sortOrder))
+            .all();
+        expect(rows.map((row) => [row.elementId, row.folder])).toEqual([
+            ["top", null],
+            ["kept", "Gears"],
+            ["new", "Gears"]
+        ]);
+        expect((await readGroup())?.foldersLoaded).toBe(true);
+    });
+
     // Renaming the tab, not deleting it, is how an author retires a part.
     it("removes an insertable whose tab is now named deprecated", async () => {
         mockContents([
@@ -660,6 +755,41 @@ describe("loadGroup", () => {
         expect(configurationSpy).not.toHaveBeenCalled();
         const rows = await db.select().from(insertables).all();
         expect(rows.map((row) => row.elementId)).toEqual(["e1"]);
+    });
+
+    it("leaves a replaced insertable at its last version, its tab changed, deprecated or gone", async () => {
+        mockContents([
+            tab("e1"),
+            { ...tab("e2", "mv-2"), name: "Old gearbox (deprecated)" },
+            tab("e4", "mv-2")
+        ]);
+        const configurationSpy = vi.spyOn(
+            ConfigurationEndpoints,
+            "getConfiguration"
+        );
+        for (const elementId of ["e1", "e2", "e3", "e4"]) {
+            await seedInsertable(db, {
+                id: `ins-${elementId}`,
+                elementId,
+                microversionId: "mv-1",
+                versionId: "inst-1",
+                replacedById: elementId === "e1" ? null : "ins-e1"
+            });
+        }
+
+        const result = await loadGroup(CTX, LOADED_TARGET, false);
+
+        expect(result).toMatchObject({ loadedElements: 0, deletedElements: 0 });
+        expect(configurationSpy).not.toHaveBeenCalled();
+        const rows = await db.select().from(insertables).all();
+        expect(
+            Object.fromEntries(rows.map((row) => [row.id, row.versionId]))
+        ).toEqual({
+            "ins-e1": "v-2",
+            "ins-e2": "inst-1",
+            "ins-e3": "inst-1",
+            "ins-e4": "inst-1"
+        });
     });
 
     it("makes room in the tab order for a newly added tab", async () => {

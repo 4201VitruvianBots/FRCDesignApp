@@ -1,5 +1,4 @@
-import { NonRetryableError } from "cloudflare:workflows";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, or } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { type Db, getDb } from "../../db/client";
 import { chunkForInArray } from "../../db/chunk";
@@ -14,29 +13,15 @@ import {
 import { groups, insertables } from "../../db/schema";
 import { uploadThumbnails } from "../thumbnails/store";
 import { getContents } from "../../lib/onshape/endpoints/documents";
-import type {
-    OnshapeDocumentContents,
-    OnshapeElement
-} from "../../lib/onshape/types";
+import type { OnshapeDocumentContents } from "../../lib/onshape/types";
 import { checkGroup } from "../build-checker/checks";
 import {
     documentThumbnailElement,
+    type InsertableTab,
     parseInsertableTabs,
     withoutDeprecated
 } from "./parse-document-contents";
-import { loadInsertable, nonRetryable } from "./load-insertable";
-import {
-    findManifestTabs,
-    generatedTabs,
-    type GeneratedTab,
-    parseManifest,
-    releasedCatalog,
-    setOf
-} from "../generated-parts/manifest";
-import { getBlobText } from "../../lib/onshape/endpoints/blob-elements";
-import type { OnshapeApi } from "../../lib/onshape/client";
-import { renderSourceKey } from "../generated-parts/render-contract";
-import { saveGeneratedSet } from "../generated-parts/store";
+import { loadInsertable } from "./load-insertable";
 import {
     type GroupTarget,
     type InsertableTarget,
@@ -46,6 +31,9 @@ import {
 import { releaseHold } from "./holds";
 import { ONSHAPE_STEP_RETRIES, uploadThumbnailsStep } from "./steps";
 import { deleteStaleThumbnails } from "../thumbnails/reconcile";
+import { renderedThumbnailUrls } from "../generated-parts/parts-cache";
+import { releasedTabsOf, type ReleasedTabs } from "../releases/store";
+import { placeReleasedSets } from "../releases/place";
 
 interface GroupLoadResult {
     loadedElements: number;
@@ -65,6 +53,7 @@ interface ParsedGroup {
     versionId?: string;
     /** Moves with `versionId`, so the row's date is always that version's. */
     versionCreatedAt?: Date;
+    foldersLoaded: boolean;
 }
 
 export async function loadGroup(
@@ -87,8 +76,14 @@ export async function loadGroup(
         `stored-insertables-${groupId}`,
         () => fetchStoredInsertables(ctx, groupId)
     );
-
-    const generatedTabs = await readGeneratedTabsStep(ctx, target, contents);
+    // Placement writes what a release names; the load leaves those tabs and rows alone
+    const released = await ctx.step.do(`released-tabs-${groupId}`, () =>
+        releasedTabsOf(getDb(ctx.env.DB), versionPath.documentId)
+    );
+    const releasedTabs = new Set(released.tabs);
+    const handMade = storedInsertables.filter(
+        (row) => !isPlaced(row, released)
+    );
 
     // Wrap in a step so new UUIDs are deterministic
     const insertablesToLoad = await ctx.step.do(
@@ -98,33 +93,55 @@ export async function loadGroup(
                 selectInsertablesToLoad(
                     target,
                     insertableTabs,
-                    storedInsertables,
+                    handMade,
                     forceReload,
-                    generatedTabs
+                    releasedTabs
                 )
             )
     );
     // Removal and reorder detection are both pure, so neither needs a step.
     const removedInsertableIds = findRemovedInsertables(
         insertableTabs,
-        storedInsertables
+        handMade
     );
-    const movedInsertables = findMovedInsertables(
-        insertableTabs,
-        storedInsertables
-    );
+    const movedInsertables = findMovedInsertables(insertableTabs, handMade);
 
     const failed = await loadInsertables(ctx, insertablesToLoad);
 
-    const thumbnailUrls = await loadDocumentThumbnail(ctx, target, contents);
+    const thumbnailUrls = await loadDocumentThumbnail(
+        ctx,
+        target,
+        contents,
+        released
+    );
 
     await ctx.step.do(`save-group-${groupId}`, () =>
         saveGroup(getDb(ctx.env.DB), target, {
             thumbnailUrls,
             removedInsertableIds,
             movedInsertables,
-            failed
+            failed,
+            placedSets: released.sets
         })
+    );
+
+    await placeReleasedSets(
+        ctx,
+        {
+            libraryId: target.libraryId,
+            groupId,
+            documentId: versionPath.documentId,
+            isContributor: false
+        },
+        {
+            force: forceReload,
+            tabPlaces: Object.fromEntries(
+                insertableTabs.map((tab, sortOrder) => [
+                    tab.id,
+                    { sortOrder, folder: tab.folder ?? null }
+                ])
+            )
+        }
     );
 
     // After the save, so the rows name what this load stored.
@@ -197,7 +214,8 @@ export function failureReason(error: unknown): string {
 async function loadDocumentThumbnail(
     ctx: LoadContext,
     target: GroupTarget,
-    contents: OnshapeDocumentContents
+    contents: OnshapeDocumentContents,
+    released: ReleasedTabs
 ): Promise<ThumbnailUrls | null> {
     const { groupId, versionPath, workspacePath } = target;
 
@@ -209,6 +227,14 @@ async function loadDocumentThumbnail(
     );
     if (!element) {
         return null;
+    }
+    // A generated studio's tab shows its render, as its row does
+    const studio = released.studios.find(
+        (tab) =>
+            tab.frontendElementId === element.id || tab.elementId === element.id
+    );
+    if (studio) {
+        return renderedThumbnailUrls(studio);
     }
 
     return uploadThumbnailsStep(
@@ -229,9 +255,11 @@ interface SaveGroupInput {
     thumbnailUrls: ThumbnailUrls | null;
     /** Stored insertables whose tab left the document. */
     removedInsertableIds: string[];
-    /** Stored insertables the document's tab order moved, and where to. */
-    movedInsertables: InsertableOrder[];
+    /** Stored insertables the document's tab order or folders moved, and where to. */
+    movedInsertables: InsertablePlace[];
     failed: FailedInsertable[];
+    /** The sets placed in the group, whose rows point at their release's version. */
+    placedSets: string[];
 }
 
 async function saveGroup(
@@ -267,7 +295,8 @@ async function saveGroup(
         largeThumbnailUrl: thumbnailUrls?.large ?? null,
         buildIssues,
         // Failed loads never get here, so they keep the last good time.
-        lastLoadedAt: new Date()
+        lastLoadedAt: new Date(),
+        foldersLoaded: true
     };
     if (!hasFailedInsertables) {
         parsed.versionId = target.versionPath.instanceId;
@@ -286,19 +315,29 @@ async function saveGroup(
                     versionId: target.versionPath.instanceId,
                     versionCreatedAt: target.versionCreatedAt
                 })
-                .where(eq(insertables.groupId, target.groupId)),
+                .where(
+                    and(
+                        eq(insertables.groupId, target.groupId),
+                        // Never read again, so a later version may not hold its tab.
+                        isNull(insertables.replacedById),
+                        or(
+                            isNull(insertables.partSet),
+                            notInArray(insertables.partSet, input.placedSets)
+                        )
+                    )
+                ),
             releaseHold(db, target.groupId, target.readAt)
         );
     }
-    for (const { insertableId, sortOrder } of input.movedInsertables) {
+    for (const { insertableId, sortOrder, folder } of input.movedInsertables) {
         writes.push(
             db
                 .update(insertables)
-                .set({ sortOrder })
+                .set({ sortOrder, folder })
                 .where(eq(insertables.id, insertableId))
         );
     }
-    // Configurations, favorites and recents cascade.
+    // Configurations, saved parts and recents cascade.
     for (const ids of chunkForInArray(removedInsertableIds)) {
         writes.push(db.delete(insertables).where(inArray(insertables.id, ids)));
     }
@@ -360,6 +399,7 @@ async function flagFailedInsertables(
             versionId: target.elementPath.instanceId,
             versionCreatedAt: target.versionCreatedAt,
             sortOrder: target.sortOrder,
+            folder: target.folder ?? null,
             isVisible: false,
             buildIssues: [issue]
         });
@@ -374,6 +414,18 @@ export interface StoredInsertable {
     buildIssues: BuildIssue[];
     /** Where the row sits now, which is what the tab order is compared against. */
     sortOrder: number;
+    folder: string | null;
+    partSet: string | null;
+    /** The part an admin replaced it with, which freezes the row as it is. */
+    replacedById: string | null;
+}
+
+/** A row placement owns: a studio of a released set, or any row on a tab a release names, which it deletes. */
+function isPlaced(row: StoredInsertable, released: ReleasedTabs): boolean {
+    return (
+        (row.partSet !== null && released.sets.includes(row.partSet)) ||
+        released.tabs.includes(row.elementId)
+    );
 }
 
 async function fetchStoredInsertables(
@@ -386,7 +438,10 @@ async function fetchStoredInsertables(
             elementId: insertables.elementId,
             microversionId: insertables.microversionId,
             buildIssues: insertables.buildIssues,
-            sortOrder: insertables.sortOrder
+            sortOrder: insertables.sortOrder,
+            folder: insertables.folder,
+            partSet: insertables.partSet,
+            replacedById: insertables.replacedById
         })
         .from(insertables)
         .where(eq(insertables.groupId, groupId));
@@ -394,94 +449,15 @@ async function fetchStoredInsertables(
 
 /**
  * New tabs, changed ones, and ones the last load failed on: a failure writes no
- * microversion, so the tab would otherwise look unchanged.
+ * microversion, so the tab would otherwise look unchanged. `skipped`: the tabs
+ * a release names, which placement writes. A replaced part's is never read.
  */
-/**
- * Which tabs the version's released manifests name, by element id: read once
- * for the group, as each generated tab reads its own part of its manifest.
- */
-async function readGeneratedTabsStep(
-    ctx: LoadContext,
-    target: GroupTarget,
-    contents: OnshapeDocumentContents
-): Promise<Record<string, GeneratedTab>> {
-    const manifestTabs = findManifestTabs(contents.elements);
-    if (manifestTabs.length === 0) {
-        return {};
-    }
-    return ctx.step.do(
-        `generated-tabs-${target.groupId}`,
-        { retries: ONSHAPE_STEP_RETRIES },
-        async () => {
-            const api = await getOnshapeApiFromContext(ctx);
-            const tabs: Record<string, GeneratedTab> = {};
-            for (const tab of manifestTabs) {
-                const text = await getBlobText(api, {
-                    ...target.versionPath,
-                    elementId: tab.id
-                });
-                const manifest = nonRetryable(() =>
-                    parseManifest(text, tab.name)
-                );
-                Object.assign(
-                    tabs,
-                    generatedTabs(manifest, setOf(tab), tab.id)
-                );
-                await cacheRenderSource(
-                    ctx.env.PARTS,
-                    api,
-                    target,
-                    contents,
-                    manifest
-                );
-                await saveGeneratedSet(getDb(ctx.env.DB), {
-                    libraryId: target.libraryId,
-                    set: setOf(tab),
-                    groupId: target.groupId,
-                    ...releasedCatalog(manifest)
-                });
-            }
-            return tabs;
-        }
-    );
-}
-
-/**
- * Copies a release's render source from its file tab into the parts cache,
- * once: the browser and the renderer Container render from it.
- */
-async function cacheRenderSource(
-    parts: R2Bucket,
-    api: OnshapeApi,
-    target: GroupTarget,
-    contents: OnshapeDocumentContents,
-    manifest: { partFiles?: string; renderSource?: string }
-): Promise<void> {
-    const { partFiles, renderSource } = manifest;
-    if (partFiles === undefined || renderSource === undefined) return;
-    const key = renderSourceKey(partFiles);
-    if (await parts.head(key)) return;
-    const tab = contents.elements.find(
-        (element) => element.name === renderSource
-    );
-    if (tab === undefined) {
-        throw new NonRetryableError(`Missing render source: ${renderSource}`);
-    }
-    const text = await getBlobText(api, {
-        ...target.versionPath,
-        elementId: tab.id
-    });
-    await parts.put(key, text, {
-        httpMetadata: { contentType: "application/json" }
-    });
-}
-
 export function selectInsertablesToLoad(
     target: GroupTarget,
-    insertableTabs: OnshapeElement[],
+    insertableTabs: InsertableTab[],
     stored: StoredInsertable[],
     forceReload: boolean,
-    generated: Record<string, GeneratedTab> = {}
+    skipped: ReadonlySet<string> = new Set()
 ): InsertableTarget[] {
     const storedByElementId = new Map(
         stored.map((row) => [row.elementId, row])
@@ -490,6 +466,9 @@ export function selectInsertablesToLoad(
     const insertableTargets: InsertableTarget[] = [];
     insertableTabs.forEach((tab, sortOrder) => {
         const storedRow = storedByElementId.get(tab.id);
+        if (skipped.has(tab.id) || storedRow?.replacedById) {
+            return;
+        }
         if (
             storedRow &&
             !forceReload &&
@@ -511,48 +490,57 @@ export function selectInsertablesToLoad(
             },
             // OnshapeElementType and the app ElementType share these values.
             elementType: tab.elementType as unknown as ElementType,
-            name: generated[tab.id]?.name ?? tab.name,
+            name: tab.name,
             microversionId: tab.microversionId,
             sortOrder,
-            generated: generated[tab.id]
+            folder: tab.folder
         });
     });
     return insertableTargets;
 }
 
+/** Stored rows to delete, their tab gone; a replaced part's is kept for its usage and saved parts. */
 export function findRemovedInsertables(
-    insertableTabs: OnshapeElement[],
+    insertableTabs: InsertableTab[],
     storedInsertables: StoredInsertable[]
 ): string[] {
     const tabIds = new Set(insertableTabs.map((tab) => tab.id));
     return storedInsertables
-        .filter((row) => !tabIds.has(row.elementId))
+        .filter(
+            (row) => !tabIds.has(row.elementId) && row.replacedById === null
+        )
         .map((row) => row.id);
 }
 
-/** A stored insertable's new position in the document's tab order. */
-interface InsertableOrder {
+/** A stored insertable's new position in the document's tab order, and its folder. */
+interface InsertablePlace {
     insertableId: string;
     sortOrder: number;
+    folder: string | null;
 }
 
 /**
- * Stored rows the tab order moved. Reordering changes no microversion, so these
- * are usually rows the load skips, and the order is written here instead.
+ * Stored rows the tab order or folders moved. Moving a tab changes no
+ * microversion, so these are usually rows the load skips, and their place is
+ * written here instead.
  */
 export function findMovedInsertables(
-    insertableTabs: OnshapeElement[],
+    insertableTabs: InsertableTab[],
     storedInsertables: StoredInsertable[]
-): InsertableOrder[] {
+): InsertablePlace[] {
     const storedByElementId = new Map(
         storedInsertables.map((row) => [row.elementId, row])
     );
 
-    const moved: InsertableOrder[] = [];
+    const moved: InsertablePlace[] = [];
     insertableTabs.forEach((tab, sortOrder) => {
         const storedRow = storedByElementId.get(tab.id);
-        if (storedRow && storedRow.sortOrder !== sortOrder) {
-            moved.push({ insertableId: storedRow.id, sortOrder });
+        const folder = tab.folder ?? null;
+        if (
+            storedRow &&
+            (storedRow.sortOrder !== sortOrder || storedRow.folder !== folder)
+        ) {
+            moved.push({ insertableId: storedRow.id, sortOrder, folder });
         }
     });
     return moved;

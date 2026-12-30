@@ -1,0 +1,261 @@
+{
+    "format": 1,
+    "name": "Drivetrain",
+    "units": "in",
+    "kind": "drivetrain",
+    "limits": {
+        "frame": [
+            "Front Rail",
+            "Back Rail",
+            "Left Rail",
+            "Right Rail",
+            "Front Left Module",
+            "Front Right Module",
+            "Back Left Module",
+            "Back Right Module"
+        ],
+        "perimeter": 120,
+        "massLb": 115
+    },
+    "parts": {
+        "Front Rail": {
+            "shape": "tube",
+            "stock": "WCP-1025",
+            "length": 19.375,
+            "at": [-9.6875, -13.5, 2.75],
+            "firstHole": 0.1875
+        },
+        "Back Rail": {
+            "shape": "tube",
+            "stock": "WCP-1025",
+            "length": 19.375,
+            "at": [-9.6875, 13.5, 2.75],
+            "firstHole": 0.1875
+        },
+        "Left Rail": {
+            "shape": "tube",
+            "stock": "WCP-1025",
+            "length": 19.375,
+            "at": [-13.5, -9.6875, 2.75],
+            "xAxis": [0, 1, 0],
+            "firstHole": 0.1875
+        },
+        "Right Rail": {
+            "shape": "tube",
+            "stock": "WCP-1025",
+            "length": 19.375,
+            "at": [13.5, -9.6875, 2.75],
+            "xAxis": [0, 1, 0],
+            "firstHole": 0.1875
+        },
+        "Front Left Module": {
+            "part": "blockSwerves/sdsMk5n",
+            "choices": {
+                "moduleType": "A",
+                "driveMotor": "KRAKEN_X60",
+                "steerMotor": "KRAKEN_X44",
+                "drivePowerpoleBoard": "false",
+                "steerPowerpoleBoard": "false",
+                "lPlate": "CORNER_BLOCK",
+                "lPlateSpacing": "2 in"
+            },
+            "at": [-13.5, -13.5, 3.625],
+            "turn": -90,
+            "connectors": {
+                "rails": {
+                    "at": [
+                        [-4, 0, -1.9975],
+                        [-5.5, 0, -1.9975],
+                        [0, 4, -1.9975],
+                        [0, 5.5, -1.9975]
+                    ],
+                    "zAxis": [0, 0, -1]
+                }
+            }
+        },
+        "Front Right Module": {
+            "part": "blockSwerves/sdsMk5n",
+            "choices": {
+                "moduleType": "B",
+                "driveMotor": "KRAKEN_X60",
+                "steerMotor": "KRAKEN_X44",
+                "drivePowerpoleBoard": "false",
+                "steerPowerpoleBoard": "false",
+                "lPlate": "CORNER_BLOCK",
+                "lPlateSpacing": "2 in"
+            },
+            "at": [13.5, -13.5, 3.625],
+            "turn": 0,
+            "connectors": {
+                "rails": {
+                    "at": [
+                        [-4, 0, -1.9975],
+                        [-5.5, 0, -1.9975],
+                        [0, 4, -1.9975],
+                        [0, 5.5, -1.9975]
+                    ],
+                    "zAxis": [0, 0, -1]
+                }
+            }
+        },
+        "Back Left Module": {
+            "part": "blockSwerves/sdsMk5n",
+            "choices": {
+                "moduleType": "A",
+                "driveMotor": "KRAKEN_X60",
+                "steerMotor": "KRAKEN_X44",
+                "drivePowerpoleBoard": "false",
+                "steerPowerpoleBoard": "false",
+                "lPlate": "BELOW_FRAME",
+                "lPlateSpacing": "2 in"
+            },
+            "at": [-13.5, 13.5, 3.625],
+            "turn": 180,
+            "connectors": {
+                "rails": {
+                    "at": [
+                        [-4, 0, -1.9975],
+                        [-5.5, 0, -1.9975],
+                        [0, 4, -1.9975],
+                        [0, 5.5, -1.9975]
+                    ],
+                    "zAxis": [0, 0, -1]
+                }
+            }
+        },
+        "Back Right Module": {
+            "part": "blockSwerves/sdsMk5n",
+            "choices": {
+                "moduleType": "B",
+                "driveMotor": "KRAKEN_X60",
+                "steerMotor": "KRAKEN_X44",
+                "drivePowerpoleBoard": "false",
+                "steerPowerpoleBoard": "false",
+                "lPlate": "BELOW_FRAME",
+                "lPlateSpacing": "2 in"
+            },
+            "at": [13.5, 13.5, 3.625],
+            "turn": 90,
+            "connectors": {
+                "rails": {
+                    "at": [
+                        [-4, 0, -1.9975],
+                        [-5.5, 0, -1.9975],
+                        [0, 4, -1.9975],
+                        [0, 5.5, -1.9975]
+                    ],
+                    "zAxis": [0, 0, -1]
+                }
+            }
+        },
+        "Module Screws": {
+            "part": "fasteners/screw",
+            "choices": {
+                "vendor": "GENERIC",
+                "size": "NO_10_32",
+                "head": "SOCKET",
+                "finish": "BLACK",
+                "length": "IN_2_5",
+                "fullyThreaded": "false"
+            },
+            "on": [
+                "Front Left Module.rails",
+                "Front Right Module.rails",
+                "Back Left Module.rails",
+                "Back Right Module.rails"
+            ]
+        },
+        "Electronics": {
+            "assembly": "Electronics.assembly.json",
+            "at": [0, 0, 1.66]
+        },
+        "Mount Screws": {
+            "part": "fasteners/screw",
+            "choices": {
+                "vendor": "GENERIC",
+                "size": "NO_10_32",
+                "head": "BUTTON",
+                "finish": "BLACK",
+                "length": "IN_3"
+            },
+            "on": "Electronics/Belly Pan.mounts.back"
+        },
+        "Mount Cones": {
+            "shape": "shaft",
+            "profile": "round",
+            "across": 0.54,
+            "bore": 0.159,
+            "tap": "#10-32",
+            "length": 0.2,
+            "material": "aluminum",
+            "on": [
+                "Front Rail.top1#11",
+                "Front Rail.top1#29",
+                "Back Rail.top1#11",
+                "Back Rail.top1#29",
+                "Left Rail.top1#12",
+                "Left Rail.top1#29",
+                "Right Rail.top1#12",
+                "Right Rail.top1#29"
+            ],
+            "buy": {
+                "name": "Bumper Mount - Cone",
+                "vendor": "West Coast Products",
+                "partNumber": "WCP-1109",
+                "url": "https://wcproducts.com/products/wcp-1109"
+            }
+        }
+    },
+    "folders": {
+        "Frame": ["Front Rail", "Back Rail", "Left Rail", "Right Rail"],
+        "Swerve Modules": [
+            "Front Left Module",
+            "Front Right Module",
+            "Back Left Module",
+            "Back Right Module"
+        ]
+    },
+    "wires": [
+        ["Electronics/Power Distribution Hub", "Front Left Module"],
+        ["Electronics/Power Distribution Hub", "Front Right Module"],
+        ["Electronics/Power Distribution Hub", "Back Left Module"],
+        ["Electronics/Power Distribution Hub", "Back Right Module"]
+    ],
+    "accept": [
+        {
+            "check": "mass",
+            "parts": [
+                "Front Left Module",
+                "Front Right Module",
+                "Back Left Module",
+                "Back Right Module"
+            ],
+            "why": "SDS's page wouldn't open when this was made. Weigh a module before you trust the total"
+        },
+        {
+            "check": "electronics",
+            "parts": [],
+            "why": "It's at the top of the elevator, where more people can see it"
+        },
+        {
+            "check": "pan-snag",
+            "parts": [
+                "Electronics/Pigeon Screws#1",
+                "Electronics/Pigeon Nuts#1",
+                "Electronics/Pigeon Screws#2",
+                "Electronics/Pigeon Nuts#2",
+                "Electronics/Hub Screws#1",
+                "Electronics/Hub Nuts#3",
+                "Electronics/Hub Screws#2",
+                "Electronics/Hub Nuts#4",
+                "Electronics/Hub Screws#3",
+                "Electronics/Hub Nuts#1",
+                "Electronics/Hub Screws#4",
+                "Electronics/Hub Nuts#2",
+                "Electronics/Belly Pan"
+            ],
+            "why": "This season's field is flat, and these mount the ordinary way, with screws from above",
+            "state": "0508226e"
+        }
+    ]
+}

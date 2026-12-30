@@ -1,6 +1,6 @@
 /**
  * `fs render`: builds FeatureScript-backed parts (part sets' configurations, see docs/featurescripts/parts.md) offline,
- * with the evaluator's geometry (`fs/src/eval/geometry.ts`, OpenCascade), and writes what they look like and what they
+ * with the evaluator's geometry (`fs/src/eval/geometry.ts`, brepkit), and writes what they look like and what they
  * are: a PNG of each, its metadata (`.json`: name, vendor, part number, material, mass, size, mate connectors, threads)
  * and, with `--step` or `--all`, a STEP file, and a page showing them in 3D (part-page.ts). `--all` writes every
  * configuration as a catalog, with FRCDesignApp's two thumbnail sizes and an `index.json` of them.
@@ -8,20 +8,25 @@
  * No Onshape involved: see docs/featurescripts/rendering.md.
  */
 
+import type { FeatureStatus } from "../eval/build-part.ts";
 import type { GeometryModel } from "../eval/geometry.ts";
 import { loadGeometryKernel } from "../eval/geometry-node.ts";
 import { Evaluator } from "../eval/index.ts";
 import { displayPath, mkdirs, readText, rglob, writeBytes, writeText } from "../util/node-io.ts";
 import { nodeFiles } from "../util/node-files.ts";
 import { dirname, join } from "../util/path.ts";
+import { PICTURE_VIEWS, type AuditPart, type OpenSettings } from "./audit.ts";
 import { type Config, type PartSet } from "./config.ts";
 import { configuredStudios, type Combination, type ConfiguredStudio } from "./configured-studios.ts";
 import { loadDefinition } from "./definitions.ts";
-import { meshPart, metadata, type PartMesh } from "./part-mesh.ts";
-import { type PageEntry, pageMesh, partPage } from "./part-page.ts";
+import { highlightsOf, meshPart, metadata, type PartMesh } from "./part-mesh.ts";
+import { partFacts, partName } from "./part-facts.ts";
+import type { Manipulator } from "./manipulators.ts";
+import { pageMesh } from "./page-mesh.ts";
+import { type PageEntry, partPage } from "./part-page.ts";
 import { stepFile } from "./part-step.ts";
 import { png, render, VIEWS } from "./raster.ts";
-import { APP_THUMBNAILS, buildStudio, configuration, configurationName, RenderError } from "./render-part.ts";
+import { APP_THUMBNAILS, buildStudio, builtStatus, configuration, configurationName, FeatureError, RenderError } from "./render-part.ts";
 
 export { APP_THUMBNAILS, configuration, configurationName, featureDefinition, RenderError } from "./render-part.ts";
 
@@ -32,7 +37,7 @@ export interface StudioRef {
     featureModule: string;
 }
 
-function label(ref: StudioRef): string {
+export function label(ref: StudioRef): string {
     return `${ref.partSet.name}/${ref.studio.name}`;
 }
 
@@ -123,11 +128,16 @@ function combinationsFor(ref: StudioRef, choices: Readonly<Record<string, string
     return found.length ? found : [base];
 }
 
-/** Every configuration of the studio with `choices` (those it has). */
+/** Every configuration of the studio with `choices` (those it has), each with the variables typed in. */
 function everyCombination(ref: StudioRef, choices: Readonly<Record<string, string>>): Combination[] {
     const own = ownChoices(ref, choices);
     if (Object.keys(own).length) configuration(ref.studio, own);
-    return ref.studio.combinations().filter((combination) => Object.entries(own).every(([id, option]) => combination[id] === option));
+    const variables = new Set(ref.studio.configuredInputs().filter((input) => input.typed).map((input) => input.id));
+    const typed = Object.fromEntries(Object.entries(own).filter(([id]) => variables.has(id)));
+    return ref.studio
+        .combinations()
+        .filter((combination) => Object.entries(own).every(([id, option]) => variables.has(id) || combination[id] === option))
+        .map((combination) => ({ ...combination, ...typed }));
 }
 
 function ownChoices(ref: StudioRef, choices: Readonly<Record<string, string>>): Record<string, string> {
@@ -135,8 +145,19 @@ function ownChoices(ref: StudioRef, choices: Readonly<Record<string, string>>): 
     return Object.fromEntries(Object.entries(choices).filter(([id]) => inputs.has(id)));
 }
 
-/** Reports an input `--set` or `--each` names which none of the studios has (each studio uses those it has). */
+/**
+ * Reports an input `--set` or `--each` names which none of the studios has (each studio uses those it has), a variable
+ * `--each` names, and a variable's value out of its range.
+ */
 function checkInputs(refs: readonly StudioRef[], choices: Readonly<Record<string, string>>, each: readonly string[] = []): void {
+    for (const input of refs.flatMap((ref) => ref.studio.configuredInputs())) {
+        if (!input.typed) continue;
+        if (each.includes(input.id)) throw new RenderError(`${input.id} is typed in, so it has no options for --each: --set it`);
+        const value = choices[input.id];
+        if (value !== undefined && !input.takes(value)) {
+            throw new RenderError(`${input.id}=${value} isn't ${input.takesWhat()}`);
+        }
+    }
     const have = new Set(refs.flatMap((ref) => ref.studio.configuredInputs().map((input) => input.id)));
     const unknown = [...new Set([...Object.keys(choices), ...each])].filter((id) => !have.has(id));
     if (!unknown.length) return;
@@ -156,25 +177,31 @@ export async function geometryEvaluator(config: Config): Promise<Evaluator> {
     return new Evaluator(nodeFiles, config.root, { geometry: true });
 }
 
+/** A part's mesh, with what its feature's warning or info highlights. */
+function highlightedMesh(model: GeometryModel, ref: StudioRef, status: FeatureStatus | undefined): PartMesh {
+    return { ...meshPart(model), highlights: status && highlightsOf(model, ref.studio.feature) };
+}
+
 /**
  * Writes a built configuration's files into `output` as `stem` and `.json` (its metadata), the PNGs (with
- * `thumbnails`, each `stem.WxH.png`, of the first view; else one `stem.png`), and with `step`, `.step`. Returns its
+ * `thumbnails`, each `stem.WxH.png`, of the first view; else one `stem.png`, with its mate connectors and
+ * `manipulators`), and with `step`, `.step`. Returns its
  * files by kind (`WxH`, `png`, `step`, `json`) and its metadata.
  */
 export function writeConfiguration(
     model: GeometryModel,
     output: string,
     stem: string,
-    options: { view: string; size: number; step: boolean; thumbnails?: readonly [number, number][] }
+    options: { view: string; size: number; step: boolean; thumbnails?: readonly [number, number][]; manipulators?: readonly Manipulator[] },
+    mesh: PartMesh = meshPart(model)
 ): { files: Record<string, string>; info: Record<string, unknown>; mesh: PartMesh } {
-    const mesh = meshPart(model);
     const info = metadata(model);
     const files: Record<string, string> = {};
     mkdirs(dirname(join(output, stem)));
     for (const [width, height] of options.thumbnails ?? [[options.size, options.size] as const]) {
         const kind = options.thumbnails ? `${width}x${height}` : "png";
         const file = options.thumbnails ? `${stem}.${kind}.png` : `${stem}.png`;
-        writeBytes(join(output, file), png(render(mesh, options.view, width, height)));
+        writeBytes(join(output, file), png(render(mesh, options.view, width, height, undefined, options.thumbnails ? 0 : options.size / 640, undefined, options.manipulators)));
         files[kind] = file;
     }
     if (options.step) {
@@ -196,8 +223,8 @@ function choiceNames(ref: StudioRef, combination: Combination): [string, string]
     });
 }
 
-/** A built configuration as the viewer page shows it. */
-export function pageEntry(model: GeometryModel, ref: StudioRef, combination: Combination, mesh: PartMesh = meshPart(model)): PageEntry {
+/** A configuration as the viewer page shows it, but what was made of it. */
+function pageHeading(ref: StudioRef, combination: Combination): Omit<PageEntry, "metadata" | "mesh"> {
     const name = configurationName(ref.studio, combination);
     return {
         key: `${label(ref)}:${name}`,
@@ -205,10 +232,39 @@ export function pageEntry(model: GeometryModel, ref: StudioRef, combination: Com
         studio: `${ref.partSet.title} · ${ref.studio.tabName}`,
         target: label(ref),
         configuration: combination,
-        choices: choiceNames(ref, combination),
-        metadata: { ...metadata(model), partSet: ref.partSet.name, studio: ref.studio.name, configuration: combination },
-        mesh: pageMesh(mesh)
+        choices: choiceNames(ref, combination)
     };
+}
+
+/** A built configuration as the viewer page shows it. */
+export function pageEntry(model: GeometryModel, ref: StudioRef, combination: Combination, status?: FeatureStatus, mesh?: PartMesh): PageEntry {
+    return {
+        ...pageHeading(ref, combination),
+        metadata: { ...metadata(model), partSet: ref.partSet.name, studio: ref.studio.name, configuration: combination },
+        mesh: pageMesh(mesh ?? highlightedMesh(model, ref, status), status)
+    };
+}
+
+/** A configuration its feature refused, as the viewer page shows it: the error, and the bodies it shows. */
+function errorEntry(error: FeatureError, ref: StudioRef, combination: Combination): PageEntry {
+    const mesh = error.pageMesh;
+    const [lo, hi] = mesh.bounds;
+    return {
+        ...pageHeading(ref, combination),
+        metadata: { parts: [], mateConnectors: [], bounds: { size: hi.map((end, axis) => end - lo[axis]!) } },
+        mesh
+    };
+}
+
+/** Builds a configuration for the viewer page: its part, or the error its feature reports of it. */
+function buildEntry(evaluator: Evaluator, ref: StudioRef, combination: Combination): PageEntry {
+    try {
+        const model = build(evaluator, ref, combination);
+        return pageEntry(model, ref, combination, builtStatus(evaluator, model, ref.studio, combination));
+    } catch (caught) {
+        if (caught instanceof FeatureError) return errorEntry(caught, ref, combination);
+        throw caught;
+    }
 }
 
 /** The viewer page's title: its part sets', and its studio's when there's one. */
@@ -279,14 +335,28 @@ export async function renderCommand(config: Config, args: RenderArgs): Promise<n
             if (!(caught instanceof RenderError)) throw caught;
             console.log(`FAILED ${caught.message}`);
             failed++;
+            if (args.all || !(caught instanceof FeatureError) || caught.mesh === undefined) continue;
+            mkdirs(output);
+            writeBytes(join(output, `${stem}.png`), png(render(caught.mesh, args.view, args.size)));
+            if (!args.noPage) entries.push(errorEntry(caught, ref, combination));
             continue;
         }
-        const { files, info, mesh } = writeConfiguration(model, output, stem, {
-            view: args.view,
-            size: args.size,
-            step: args.step || args.all,
-            ...(args.all ? { thumbnails: APP_THUMBNAILS } : {})
-        });
+        const status = builtStatus(evaluator, model, ref.studio, combination);
+        if (status) console.log(`${status.type} ${ref.studio.name} ${name}: ${status.message}`);
+        // A catalog's thumbnails are of the part alone
+        const mesh = highlightedMesh(model, ref, args.all ? undefined : status);
+        const { files, info } = writeConfiguration(
+            model,
+            output,
+            stem,
+            {
+                view: args.view,
+                size: args.size,
+                step: args.step || args.all,
+                ...(args.all ? { thumbnails: APP_THUMBNAILS } : {})
+            },
+            mesh
+        );
         const part = ((info.parts as Record<string, unknown>[])[0] ?? {}) as { name?: string; partNumber?: string; mass?: number };
         if (args.all) {
             catalog.push({ partSet: ref.partSet.name, studio: ref.studio.name, configuration: combination, name: part.name, partNumber: part.partNumber, files });
@@ -296,7 +366,7 @@ export async function renderCommand(config: Config, args: RenderArgs): Promise<n
         const mass = part.mass ? `, ${(part.mass * 1000).toFixed(2)} g` : "";
         console.log(`${label(ref)} ${name}: ${part.name ?? ""}${mass} (${((Date.now() - began) / 1000).toFixed(1)}s)`);
         catalog.push({ partSet: ref.partSet.name, studio: ref.studio.name, configuration: combination, files });
-        if (!args.noPage) entries.push(pageEntry(model, ref, combination, mesh));
+        if (!args.noPage) entries.push(pageEntry(model, ref, combination, status, mesh));
     }
     if (args.all) {
         const index = {
@@ -366,25 +436,75 @@ export async function featureStudios(config: Config, path: string, feature?: str
     return refs.filter((ref) => nodeFiles.resolve(ref.featureModule) === resolved && (feature == null || ref.studio.feature === feature));
 }
 
+/** The size of the audit page's pictures, in pixels: twice what a phone shows them at, so their mate connectors are too. */
+const PICTURE_SIZE = 720;
+
+function auditPart(evaluator: Evaluator, ref: StudioRef, combination: Combination): AuditPart {
+    const part: AuditPart = { target: label(ref), configuration: combination, name: configurationName(ref.studio, combination), facts: [], pictures: {} };
+    let model: GeometryModel;
+    try {
+        model = build(evaluator, ref, combination);
+    } catch (caught) {
+        if (!(caught instanceof RenderError)) throw caught;
+        if (!(caught instanceof FeatureError)) return { ...part, status: { type: "ERROR", message: caught.message } };
+        return { ...part, status: caught.status, pictures: caught.mesh ? pictures(caught.mesh) : {} };
+    }
+    const status = builtStatus(evaluator, model, ref.studio, combination);
+    const info = metadata(model);
+    return {
+        ...part,
+        ...(status ? { status } : {}),
+        name: partName(info) ?? part.name,
+        facts: partFacts(info),
+        pictures: pictures(highlightedMesh(model, ref, status))
+    };
+}
+
+/** Each of `PICTURE_VIEWS` of a part, as a PNG's data URI. */
+function pictures(mesh: PartMesh): AuditPart["pictures"] {
+    return Object.fromEntries(
+        PICTURE_VIEWS.map(([view]) => {
+            const bytes = png(render(mesh, view, PICTURE_SIZE, PICTURE_SIZE, 2, 2));
+            return [view, `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`];
+        })
+    );
+}
+
 /**
- * For `fs audit` of a part set's Feature Studio: a viewer page (its data inline) of each of its studios' default
- * configurations, which shows the one its configuration panels choose; undefined for any other file.
+ * For `fs audit` of a part set's Feature Studio: what each of its studios builds with `choices`, and by default, and
+ * what their panels open at. A studio which doesn't offer the choices has its default alone; if none does, that's an
+ * error. Undefined for any other file.
  */
-export async function featurePartsPage(config: Config, path: string, feature?: string | null): Promise<string | undefined> {
+export async function featureParts(
+    config: Config,
+    path: string,
+    feature?: string | null,
+    choices: Readonly<Record<string, string>> = {}
+): Promise<{ parts: AuditPart[]; open: OpenSettings } | undefined> {
     const refs = await featureStudios(config, path, feature);
     if (!refs.length) return undefined;
-    const evaluator = await geometryEvaluator(config);
-    const entries: PageEntry[] = [];
-    for (const ref of refs) {
-        const combination = configuration(ref.studio);
-        try {
-            entries.push(pageEntry(build(evaluator, ref, combination), ref, combination));
-        } catch (caught) {
-            if (!(caught instanceof RenderError)) throw caught;
-            console.log(`Note: ${caught.message}`);
+    checkInputs(refs, choices);
+    const chosen = new Map<StudioRef, Combination>();
+    let refusal: RenderError | undefined;
+    if (Object.keys(choices).length) {
+        for (const ref of refs) {
+            try {
+                chosen.set(ref, configuration(ref.studio, choices));
+            } catch (caught) {
+                if (!(caught instanceof RenderError)) throw caught;
+                refusal ??= caught;
+            }
         }
+        if (!chosen.size) throw refusal!;
     }
-    return entries.length ? partPage(pageTitle(refs), entries).page : undefined;
+    const evaluator = await geometryEvaluator(config);
+    const parts = refs.flatMap((ref) => {
+        const standard = configuration(ref.studio);
+        const own = chosen.get(ref);
+        const combinations = own !== undefined && JSON.stringify(own) !== JSON.stringify(standard) ? [own, standard] : [standard];
+        return combinations.map((combination) => auditPart(evaluator, ref, combination));
+    });
+    return { parts, open: Object.fromEntries([...chosen].map(([ref, combination]) => [label(ref), combination])) };
 }
 
 /** The configuration a configuration panel shows: its settings the studio offers, the rest as `configuration` picks them. */
@@ -425,11 +545,11 @@ export class PartBuilder {
         return this.evaluator;
     }
 
-    /** `target`'s (`SET/STUDIO`) configuration with a panel's `settings` (input id to option id), built. */
+    /** `target`'s (`SET/STUDIO`) configuration with a panel's `settings` (input id to option id), built, or its feature's error. */
     async build(target: string, settings: Readonly<Record<string, string>>): Promise<PageEntry> {
         const [ref] = await selected(this.config, target);
         const combination = panelConfiguration(ref!, settings);
-        return pageEntry(build(await this.freshEvaluator(), ref!, combination), ref!, combination);
+        return buildEntry(await this.freshEvaluator(), ref!, combination);
     }
 }
 

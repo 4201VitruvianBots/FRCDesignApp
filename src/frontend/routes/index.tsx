@@ -7,6 +7,7 @@ import {
     toTargetWorkspace
 } from "../lib/onshape-launch";
 import { apiPost } from "../lib/api-client";
+import { startLaunch } from "../lib/timing";
 import { getUiState } from "../lib/ui-state";
 import { RootAppError } from "../components/root-error";
 
@@ -22,7 +23,10 @@ export const Route = createFileRoute("/")({
         // Only launches from Onshape count as opens.
         if ("documentId" in search) {
             // Signed out is refused, and there's no open to count.
-            void apiPost("/app-open").catch(() => undefined);
+            void apiPost("/app-open", {
+                query: { documentId: String(search.documentId) }
+            }).catch(() => undefined);
+            if (isLibraryTab(tab)) startLaunch();
         }
         // Whatever Onshape launched with rides along; only the path is ours.
         // By `to`, since an `href` carries its own search and drops this one.
@@ -55,6 +59,8 @@ function utilityRoute(tab: UtilityTab) {
             return "/app/featurescripts" as const;
         case UtilityTab.MASS_ANALYSIS:
             return "/app/mass-analysis" as const;
+        case UtilityTab.FRCSHAPER:
+            return "/app/frcshaper" as const;
     }
 }
 
@@ -76,6 +82,7 @@ function canResume(tab: UtilityTab, search: Record<string, unknown>): boolean {
             );
         // Browsing needs nothing; adding says why it can't.
         case UtilityTab.FEATURESCRIPTS:
+        case UtilityTab.FRCSHAPER:
             return true;
     }
 }

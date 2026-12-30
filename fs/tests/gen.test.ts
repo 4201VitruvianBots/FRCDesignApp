@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadConfig } from "../src/cli/config.ts";
 import { GenerateError, Import, generate, render } from "../src/cli/gen.ts";
 import { runGen } from "../src/cli/gen-main.ts";
+import { fsFields, fsMap, listInput, nested, partManifest } from "../src/cli/part-sets.ts";
 import { Arc, Circle, FitSpline, Line, Point, Profile, Sketch, SketchMap, polar } from "../src/cli/sketches.ts";
 import { Enum, Node, Table, Value, inch, number, string } from "../src/cli/tables.ts";
 import { pyFloatRepr, pyFormatG, pyRound } from "../src/util/pyformat.ts";
@@ -64,6 +65,8 @@ it("renders", () => {
             '            "Red" : {\n' +
             '                "name" : "size",\n' +
             '                "displayName" : "Size",\n' +
+            // Written even when it's the first: without one, Onshape picks the first in key order ("Large")
+            '                "default" : "Small",\n' +
             '                "entries" : {\n' +
             '                    "Small" : { "color" : Color.RED, "width" : 1 * inch },\n' +
             '                    "Large" : { "color" : Color.RED, "width" : 2.5 * inch },\n' +
@@ -150,6 +153,27 @@ it("a definition configuring studios alone writes its exports alone", async () =
     write(`${tmp}/nothing.ts`, "export const X = 1;\n");
     await expect(generate(nodeFiles, tmp, "2960")).rejects.toThrow(/doesn't define CONTENTS, STUDIOS, or ICON/);
     await expect(generate(nodeFiles, tmp, "2960")).rejects.toBeInstanceOf(GenerateError);
+});
+
+it("generate refuses a Generic vendor missing what another makes", async () => {
+    const studios = new URL("../src/cli/configured-studios.ts", import.meta.url).href;
+    const definition = (generic: string) => `import { ConfiguredStudio, Input, LookupTable, Option } from "${studios}";
+const TABLE = new LookupTable(["vendor", "finish"], [["GENERIC", "BLACK"], ${generic} ["ACME", "ZINC"]]);
+const input = (id, values) => TABLE.input(
+    new Input({ id, name: id, parameter: id, enumName: id, options: values.map((value) => new Option({ id: value, name: value, value })) })
+);
+export const STUDIOS = {
+    bolt: new ConfiguredStudio({
+        name: "bolt", feature: "bolt", inputs: [input("vendor", ["GENERIC", "ACME"]), input("finish", ["BLACK", "ZINC"])], made: TABLE
+    })
+};
+`;
+    write(`${tmp}/boltTables.ts`, definition(""));
+    const refused = generate(nodeFiles, tmp, "2960");
+    await expect(refused).rejects.toBeInstanceOf(GenerateError);
+    await expect(refused).rejects.toThrow(/^boltTables\.ts: Generic must .*\n  bolt: ACME makes \{'finish': 'ZINC'\}, and Generic doesn't$/);
+    write(`${tmp}/boltTables.ts`, definition('["GENERIC", "ZINC"],'));
+    expect(await generate(nodeFiles, tmp, "2960")).toEqual([]);
 });
 
 it("gen tables command", async () => {
@@ -274,6 +298,20 @@ it("generate writes exports beside the definition", async () => {
     expect((await generate(nodeFiles, tmp, "2960"))[1]!.changed).toBe(false);
 });
 
+it("options flagged with what they show write a function of a path", () => {
+    // True for a path choosing any of them, in any of the file's tables
+    const sizes = new Node("size", [new Value("Small"), new Value("Custom", {}, null, "customSize")]);
+    const vendors = new Node("vendor", [new Value("Acme", {}, sizes), new Value("Custom", {}, null, "customSize")]);
+    const other = new Node("kind", [new Value("Plain"), new Value("Fancy", {}, null, "fancy")]);
+    const code = render([new Table("parts", vendors), new Table("kinds", other)], "2615", "parts.ts");
+    expect(code).toContain(
+        'export function showsCustomSize(path is LookupTablePath) returns boolean\n{\n    return path["vendor"] == "Custom" || path["size"] == "Custom";\n}'
+    );
+    expect(code).toContain('export function showsFancy(path is LookupTablePath) returns boolean\n{\n    return path["kind"] == "Fancy";\n}');
+    const plain = new Node("kind", [new Value("Plain"), new Value("Other")]);
+    expect(render([new Table("plain", plain)], "2615", "plain.ts")).not.toContain("export function shows");
+});
+
 it("generate rejects exported Feature Studios", async () => {
     write(`${tmp}/tables.ts`, `export const CONTENTS = [];\nexport const EXPORTS = { "other.fs": "" };\n`);
     await expect(generate(nodeFiles, tmp, "2960")).rejects.toThrow(/Feature Studio/);
@@ -293,4 +331,42 @@ it("a table's vendor is its first level", () => {
     expect(
         () => new Table("t", new Node("size", [new Value("1/2 in", {}, new Node("vendor", [new Value("WCP", { x: "1" })]))]))
     ).toThrow(/vendor goes first/);
+});
+
+describe("part sets", () => {
+    const Vendor = new Enum("Vendor", ["WCP", "REV"], { WCP: "WCP", REV: "REV" });
+    const Size = new Enum("Size", ["A", "B"], { A: "a", B: "b" });
+
+    it("nests a table by its enums", () => {
+        const table: [string[], number][] = [
+            [["WCP", "A"], 1],
+            [["WCP", "B"], 2],
+            [["REV", "A"], 3]
+        ];
+        expect(nested(table, [Vendor, Size], (value) => fsFields({ x: String(value) }))).toBe(
+            [
+                "{",
+                "    Vendor.WCP : {",
+                '        Size.A : { "x" : 1 },',
+                '        Size.B : { "x" : 2 }',
+                "    },",
+                "    Vendor.REV : {",
+                '        Size.A : { "x" : 3 }',
+                "    }",
+                "}"
+            ].join("\n")
+        );
+        expect(fsMap([["a", "1"]], 4)).toBe(["{", "        a : 1", "    }"].join("\n"));
+        expect(fsFields({})).toBe("{}");
+    });
+
+    it("offers an input's ordered values first", () => {
+        const input = listInput({ id: "vendor", name: "Vendor", enumeration: Vendor, default: "WCP", order: ["REV"] });
+        expect(input.options.map((option) => option.id)).toEqual(["REV", "WCP"]);
+        expect(input.parameter).toBe("vendor");
+    });
+
+    it("leaves a record's missing properties out of its manifest", () => {
+        expect(partManifest({ size: "A" }, { name: "Part", partNumber: undefined })).toEqual({ values: { size: "A" }, name: "Part" });
+    });
 });

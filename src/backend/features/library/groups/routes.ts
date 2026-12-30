@@ -1,22 +1,32 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { cacheMiddleware } from "../../../lib/cache";
 import { getApp } from "../../../lib/context";
 import { getLibraryParam, libraryRoute } from "../../../lib/route-params";
-import { getDb } from "../../../db/client";
+import { type Db, getDb } from "../../../db/client";
 import { chunkForInArray } from "../../../db/chunk";
 import { getSessionId } from "../../auth/session";
 import { getDocument } from "../../../lib/onshape/endpoints/documents";
-import { requireEditorMiddleware } from "../../auth/guards";
+import {
+    requireEditorMiddleware,
+    requireSignInMiddleware
+} from "../../auth/guards";
+import {
+    EnvironmentKind,
+    toEnvironmentKind
+} from "../../environments/environment";
+import { addEmulatedFolderGroup } from "./emulated-folder-group";
 import { type DocumentPath } from "../../../lib/onshape/path";
 import {
     groups,
     insertables,
-    favorites,
     recentInserts,
-    WebhookSubject
+    WebhookSubject,
+    teamFavorites,
+    teamRecentInserts
 } from "../../../db/schema";
 import { bumpLibraryVersion, rebuildSearchDb } from "../db";
+import type { LibraryId } from "../library-id";
 import { recheckVisibility } from "../../build-checker/visibility";
 import { HttpStatus } from "http-status-ts";
 import { handledError } from "../../../lib/api-error";
@@ -41,6 +51,11 @@ const sortGroupBody = z.object({
     sortAlphabetically: z.boolean()
 });
 
+const showFoldersBody = z.object({
+    groupId: z.string().min(1),
+    showFolders: z.boolean()
+});
+
 const groupOrderBody = z.object({ groupOrder: z.array(z.string()) });
 
 const addGroupBody = z.object({
@@ -60,6 +75,35 @@ groupRoutes.get(
     }
 );
 
+/** A generated part is always visible, which placement sets. */
+async function refuseGenerated(
+    db: Db,
+    libraryId: LibraryId,
+    insertableIds: string[]
+): Promise<void> {
+    const found = await Promise.all(
+        chunkForInArray(insertableIds).map((ids) =>
+            db
+                .select({ id: insertables.id })
+                .from(insertables)
+                .where(
+                    and(
+                        eq(insertables.libraryId, libraryId),
+                        inArray(insertables.id, ids),
+                        isNotNull(insertables.partSet)
+                    )
+                )
+                .limit(1)
+        )
+    );
+    if (found.flat().length > 0) {
+        throw handledError(
+            "A FeatureScript part can't be hidden.",
+            HttpStatus.BAD_REQUEST
+        );
+    }
+}
+
 /** POST /api/set-insertable-visibility/library/:libraryId */
 groupRoutes.post(
     "/set-insertable-visibility" + libraryRoute(),
@@ -70,20 +114,16 @@ groupRoutes.post(
         const body = c.req.valid("json");
 
         const db = getDb(c.env.DB);
+        if (!body.isVisible) {
+            await refuseGenerated(db, libraryId, body.insertableIds);
+        }
 
         // "Hide all" can name more ids than one statement binds.
         const writes: BatchItem<"sqlite">[] = [];
         for (const insertableIds of chunkForInArray(body.insertableIds)) {
+            // Saved parts are kept, and come back when the part is shown again.
             if (!body.isVisible) {
                 writes.push(
-                    db
-                        .delete(favorites)
-                        .where(
-                            and(
-                                eq(favorites.libraryId, libraryId),
-                                inArray(favorites.insertableId, insertableIds)
-                            )
-                        ),
                     db
                         .delete(recentInserts)
                         .where(
@@ -94,13 +134,39 @@ groupRoutes.post(
                                     insertableIds
                                 )
                             )
+                        ),
+                    db
+                        .delete(teamFavorites)
+                        .where(
+                            and(
+                                eq(teamFavorites.libraryId, libraryId),
+                                inArray(
+                                    teamFavorites.insertableId,
+                                    insertableIds
+                                )
+                            )
+                        ),
+                    db
+                        .delete(teamRecentInserts)
+                        .where(
+                            and(
+                                eq(teamRecentInserts.libraryId, libraryId),
+                                inArray(
+                                    teamRecentInserts.insertableId,
+                                    insertableIds
+                                )
+                            )
                         )
                 );
             }
             writes.push(
                 db
                     .update(insertables)
-                    .set({ isVisible: body.isVisible })
+                    .set({
+                        isVisible: body.isVisible,
+                        // Shown again, it is no longer replaced.
+                        replacedById: body.isVisible ? null : undefined
+                    })
                     .where(
                         and(
                             eq(insertables.libraryId, libraryId),
@@ -145,6 +211,67 @@ groupRoutes.post(
 
         await bumpLibraryVersion(db, libraryId);
         return c.json({ success: true });
+    }
+);
+
+/** POST /api/show-group-folders/library/:libraryId */
+groupRoutes.post(
+    "/show-group-folders" + libraryRoute(),
+    requireEditorMiddleware,
+    validate("json", showFoldersBody),
+    async (c) => {
+        const libraryId = getLibraryParam(c);
+        const body = c.req.valid("json");
+
+        const db = getDb(c.env.DB);
+        const [group] = await db
+            .update(groups)
+            .set({ showFolders: body.showFolders })
+            .where(
+                and(
+                    eq(groups.id, body.groupId),
+                    eq(groups.libraryId, libraryId)
+                )
+            )
+            .returning({ foldersLoaded: groups.foldersLoaded });
+
+        // Its folders come from a load, which skips nothing else that is unchanged.
+        if (body.showFolders && group && !group.foldersLoaded) {
+            await requestReload(c.env, {
+                libraryId,
+                groupIds: [body.groupId],
+                sessionId: getSessionId(c),
+                forceReload: false
+            });
+        }
+
+        await bumpLibraryVersion(db, libraryId);
+        return c.json({ success: true });
+    }
+);
+
+/**
+ * POST /api/emulated-folder-group/library/:libraryId — Testing's **Add group**.
+ * Only in a Preview and in development, whose databases are throwaway.
+ */
+groupRoutes.post(
+    "/emulated-folder-group" + libraryRoute(),
+    requireSignInMiddleware,
+    async (c) => {
+        const kind = toEnvironmentKind(c.env.ENVIRONMENT);
+        if (
+            kind !== EnvironmentKind.PREVIEW &&
+            kind !== EnvironmentKind.DEVELOPMENT
+        ) {
+            throw handledError("Not found", HttpStatus.NOT_FOUND);
+        }
+        const libraryId = getLibraryParam(c);
+        const db = getDb(c.env.DB);
+        const groupId = await addEmulatedFolderGroup(db, libraryId);
+
+        await rebuildSearchDb(c.env.BLOB, db, libraryId);
+        await bumpLibraryVersion(db, libraryId);
+        return c.json({ groupId });
     }
 );
 
@@ -253,7 +380,7 @@ groupRoutes.delete(
             .from(insertables)
             .where(eq(insertables.groupId, groupId));
 
-        // Cascade deletes insertables → favorites, and configurations automatically
+        // Cascade deletes insertables → saved parts, and configurations automatically
         const [deleted] = await db
             .delete(groups)
             .where(and(eq(groups.id, groupId), eq(groups.libraryId, libraryId)))

@@ -1,0 +1,63 @@
+Generated from robotElectronics.fs by `fs gen` -- DO NOT EDIT
+
+Robot electronics
+=================
+Cut an electronics device's mounting holes, and mark its ports for wiring.
+FeatureScript by Alex Kempen.
+
+Dialog
+    Device from: List | Part Studio
+    Device Part Studio
+    Device: Kraken X60 | Kraken X44 | SystemCore | CANcoder | Pigeon 2 | PDP 2.0 | Limelight 4 | Bulkhead
+    Include device model
+    Label
+    [Bulkhead]
+        Connectors
+            Each item: connector, #name
+            Name
+            Wire type: CAN | Power | Battery power | Ethernet
+        Spacing
+        Hole diameter
+        Lead length
+        Extra length
+    [Position]
+        Sketch point to place device
+        Flip primary axis
+        Reorient secondary axis
+        Angle reference
+        Angle
+        Opposite direction
+    [Holes]
+        Fit: Free | Close | None | Custom
+        Clearance
+        Merge scope
+
+Messages
+    error:   Add connectors to the bulkhead.
+    error:   <custom message>
+    error:   Failed to read the device's definition: <error>
+    error:   Failed to bring in the device's model: <error>
+    info:    The <name> isn't in the device library yet, so it has no model and its holes and ports are placeholders.
+    error:   Failed <step>: <error>
+    error:   Select a device Part Studio.
+    error:   Device Part Studio has no Robot device definition.
+    error:   Device Part Studio has more than one Robot device definition.
+    error:   The parts to cut aren't behind the sketch point. Flip the primary axis.
+    error:   Failed to cut the mounting holes.
+
+Messages from core/coreUtils.fs
+    error:   Expected a sketch vertex or mate connector.
+
+Messages from core/fit.fs
+    error:   There's no clearance hole for a <fastener size> fastener.
+
+Messages from core/location.fs
+    error:   Select a sketch point, circle, or mate connector to use.
+
+Messages from core/mounting.fs
+    error:   The angle reference is on the axis, so it doesn't give an angle.
+    error:   The angle reference must be parallel to the location's plane.
+    error:   The angle reference must be a point, circle, or line.
+
+Messages from wiring/electronicsDevices.fs
+    error:   Unknown wire type <value>

@@ -4,9 +4,9 @@
  */
 
 /** Bump when the columns' meaning changes. */
-export const EVENT_SCHEMA_VERSION = 5;
+export const EVENT_SCHEMA_VERSION = 7;
 
-/** Rows imported from the legacy app's log; see `scripts/migrate-analytics`. */
+/** Rows imported from the legacy app's log; see analytics.md, "Imported history". */
 export const LEGACY_SCHEMA_VERSION = 0;
 
 export enum EventType {
@@ -20,14 +20,30 @@ export enum EventType {
     REPORT = "report",
     /** One FeatureScript added to a Part Studio; see `features/featurescripts`. Not a use. */
     FEATURE_ADD = "feature_add",
-    /** A favorite's default configuration saved; see `features/favorites`. Not a use. */
-    DEFAULT_SELECTION = "default_selection",
+    /** A saved part's configuration updated; see `features/saved-parts`. Not a use. */
+    SAVED_SELECTION = "default_selection",
     /** An assembly's masses read; see `features/mass-analysis`. Not a use. */
     MASS_REPORT = "mass_report",
+    /** An Add to … button on the FRCShaper page, clicked; see `features/frcshaper`. Not a use. */
+    FRCSHAPER_CLICK = "frcshaper_click",
     /** One finished Auto Assembly run; see `features/auto-assembly`. Its inserts are uses of their own. */
     ASSEMBLY_RUN = "assembly_run",
     /** An Auto Assembly check of picks that answered problems. Not a use. */
-    ASSEMBLY_CHECK = "assembly_check"
+    ASSEMBLY_CHECK = "assembly_check",
+    /** A hosted robot opened; see `features/aster`. Not a use. */
+    ASTER_OPEN = "aster_open",
+    /** A robot published by the command, for whoever made its key. Not a use. */
+    ASTER_PUBLISH = "aster_publish",
+    /** A comment or a reply on a hosted robot, by a person or their AI agent. Not a use. */
+    ASTER_COMMENT = "aster_comment",
+    /** A hosted robot's version saved, restored or named. Not a use. */
+    ASTER_VERSION = "aster_version",
+    /** Two of a hosted robot's versions compared, by a person or their AI agent. Not a use. */
+    ASTER_COMPARE = "aster_compare",
+    /** A proposal for a hosted robot made by an AI agent, closed or reopened. Not a use. */
+    ASTER_PROPOSAL = "aster_proposal",
+    /** A proposal merged into its robot. Not a use. */
+    ASTER_MERGE = "aster_merge"
 }
 
 /** A use is an insert or a download: each counts toward a part's usage. */
@@ -43,7 +59,7 @@ export enum UseTarget {
     DOWNLOAD = "DOWNLOAD"
 }
 
-/** Where the use started, not whether the part is favorited. */
+/** Where the use started, not whether the part is saved. */
 export enum UseSource {
     /** Searching the whole library, from its home list. */
     SEARCH = "search",
@@ -51,8 +67,13 @@ export enum UseSource {
     GROUP_SEARCH = "group_search",
     /** The group's own list of parts. */
     BROWSE = "browse",
-    FAVORITES = "favorites",
+    /** The Saved list. */
+    SAVED = "favorites",
     RECENTS = "recents",
+    /** The current team's favorites; see `features/teams`. */
+    TEAM_FAVORITES = "team_favorites",
+    /** What the current team's members inserted lately. */
+    TEAM_RECENTS = "team_recents",
     /** An Auto Assembly run, which inserts a part per fastener it places. */
     AUTO_ASSEMBLY = "auto_assembly",
     /** An Auto Assembly run placing the parts FeatureScripts declared. */
@@ -68,8 +89,10 @@ export const CLIENT_USE_SOURCES = [
     UseSource.SEARCH,
     UseSource.GROUP_SEARCH,
     UseSource.BROWSE,
-    UseSource.FAVORITES,
-    UseSource.RECENTS
+    UseSource.SAVED,
+    UseSource.RECENTS,
+    UseSource.TEAM_FAVORITES,
+    UseSource.TEAM_RECENTS
 ] as const;
 
 /**
@@ -79,7 +102,7 @@ export const CLIENT_USE_SOURCES = [
 export enum AppFeature {
     /** A use started from a search, the library's or a group's. */
     SEARCH = "search",
-    FAVORITES = "favorites",
+    SAVED = "favorites",
     RECENTS = "recents",
     QUICK_INSERT = "quick_insert",
     FASTEN = "fasten",
@@ -88,9 +111,18 @@ export enum AppFeature {
     INSERT_LOCATION = "insert_location",
     AUTO_ASSEMBLY = "auto_assembly",
     DOWNLOAD = "download",
-    DEFAULT_CONFIGURATION = "default_configuration",
+    /** A saved part's configuration updated. */
+    SAVED_CONFIGURATION = "default_configuration",
     VERSION_MANAGER = "version_manager",
     FEATURESCRIPTS = "featurescripts",
     MASS_ANALYSIS = "mass_analysis",
-    REPORT = "report"
+    /** FRCShaper's store buttons, clicked. */
+    FRCSHAPER = "frcshaper",
+    REPORT = "report",
+    /** A use started from the current team's favorites. */
+    TEAM_FAVORITES = "team_favorites",
+    /** A use started from what the team inserted lately. */
+    TEAM_RECENTS = "team_recents",
+    /** A hosted robot opened, published or commented on. */
+    ASTER = "aster"
 }

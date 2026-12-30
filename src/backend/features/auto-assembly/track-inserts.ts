@@ -14,14 +14,17 @@ import { type FastenerSet } from "./studios";
 
 /** Each part with an occurrence is an insert; a part is fastened once its mate is in. */
 export async function recordRunInserts(
-    env: Pick<AppBindings, "DB" | "EVENT_LOG">,
+    env: Pick<AppBindings, "DB" | "EVENT_LOG" | "KV">,
     userId: string,
+    assemblyDocumentId: string,
     set: FastenerSet,
     parts: PartPlacement[],
     paths: (string[] | null)[],
     mated: Set<number>
 ): Promise<void> {
-    const studios = Object.values(set.studios);
+    const studios = Object.values(set.studios).filter(
+        (studio) => studio !== undefined
+    );
     const rows = await getDb(env.DB)
         .select({
             id: insertables.id,
@@ -42,8 +45,8 @@ export async function recordRunInserts(
 
     const inserts = parts.flatMap((part, index): InsertEvent[] => {
         const studio = set.studios[part.kind];
-        const row = byId.get(studio.insertableId);
-        if (!paths[index] || !row) {
+        const row = studio && byId.get(studio.insertableId);
+        if (!paths[index] || !studio || !row) {
             return [];
         }
         return [
@@ -54,10 +57,12 @@ export async function recordRunInserts(
                 targetElementType: ElementType.ASSEMBLY,
                 selection: toSelection(part.configuration, studio.parameters),
                 parameters: studio.parameters,
-                // Not looked up: a run picks parts by size, not from favorites
-                isFavorite: false,
+                // Not looked up: a run picks parts by size, not from saved parts
+                isSaved: false,
+                fromList: false,
                 isQuickInsert: false,
                 source: UseSource.AUTO_ASSEMBLY,
+                targetDocumentId: assemblyDocumentId,
                 fasten: mated.has(index),
                 fastenable: true,
                 preselected: false,
@@ -70,8 +75,9 @@ export async function recordRunInserts(
 
 /** Each declared part or nut inserted is a use of its product, fastened once its mate is in. */
 export async function recordDeclaredInserts(
-    env: Pick<AppBindings, "DB" | "EVENT_LOG">,
+    env: Pick<AppBindings, "DB" | "EVENT_LOG" | "KV">,
     userId: string,
+    assemblyDocumentId: string,
     inserts: DeclaredInsert[],
     paths: (string[] | null)[],
     mated: Set<number>
@@ -90,9 +96,11 @@ export async function recordDeclaredInserts(
                               product.parameters
                           ),
                           parameters: product.parameters,
-                          isFavorite: false,
+                          isSaved: false,
+                          fromList: false,
                           isQuickInsert: false,
                           source: UseSource.FEATURESCRIPT_PARTS,
+                          targetDocumentId: assemblyDocumentId,
                           fasten: mated.has(index),
                           fastenable: true,
                           preselected: false,

@@ -1,0 +1,13 @@
+Generated from bearingHats.fs by `fs gen` -- DO NOT EDIT
+
+Bearing hat
+===========
+A bearing hat.
+FeatureScript by Alex Kempen.
+
+Dialog
+    Vendor: WCP | ThriftyBot | AndyMark | REV
+    Type: Retention | Mount
+    Style: Center | End
+    Bearing size: 1.125 in | 0.875 in
+    Center to center: 2 in | 1.5 in | 1.25 in | 1 in | 0.5 in

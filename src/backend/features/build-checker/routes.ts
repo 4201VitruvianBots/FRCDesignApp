@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, isNotNull } from "drizzle-orm";
 import { CachePolicy, cacheMiddleware } from "../../lib/cache";
 import { getApp } from "../../lib/context";
 import { getLibraryParam, libraryRoute } from "../../lib/route-params";
@@ -30,6 +30,7 @@ buildStatusRoutes.get(
                     id: groups.id,
                     buildIssues: groups.buildIssues,
                     sortAlphabetically: groups.sortAlphabetically,
+                    showFolders: groups.showFolders,
                     sortOrder: groups.sortOrder,
                     versionCreatedAt: groups.versionCreatedAt,
                     heldAt: groups.heldAt
@@ -52,7 +53,12 @@ buildStatusRoutes.get(
                     fastenInfo: insertables.fastenInfo,
                     indexConfigurations: insertables.indexConfigurations,
                     excludedParameterIds: insertables.excludedParameterIds,
-                    isGenerated: insertables.isGenerated,
+                    suggestedFeatureScriptId:
+                        insertables.suggestedFeatureScriptId,
+                    replacedById: insertables.replacedById,
+                    isGenerated: isNotNull(insertables.partSet).mapWith(
+                        Boolean
+                    ),
                     vendors: insertables.vendors,
                     sortOrder: insertables.sortOrder,
                     versionCreatedAt: insertables.versionCreatedAt
@@ -92,6 +98,7 @@ buildStatusRoutes.get(
             groupsOut[group.id] = {
                 buildIssues: group.buildIssues,
                 sortAlphabetically: group.sortAlphabetically,
+                showFolders: group.showFolders,
                 insertableOrder: groupInsertables.map((ins) => ins.id),
                 versionCreatedAt: group.versionCreatedAt?.getTime(),
                 isHeld: group.heldAt !== null
@@ -109,6 +116,9 @@ buildStatusRoutes.get(
                 fastenDisabled: ins.fastenDisabled,
                 indexConfigurations: ins.indexConfigurations,
                 excludedParameterIds: ins.excludedParameterIds,
+                suggestedFeatureScriptId:
+                    ins.suggestedFeatureScriptId ?? undefined,
+                replacedById: ins.replacedById ?? undefined,
                 isGenerated: ins.isGenerated,
                 vendors: ins.vendors,
                 parameters: parametersById.get(ins.id) ?? [],

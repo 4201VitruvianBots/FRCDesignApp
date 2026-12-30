@@ -18,6 +18,11 @@
     "observability": {
         "enabled": true
     },
+    // Inherited by every environment: refreshes FIRST's team lists weekly
+    // (`teams/first-teams.ts`), off the hour every other cron lands on.
+    "triggers": {
+        "crons": ["17 7 * * 1"]
+    },
     // Use Workers Caching
     "cache": {
         "enabled": true
@@ -81,11 +86,6 @@
             "name": "auto-assembly-workflow",
             "binding": "AUTO_ASSEMBLY_WORKFLOW",
             "class_name": "AutoAssemblyWorkflow"
-        },
-        {
-            "name": "load-featurescripts-workflow",
-            "binding": "LOAD_FEATURESCRIPTS_WORKFLOW",
-            "class_name": "LoadFeatureScriptsWorkflow"
         }
     ],
     // Inherited by every environment. v2 swaps the thumbnail render queue,
@@ -131,7 +131,7 @@
         // Where the app is served: OAuth's redirect and every webhook point here.
         // The dev tunnel's; a developer on their own tunnel overrides it in `.env`.
         "APP_URL": "https://dev.frcdesign.org",
-        // pyproject.toml's [tool.fs] frontend, which the FeatureScripts tab loads.
+        // fs.toml's FeatureScripts frontend, whose records the app takes.
         "FEATURESCRIPTS_DOCUMENT_ID": "9cffa92db8b62219498f89af"
     },
     /**
@@ -173,6 +173,13 @@
                     "bucket_name": "frc-design-app-parts-staging"
                 }
             ],
+            // Timings; see scripts/performance/README.md.
+            "analytics_engine_datasets": [
+                {
+                    "binding": "PERFORMANCE",
+                    "dataset": "frc_design_app_performance"
+                }
+            ],
             // The analytics event log; see scripts/event-log/README.md.
             "pipelines": [
                 {
@@ -202,11 +209,6 @@
                     "name": "auto-assembly-workflow-staging",
                     "binding": "AUTO_ASSEMBLY_WORKFLOW",
                     "class_name": "AutoAssemblyWorkflow"
-                },
-                {
-                    "name": "load-featurescripts-workflow-staging",
-                    "binding": "LOAD_FEATURESCRIPTS_WORKFLOW",
-                    "class_name": "LoadFeatureScriptsWorkflow"
                 }
             ],
             "durable_objects": {
@@ -235,11 +237,12 @@
                 "APP_URL": "https://staging.frcdesign.org",
                 "ENVIRONMENT": "staging",
                 "FEATURESCRIPTS_DOCUMENT_ID": "9cffa92db8b62219498f89af",
-                // The account's workers.dev subdomain, where Previews live; set in setup (docs/staging-runbook.md).
+                // The account's workers.dev subdomain, where Previews live.
                 "WORKERS_SUBDOMAIN": "frcdesign-org"
             },
+            // Production's: a reload runs every group of a library in one Workflow instance.
             "limits": {
-                "subrequests": 1000
+                "subrequests": 100000
             }
         },
         "production": {
@@ -271,6 +274,13 @@
                     "bucket_name": "frc-design-app-parts"
                 }
             ],
+            // Timings; see scripts/performance/README.md.
+            "analytics_engine_datasets": [
+                {
+                    "binding": "PERFORMANCE",
+                    "dataset": "frc_design_app_performance"
+                }
+            ],
             // The analytics event log; see scripts/event-log/README.md.
             "pipelines": [
                 {
@@ -300,11 +310,6 @@
                     "name": "auto-assembly-workflow-prod",
                     "binding": "AUTO_ASSEMBLY_WORKFLOW",
                     "class_name": "AutoAssemblyWorkflow"
-                },
-                {
-                    "name": "load-featurescripts-workflow-prod",
-                    "binding": "LOAD_FEATURESCRIPTS_WORKFLOW",
-                    "class_name": "LoadFeatureScriptsWorkflow"
                 }
             ],
             "durable_objects": {

@@ -4,13 +4,15 @@ import { DEFAULT_CONFIGURATION_KEY } from "@backend/features/configurations/cont
 import { ReactNode } from "react";
 import type { RecentInsert } from "@backend/features/recents/contract";
 import { InsertableOut } from "@backend/features/library/contract";
+import { TeamFavoriteItem } from "../../teams/components/team-favorites";
 import { UseSource } from "@backend/features/analytics/usage";
-import { openInsertMenu } from "../../insert/open-insert-menu";
+import { openInsertMenuFromRow } from "../../insert/open-insert-menu";
+import { useQuickInsert } from "../../insert/quick-insert";
 import {
-    FavoriteButton,
-    FavoriteInsertableItem
-} from "../../favorites/components/favorite-button";
-import { useFavorite } from "../../favorites/queries";
+    SavePartButton,
+    SavePartItem
+} from "../../saved-parts/components/save-button";
+import { useSavedPartsFor } from "../../saved-parts/queries";
 import {
     CardTitle,
     ItemRow,
@@ -28,6 +30,8 @@ import { openCannotDeriveAssemblyAlert } from "../../../components/alerts";
 import { type SearchHit } from "../../search/search";
 
 interface RecentCardProps {
+    /** @default UseSource.RECENTS */
+    source?: UseSource.RECENTS | UseSource.TEAM_RECENTS;
     insertable: InsertableOut;
     recent: RecentInsert;
     /** Set when a search found this row, to underline what matched. */
@@ -35,13 +39,20 @@ interface RecentCardProps {
 }
 
 export function RecentCard(props: RecentCardProps): ReactNode {
-    const { insertable, recent, searchHit } = props;
+    const { insertable, recent, searchHit, source = UseSource.RECENTS } = props;
 
-    const favorite = useFavorite(insertable.id);
+    const isSaved = useSavedPartsFor(insertable.id).length > 0;
     const isHidden = useIsInsertableHidden(insertable);
     const isAssemblyInPartStudio = useIsAssemblyInPartStudio(
         insertable.elementType
     );
+
+    const quickInsert = useQuickInsert({
+        insertable,
+        selection: recent.selection,
+        isSaved,
+        source: UseSource.RECENTS
+    });
 
     if (isHidden) {
         return null;
@@ -59,16 +70,18 @@ export function RecentCard(props: RecentCardProps): ReactNode {
 
     return (
         <ItemRow
-            onClick={() => {
+            onClick={(event) => {
                 if (isAssemblyInPartStudio) {
                     openCannotDeriveAssemblyAlert();
                     return;
                 }
-                openInsertMenu({
+                openInsertMenuFromRow({
+                    event,
+                    quickInsert,
                     insertable,
                     initialSelection: recent.selection,
                     configurationKey: recent.configurationKey,
-                    source: UseSource.RECENTS
+                    source
                 });
             }}
             left={
@@ -91,6 +104,7 @@ export function RecentCard(props: RecentCardProps): ReactNode {
                                 configurationKey:
                                     recent.configurationKey ??
                                     DEFAULT_CONFIGURATION_KEY,
+                                isGenerated: insertable.isGenerated,
                                 renderSource: {
                                     insertableId: insertable.id,
                                     selection: recent.selection ?? {},
@@ -107,19 +121,23 @@ export function RecentCard(props: RecentCardProps): ReactNode {
                     <QuickInsertButton
                         insertable={insertable}
                         selection={recent.selection}
-                        isFavorite={favorite !== undefined}
-                        source={UseSource.RECENTS}
+                        isSaved={isSaved}
+                        source={source}
                     />
-                    <FavoriteButton
-                        favorite={favorite}
+                    <SavePartButton
                         insertable={insertable}
                         selection={recent.selection}
                         configurationKey={recent.configurationKey}
+                        source={UseSource.RECENTS}
                     />
                 </Group>
             }
             menuItems={
-                <RecentMenuItems insertable={insertable} recent={recent} />
+                <RecentMenuItems
+                    insertable={insertable}
+                    recent={recent}
+                    source={source}
+                />
             }
         />
     );
@@ -128,24 +146,30 @@ export function RecentCard(props: RecentCardProps): ReactNode {
 interface RecentMenuItemsProps {
     insertable: InsertableOut;
     recent: RecentInsert;
+    source: UseSource;
 }
 
 function RecentMenuItems(props: RecentMenuItemsProps): ReactNode {
-    const { insertable, recent } = props;
+    const { insertable, recent, source } = props;
 
-    const favorite = useFavorite(insertable.id);
+    const isSaved = useSavedPartsFor(insertable.id).length > 0;
 
     return (
         <>
             <DownloadStepMenuSection
                 insertable={insertable}
                 selection={recent.selection}
-                isFavorite={favorite !== undefined}
-                source={UseSource.RECENTS}
+                isSaved={isSaved}
+                source={source}
             />
-            <MenuSection label={m.libraryMenuFavorites()}>
-                <FavoriteInsertableItem
-                    favorite={favorite}
+            <MenuSection label={m.libraryMenuSaved()}>
+                <SavePartItem
+                    insertable={insertable}
+                    selection={recent.selection}
+                    configurationKey={recent.configurationKey}
+                    source={source}
+                />
+                <TeamFavoriteItem
                     insertable={insertable}
                     selection={recent.selection}
                     configurationKey={recent.configurationKey}

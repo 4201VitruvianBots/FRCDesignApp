@@ -1,7 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
+import { vendorPreferencesFor } from "../../teams/context";
 import { handledError, internalError } from "../../../lib/api-error";
 import { getFastenerSet } from "../../auto-assembly/fastener-set";
-import { generatedFeatures } from "../../generated-parts/store";
+import { releasedStudioFeatures } from "../../releases/store";
 import { validate } from "../../../lib/validate";
 import { HttpStatus } from "http-status-ts";
 import z from "zod";
@@ -19,6 +20,7 @@ import {
     requireSignInMiddleware
 } from "../../auth/guards";
 import { insertables, configurations } from "../../../db/schema";
+import { featureScripts } from "../../featurescripts/schema";
 import { bumpLibraryVersion, rebuildSearchDb } from "../db";
 import { type InsertOut } from "../contract";
 import type { LibraryId } from "../library-id";
@@ -122,7 +124,7 @@ insertableRoutes.post(
                 elementId: insertables.elementId,
                 elementType: insertables.elementType,
                 buildIssues: insertables.buildIssues,
-                isGenerated: insertables.isGenerated
+                isGenerated: isNotNull(insertables.partSet).mapWith(Boolean)
             })
             .from(insertables)
             .where(inLibrary(libraryId, insertableId))
@@ -137,7 +139,7 @@ insertableRoutes.post(
                   await c.var.getOnshapeApi(),
                   toElementPath(row),
                   row.elementType,
-                  await generatedFeatures(db)
+                  await releasedStudioFeatures(db)
               )
             : undefined;
         if (supportsFasten && !found) {
@@ -182,6 +184,48 @@ insertableRoutes.post(
     }
 );
 
+/** Null clears it. */
+const suggestedFeatureScriptBody = z.object({
+    featureScriptId: z.string().min(1).nullable()
+});
+
+/** POST /api/suggested-featurescript/library/:libraryId/insertable/:insertableId */
+insertableRoutes.post(
+    "/suggested-featurescript" + libraryRoute() + insertableRoute(),
+    requireEditorMiddleware,
+    validate("json", suggestedFeatureScriptBody),
+    async (c) => {
+        const db = getDb(c.env.DB);
+        const libraryId = getLibraryParam(c);
+        const insertableId = getInsertableParam(c);
+        const { featureScriptId } = c.req.valid("json");
+
+        if (featureScriptId !== null) {
+            const feature = await db
+                .select({ id: featureScripts.id })
+                .from(featureScripts)
+                .where(eq(featureScripts.id, featureScriptId))
+                .get();
+            if (!feature) {
+                throw handledError(
+                    "That FeatureScript isn't released.",
+                    HttpStatus.BAD_REQUEST
+                );
+            }
+        }
+        const updated = await db
+            .update(insertables)
+            .set({ suggestedFeatureScriptId: featureScriptId })
+            .where(inLibrary(libraryId, insertableId))
+            .returning({ id: insertables.id });
+        if (updated.length === 0)
+            throw internalError("Insertable not found", HttpStatus.NOT_FOUND);
+
+        await bumpLibraryVersion(db, libraryId);
+        return c.json({ success: true });
+    }
+);
+
 /** Probes before writing anything, so a failure writes nothing. */
 async function reindex(
     c: AppContext,
@@ -198,7 +242,7 @@ async function reindex(
             elementType: insertables.elementType,
             isOpenComposite: insertables.isOpenComposite,
             buildIssues: insertables.buildIssues,
-            isGenerated: insertables.isGenerated,
+            isGenerated: isNotNull(insertables.partSet).mapWith(Boolean),
             parameters: configurations.parameters
         })
         .from(insertables)
@@ -275,7 +319,8 @@ const targetPathSchema = z.object({
 const insertBody = z.object({
     targetPath: targetPathSchema,
     selection: selectionSchema,
-    isFavorite: z.boolean().default(false),
+    isSaved: z.boolean().default(false),
+    fromList: z.boolean().default(false),
     isQuickInsert: z.boolean().default(false),
     // Defaulted so an older client can't fail the tracking batch on NOT NULL.
     source: z.enum(CLIENT_USE_SOURCES).default(UseSource.BROWSE)
@@ -335,7 +380,12 @@ insertableRoutes.post(
                 const { selection, parameters } = await readSelection(
                     db,
                     insertableId,
-                    body.selection
+                    body.selection,
+                    await vendorPreferencesFor(
+                        c.env,
+                        await c.var.getUserId(),
+                        targetPath.documentId
+                    )
                 );
 
                 const feature = new DerivedFeature(
@@ -362,7 +412,8 @@ insertableRoutes.post(
                     libraryId: row.libraryId,
                     insertableId,
                     selection,
-                    parameters
+                    parameters,
+                    targetDocumentId: targetPath.documentId
                 });
                 await trackInsert(c, {
                     libraryId: row.libraryId,
@@ -371,9 +422,11 @@ insertableRoutes.post(
                     targetElementType: ElementType.PART_STUDIO,
                     selection,
                     parameters,
-                    isFavorite: body.isFavorite,
+                    isSaved: body.isSaved,
+                    fromList: body.fromList,
                     isQuickInsert: body.isQuickInsert,
                     source: body.source,
+                    targetDocumentId: targetPath.documentId,
                     // Insert-and-fasten is only offered for assembly targets.
                     fasten: false,
                     fastenable: row.fastenInfo !== null,
@@ -437,7 +490,12 @@ insertableRoutes.post(
                 const { selection, parameters } = await readSelection(
                     db,
                     insertableId,
-                    body.selection
+                    body.selection,
+                    await vendorPreferencesFor(
+                        c.env,
+                        await c.var.getUserId(),
+                        targetPath.documentId
+                    )
                 );
 
                 // Only the overrides: a whole selection can exceed what Onshape accepts.
@@ -474,9 +532,11 @@ insertableRoutes.post(
                             targetElementType: ElementType.ASSEMBLY,
                             selection,
                             parameters,
-                            isFavorite: body.isFavorite,
+                            isSaved: body.isSaved,
+                            fromList: body.fromList,
                             isQuickInsert: body.isQuickInsert,
                             source: body.source,
+                            targetDocumentId: targetPath.documentId,
                             fasten,
                             fastenable: row.fastenInfo !== null,
                             preselected,
@@ -499,7 +559,7 @@ insertableRoutes.post(
                               body.targets,
                               body.excluded,
                               await getFastenerSet(getDb(c.env.DB)),
-                              [],
+                              undefined,
                               undefined,
                               undefined,
                               IndexScope.PICKS
@@ -542,7 +602,8 @@ insertableRoutes.post(
                     libraryId: row.libraryId,
                     insertableId,
                     selection,
-                    parameters
+                    parameters,
+                    targetDocumentId: targetPath.documentId
                 });
 
                 if (!body.fasten) {

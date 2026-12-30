@@ -18,7 +18,7 @@ import { pyFloat, pyJson, pyRepr } from "../util/py-values.ts";
 import { compareStrings, htmlEscape } from "../util/text.ts";
 import { CONFIGURATIONS_RUNTIME } from "./assets.ts";
 import type { Config, PartSet } from "./config.ts";
-import { configuredStudios, defines } from "./configured-studios.ts";
+import { configuredStudios, defines, UNITS } from "./configured-studios.ts";
 import type { Definition } from "./definitions.ts";
 import { Renderer, setting } from "./ui.ts";
 
@@ -37,12 +37,12 @@ export type ConfigurationOption = readonly [id: string, name: string];
 /** Each a condition and the options it shows: an option shows while a rule controlling it holds. */
 export type Rule = readonly [condition: Condition, controlled: ReadonlySet<string>];
 
-/** A configuration input: a List (`options`, each its id and name, shown by `rules`), or a checkbox. */
+/** A configuration input: a List (`options`, each its id and name, shown by `rules`), a checkbox, or a variable typed in (a number or text). */
 export class ConfigurationInput {
     constructor(
         public readonly id: string,
         public readonly name: string,
-        public readonly kind: "list" | "boolean",
+        public readonly kind: "list" | "boolean" | "variable",
         public readonly default_: string,
         public readonly options: readonly ConfigurationOption[] = [],
         /** With no rules, every option shows. */
@@ -215,11 +215,23 @@ export function parseConfiguration(data: Json): Configuration {
             inputs.push(new ConfigurationInput(id, name, "list", fallback, options, rules, visibility));
         } else if (kind === "BTMConfigurationParameterBoolean") {
             inputs.push(new ConfigurationInput(id, name, "boolean", text(get(parameter, "defaultValue", false)), [], [], visibility));
+        } else if (kind === "BTMConfigurationParameterString") {
+            inputs.push(new ConfigurationInput(id, name, "variable", str(get(parameter, "defaultValue", "")), [], [], visibility));
+        } else if (kind === "BTMConfigurationParameterQuantity") {
+            const range = (get(parameter, "rangeAndDefault") || {}) as Json;
+            const units = unitTyped(str(get(range, "units", "")));
+            const value = text(get(range, "defaultValue", 0)) + (units ? ` ${units}` : "");
+            inputs.push(new ConfigurationInput(id, name, "variable", value, [], [], visibility));
         } else {
             throw new ConfigurationError(`${name} is a ${str(get(parameter, "btType"))} input, which the preview can't show.`);
         }
     }
     return new Configuration(inputs);
+}
+
+/** Onshape's name for a unit (`inch`) as it's typed (`in`). */
+function unitTyped(name: string): string {
+    return Object.keys(UNITS).find((unit) => UNITS[unit]!.name === name) ?? name;
 }
 
 /** A value as the panel's settings hold it: booleans as `true` and `false`. */
@@ -230,8 +242,8 @@ function text(value: unknown): string {
 // Rendering, in Onshape's dialog styles
 
 /**
- * The panel's inputs, a row each, as the dialog's parameter list: a List's dropdown of its shown options, or a
- * checkbox, each setting its input (`data-set`) when clicked.
+ * The panel's inputs, a row each, as the dialog's parameter list: a List's dropdown of its shown options, a checkbox,
+ * or a variable's field, each setting its input (`data-set`) when clicked or typed in.
  */
 export function inputsHtml(shown: readonly ShownInput[], theme = "dark"): string {
     const renderer = new Renderer(theme);
@@ -241,6 +253,8 @@ export function inputsHtml(shown: readonly ShownInput[], theme = "dark"): string
         let control: string;
         if (input.kind === "boolean") {
             control = checkbox(input.id, item.value === "true");
+        } else if (input.kind === "variable") {
+            control = typed(input.id, item.value);
         } else {
             const names = new Map(item.options);
             control = renderer.select(
@@ -270,6 +284,15 @@ function checkbox(id: string, on: boolean): string {
     );
 }
 
+// The dialog's number style needs a flex holder; in the panel it sits level with a dropdown's text
+function typed(id: string, value: string): string {
+    return (
+        "<div class='quantity-autocomplete-holder'>" +
+        "<input class='os-param-number os-param-form-item' type='text' style='height: 21px; padding: 0 0 0 5px; text-align: left'" +
+        ` value='${htmlEscape(value)}' data-set='${htmlEscape(id)}'></div>`
+    );
+}
+
 function table(rows: string): string {
     return (
         "<os-parameter-group><div class='os-parameter-list-item os-param-fill-both-columns' data-parameter-id='configuration'>" +
@@ -288,7 +311,7 @@ export function configurationPage(title: string, configuration: Configuration, s
 
 /**
  * The script drawing the panel on `fs audit`'s page: `DIALOG` (each input's default, by id, for the page's glue),
- * `CONFIGURATION`, a dropdown's and a checkbox's HTML to fill in, and `RUNTIME`, safe in a page's script element.
+ * `CONFIGURATION`, a dropdown's, a checkbox's and a variable's field's HTML to fill in, and `RUNTIME`, safe in a page's script element.
  */
 export function configurationScript(configuration: Configuration, theme = "dark"): string {
     const renderer = new Renderer(theme);
@@ -296,7 +319,8 @@ export function configurationScript(configuration: Configuration, theme = "dark"
         table: table("%ROWS%"),
         row: row("%NAME%", "%CONTROL%"),
         select: renderer.select("%NAME%", "%CHOICE%", [["%OPTION%", setting("%ID%", "%VALUE%")]]),
-        checkbox: { true: checkbox("%ID%", true), false: checkbox("%ID%", false) }
+        checkbox: { true: checkbox("%ID%", true), false: checkbox("%ID%", false) },
+        typed: typed("%ID%", "%VALUE%")
     };
     const dialog = {
         parameters: new Map(configuration.inputs.map((input) => [input.id, { default: input.default }]))

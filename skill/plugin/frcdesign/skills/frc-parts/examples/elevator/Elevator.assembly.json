@@ -1,0 +1,299 @@
+{
+    "format": 1,
+    "name": "Elevator",
+    "units": "in",
+    "kind": "mechanism",
+    "parts": {
+        "Base Stage": {
+            "assembly": "Base Stage.assembly.json"
+        },
+        "Second Stage": {
+            "assembly": "Second Stage.assembly.json",
+            "moves": {
+                "type": "slide",
+                "axis": "z",
+                "range": [0, 27.5]
+            }
+        },
+        "Carriage": {
+            "assembly": "Carriage.assembly.json",
+            "moves": {
+                "type": "slide",
+                "axis": "z",
+                "follows": {
+                    "part": "Second Stage",
+                    "ratio": 2
+                }
+            }
+        },
+        "Left Chain Tensioner": {
+            "part": "tensioners/tensioner",
+            "choices": {
+                "vendor": "THRIFTYBOT"
+            },
+            "at": [-5.27, -3.6283, 32],
+            "zAxis": [1, 0, 0],
+            "xAxis": [0, 0, 1]
+        },
+        "Right Chain Tensioner": {
+            "part": "tensioners/tensioner",
+            "choices": {
+                "vendor": "THRIFTYBOT"
+            },
+            "at": [5.27, -3.6283, 32],
+            "zAxis": [1, 0, 0],
+            "xAxis": [0, 0, 1]
+        }
+    },
+    "poses": {
+        "Halfway": {
+            "Second Stage": 13.75
+        },
+        "Service": {
+            "Second Stage": 18.97
+        },
+        "Up": {
+            "Second Stage": 27.5
+        }
+    },
+    "runs": {
+        "Left Chain": {
+            "type": "chain",
+            "around": [
+                "Base Stage/Left Bottom Sprocket",
+                "Base Stage/Left Top Sprocket"
+            ],
+            "tensioner": "Left Chain Tensioner",
+            "fixedTo": ["Second Stage/Left Chain Attachment"]
+        },
+        "Left Cable": {
+            "type": "cable",
+            "around": [
+                "Second Stage/Bottom Pulleys/Left Pulley",
+                "Second Stage/Top Pulleys/Left Pulley"
+            ],
+            "diameter": 0.1575,
+            "radius": 0.4766,
+            "tensioner": "Carriage/Left Top Cable Cam",
+            "fixedTo": [
+                "Base Stage/Crossbar",
+                "Base Stage/Left Crossbar End Block",
+                "Base Stage/Left Clamp Base",
+                "Base Stage/Left Clamp Top",
+                "Carriage/Left Bottom Cable Cam",
+                "Carriage/Left Bottom Cable Screw",
+                "Carriage/Left Top Cable Screw",
+                "Carriage/Cable Washers"
+            ],
+            "buy": {
+                "name": "25 FT Dyneema Cable 4mm Diameter",
+                "vendor": "The Thrifty Bot",
+                "partNumber": "TTB-0056",
+                "url": "https://www.thethriftybot.com/products/elevator-dyneema-pulley-kit"
+            }
+        },
+        "Right Chain": {
+            "type": "chain",
+            "around": [
+                "Base Stage/Right Bottom Sprocket",
+                "Base Stage/Right Top Sprocket"
+            ],
+            "tensioner": "Right Chain Tensioner",
+            "fixedTo": ["Second Stage/Right Chain Attachment"]
+        },
+        "Right Cable": {
+            "type": "cable",
+            "around": [
+                "Second Stage/Bottom Pulleys/Right Pulley",
+                "Second Stage/Top Pulleys/Right Pulley"
+            ],
+            "diameter": 0.1575,
+            "radius": 0.4766,
+            "tensioner": "Carriage/Right Top Cable Cam",
+            "fixedTo": [
+                "Base Stage/Crossbar",
+                "Base Stage/Right Crossbar End Block",
+                "Base Stage/Right Clamp Base",
+                "Base Stage/Right Clamp Top",
+                "Carriage/Right Bottom Cable Cam",
+                "Carriage/Right Bottom Cable Screw",
+                "Carriage/Right Top Cable Screw",
+                "Carriage/Cable Washers"
+            ],
+            "buy": {
+                "name": "25 FT Dyneema Cable 4mm Diameter",
+                "vendor": "The Thrifty Bot",
+                "partNumber": "TTB-0056",
+                "url": "https://www.thethriftybot.com/products/elevator-dyneema-pulley-kit"
+            }
+        },
+        "Spring Strip": {
+            "type": "spring",
+            "around": ["Second Stage/Spring", "Carriage/Spring Screw"],
+            "fixedTo": ["Carriage/Spring Spacer"]
+        }
+    },
+    "energyChains": {
+        "Energy Chain": {
+            "from": "Base Stage/Chain Mount.chain",
+            "to": "Carriage/Chain Mount.chain",
+            "links": 41,
+            "pitch": 0.7874,
+            "bend": 1.1024,
+            "size": [1.0433, 0.5906],
+            "massKg": 0.147,
+            "buy": {
+                "name": "E06-20-028-0 energy chain, 41 links",
+                "vendor": "igus",
+                "partNumber": "E06-20-028-0",
+                "url": "https://www.igus.com/us/pdf/se06.pdf"
+            }
+        }
+    },
+    "accept": [
+        {
+            "check": "thin-jackshaft",
+            "parts": [
+                "Base Stage/Bottom Shaft",
+                "Base Stage/Left Bottom Sprocket",
+                "Base Stage/Right Bottom Sprocket"
+            ],
+            "why": "A gearbox turns each end, so it only keeps the sides together",
+            "state": "148de5c8"
+        },
+        {
+            "check": "loose-part",
+            "parts": [
+                "Second Stage/Bottom Rail",
+                "Second Stage/Top Rail",
+                "Second Stage/Left Upright",
+                "Second Stage/Right Upright",
+                "Second Stage/Left End Block",
+                "Second Stage/Right End Block",
+                "Second Stage/Bottom Pulleys/Plate",
+                "Second Stage/Bottom Pulleys/Front Plate",
+                "Second Stage/Top Pulleys/Plate",
+                "Second Stage/Top Pulleys/Front Plate"
+            ],
+            "why": "It rides on the bearing blocks, and the chains hold it up"
+        },
+        {
+            "check": "thin-jackshaft",
+            "parts": [
+                "Base Stage/Top Shaft",
+                "Base Stage/Left Top Sprocket",
+                "Base Stage/Right Top Sprocket"
+            ],
+            "why": "Nothing turns it but the chains, so it only keeps the sides together",
+            "state": "e34c6abb"
+        },
+        {
+            "check": "tool-access",
+            "parts": [
+                "Second Stage/Bottom Pulleys/Left Pulley Bolt",
+                "Left Chain"
+            ],
+            "why": "The chain comes off to reach it",
+            "state": "9a444192"
+        },
+        {
+            "check": "tool-access",
+            "parts": [
+                "Second Stage/Bottom Pulleys/Right Pulley Bolt",
+                "Right Chain"
+            ],
+            "why": "The chain comes off to reach it",
+            "state": "a91e3296"
+        },
+        {
+            "check": "tool-access",
+            "parts": ["Carriage/Block Screws", "Second Stage/Left Upright"],
+            "why": "They go in before the stages go together",
+            "state": "edc271ff"
+        },
+        {
+            "check": "tool-access",
+            "parts": ["Carriage/Block Screws", "Second Stage/Right Upright"],
+            "why": "They go in before the stages go together",
+            "state": "f6a2c04a"
+        },
+        {
+            "check": "tool-access",
+            "parts": ["Carriage/Block Bolts", "Second Stage/Left Upright"],
+            "why": "They go in before the stages go together",
+            "state": "8d25d6d5"
+        },
+        {
+            "check": "tool-access",
+            "parts": ["Carriage/Block Bolts", "Second Stage/Right Upright"],
+            "why": "They go in before the stages go together",
+            "state": "489313a8"
+        },
+        {
+            "check": "tool-access",
+            "parts": [
+                "Carriage/Side Plate Screws",
+                "Second Stage/Left Upright"
+            ],
+            "why": "They go in before the stages go together",
+            "state": "04a153ee"
+        },
+        {
+            "check": "tool-access",
+            "parts": [
+                "Carriage/Side Plate Screws",
+                "Second Stage/Right Upright"
+            ],
+            "why": "They go in before the stages go together",
+            "state": "96e3f233"
+        },
+        {
+            "check": "tool-access",
+            "parts": ["Second Stage/Leg Nuts", "Right Chain"],
+            "why": "The chain comes off to reach it",
+            "state": "830d0eda"
+        },
+        {
+            "check": "tool-access",
+            "parts": ["Second Stage/Leg Nuts", "Left Chain"],
+            "why": "The chain comes off to reach it",
+            "state": "e173b2bc"
+        },
+        {
+            "check": "tool-access",
+            "parts": ["Carriage/Left Bottom Cable Screw", "Left Cable"],
+            "why": "The cable pushes aside for a hex key",
+            "state": "654ead90"
+        },
+        {
+            "check": "tool-access",
+            "parts": ["Carriage/Left Top Cable Screw", "Left Cable"],
+            "why": "The cable pushes aside for a hex key",
+            "state": "567037e1"
+        },
+        {
+            "check": "tool-access",
+            "parts": ["Carriage/Right Bottom Cable Screw", "Right Cable"],
+            "why": "The cable pushes aside for a hex key",
+            "state": "b5547162"
+        },
+        {
+            "check": "tool-access",
+            "parts": ["Carriage/Right Top Cable Screw", "Right Cable"],
+            "why": "The cable pushes aside for a hex key",
+            "state": "c5c427ea"
+        },
+        {
+            "check": "loose-plug",
+            "parts": ["Base Stage/Left Rail Plug", "Base Stage/Bottom Rail"],
+            "why": "Its screws go through the frame and belly pan, so they're in the robot",
+            "alone": true
+        },
+        {
+            "check": "loose-plug",
+            "parts": ["Base Stage/Right Rail Plug", "Base Stage/Bottom Rail"],
+            "why": "Its screws go through the frame and belly pan, so they're in the robot",
+            "alone": true
+        }
+    ]
+}

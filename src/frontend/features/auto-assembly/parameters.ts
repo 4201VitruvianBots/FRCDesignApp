@@ -11,17 +11,17 @@ import {
 } from "@backend/features/configurations/contract";
 import { QuantityType, Unit } from "@backend/features/configurations/enums";
 import { quantityDefault } from "@backend/features/configurations/selection";
-import { Program } from "@backend/features/auto-assembly/catalog";
 import { m } from "../../paraglide/messages";
 import {
     FastenerMode,
+    FastenerType,
     SelectionMode,
     StopCondition
 } from "@backend/features/auto-assembly/contract";
 
 export enum FormInput {
     SELECT_BY = "selectBy",
-    PROGRAM = "program",
+    FASTENER = "fastener",
     STOP = "stop",
     MAX_LENGTH = "maxLength",
     MAX_THREAD_DEPTH = "maxThreadDepth"
@@ -67,9 +67,9 @@ export const FORM_PARAMETERS: ConfigurationParameter[] = [
         { id: SelectionMode.FACES, name: m.autoAssemblyFaces() },
         { id: SelectionMode.SCREWS, name: m.autoAssemblyScrews() }
     ]),
-    enumParameter(FormInput.PROGRAM, m.autoAssemblyProgram(), [
-        { id: Program.FRC, name: "FRC" },
-        { id: Program.FTC, name: "FTC" }
+    enumParameter(FormInput.FASTENER, m.autoAssemblyFastenerType(), [
+        { id: FastenerType.SCREW, name: m.autoAssemblyTypeScrew() },
+        { id: FastenerType.RIVET, name: m.autoAssemblyTypeRivet() }
     ]),
     enumParameter(FormInput.STOP, m.autoAssemblyStopCondition(), [
         { id: StopCondition.ALL_HOLES, name: m.autoAssemblyStopAllHoles() },
@@ -96,7 +96,7 @@ export function formParameter(id: FormInput): ConfigurationParameter {
     return parameter;
 }
 
-/** Whether the screw's length is picked for each hole or chosen once. */
+/** Whether the screw's length, or the rivet's grip, is picked for each hole or chosen once. */
 export const SIZING_PARAMETER: EnumParameter = {
     type: ParameterType.ENUM,
     id: "sizing",

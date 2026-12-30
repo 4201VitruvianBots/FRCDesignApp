@@ -13,11 +13,10 @@ export interface LivePreview {
     pullRequestUrl: string;
 }
 
+/** GET and PUT /api/environments/settings, on staging and in a Preview. */
 export interface PreviewSettings {
-    /** The document Push FeatureScripts writes to. */
-    featureScriptDocumentId: string;
-    /** It's fs.toml's backend document, chosen by nobody. */
-    isBackendDocument: boolean;
+    /** The document Push FeatureScripts writes to; undefined until one is chosen. */
+    featureScriptDocumentId?: string;
 }
 
 /** GET /api/environments */
@@ -25,9 +24,6 @@ export interface EnvironmentList {
     previews: LivePreview[];
     /** The Preview this browser opens; undefined for staging. */
     chosen?: PreviewName;
-    /** The seed's Preview is offered to the owner alone. */
-    canOpenSeed: boolean;
-    settings: PreviewSettings;
 }
 
 export const EnvironmentChoice = z.object({
@@ -36,6 +32,6 @@ export const EnvironmentChoice = z.object({
 });
 
 export const SettingsUpdate = z.object({
-    /** A document's url or id; null for the backend document. */
+    /** A document's url or id; null clears it. */
     featureScriptDocument: z.string().max(500).nullable()
 });

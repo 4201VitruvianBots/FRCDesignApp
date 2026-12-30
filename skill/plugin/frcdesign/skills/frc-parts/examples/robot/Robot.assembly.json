@@ -1,0 +1,176 @@
+{
+    "format": 1,
+    "name": "Robot",
+    "units": "in",
+    "kind": "robot",
+    "limits": {
+        "frame": [
+            "Drivetrain/Front Rail",
+            "Drivetrain/Back Rail",
+            "Drivetrain/Left Rail",
+            "Drivetrain/Right Rail",
+            "Drivetrain/Front Left Module",
+            "Drivetrain/Front Right Module",
+            "Drivetrain/Back Left Module",
+            "Drivetrain/Back Right Module"
+        ],
+        "perimeter": 120,
+        "startHeight": 42,
+        "reach": 18,
+        "massLb": 135
+    },
+    "parts": {
+        "Drivetrain": {
+            "assembly": "Drivetrain.assembly.json"
+        },
+        "Bumpers": {
+            "assembly": "Bumpers.assembly.json",
+            "at": [0, 0, 2]
+        },
+        "Intake": {
+            "assembly": "Intake.assembly.json",
+            "fixedTo": ["Drivetrain/Front Rail"]
+        },
+        "Elevator": {
+            "assembly": "Elevator.assembly.json"
+        },
+        "Arm": {
+            "assembly": "Arm.assembly.json",
+            "on": "Elevator/Stages/Carriage/Back Plate.mechanism"
+        },
+        "Reef": {
+            "assembly": "Reef.assembly.json",
+            "at": [17.625, 0.32, 0]
+        }
+    },
+    "poses": {
+        "start": {
+            "Reef": false,
+            "Intake/Roller Frame/Coral": false,
+            "Arm/Claw/Coral": false
+        },
+        "Deployed": {
+            "Intake/Pivot Gearbox/Pivot Shaft": 122.4608,
+            "Reef": false,
+            "Intake/Roller Frame/Coral": false,
+            "Arm/Claw/Coral": false
+        },
+        "Handoff": {
+            "Intake/Pivot Gearbox/Pivot Shaft": -17,
+            "Elevator/Stages/Second Stage": 15.3605,
+            "Arm/Arm Gearbox/Pivot Pipe": -180,
+            "Reef": false,
+            "Intake/Roller Frame/Coral": false
+        },
+        "Score L1": {
+            "Intake/Pivot Gearbox/Pivot Shaft": 122.4608,
+            "Elevator/Stages/Second Stage": 2.2605,
+            "Arm/Arm Gearbox/Pivot Pipe": -60,
+            "Intake/Roller Frame/Coral": false
+        },
+        "Score L2": {
+            "Intake/Pivot Gearbox/Pivot Shaft": 0,
+            "Elevator/Stages/Second Stage": 9.0605,
+            "Arm/Arm Gearbox/Pivot Pipe": -70,
+            "Intake/Roller Frame/Coral": false
+        },
+        "Score L3": {
+            "Intake/Pivot Gearbox/Pivot Shaft": 0,
+            "Elevator/Stages/Second Stage": 16.9355,
+            "Arm/Arm Gearbox/Pivot Pipe": -70,
+            "Intake/Roller Frame/Coral": false
+        },
+        "Score L4": {
+            "Intake/Pivot Gearbox/Pivot Shaft": 0,
+            "Elevator/Stages/Second Stage": 26.3105,
+            "Arm/Arm Gearbox/Pivot Pipe": -55,
+            "Intake/Roller Frame/Coral": false
+        },
+        "Service": {
+            "Elevator/Stages/Second Stage": 18.97,
+            "Reef": false,
+            "Intake/Roller Frame/Coral": false,
+            "Arm/Claw/Coral": false
+        }
+    },
+    "wires": [
+        [
+            "Drivetrain/Electronics/Power Distribution Hub",
+            "Intake/Pivot Gearbox/Pivot Motor"
+        ],
+        [
+            "Drivetrain/Electronics/Power Distribution Hub",
+            "Intake/Roller Frame/Roller Motor"
+        ],
+        [
+            "Drivetrain/Electronics/Power Distribution Hub",
+            "Intake/Roller Frame/Centering/Centering Motor"
+        ],
+        [
+            "Drivetrain/Electronics/Power Distribution Hub",
+            "Intake/Roller Frame/Centering/Coral Sensor"
+        ],
+        [
+            "Drivetrain/Electronics/Power Distribution Hub",
+            "Elevator/Stages/Base Stage/Right Motor"
+        ],
+        [
+            "Drivetrain/Electronics/Power Distribution Hub",
+            "Elevator/Stages/Base Stage/Left Motor"
+        ],
+        [
+            "Drivetrain/Electronics/Power Distribution Hub",
+            "Arm/Arm Gearbox/Arm Motor"
+        ],
+        [
+            "Drivetrain/Electronics/Power Distribution Hub",
+            "Arm/Claw/Claw Motor"
+        ],
+        [
+            "Drivetrain/Electronics/Power Distribution Hub",
+            "Arm/Claw/Claw Sensor"
+        ],
+        [
+            "Drivetrain/Electronics/SystemCore",
+            "Elevator/Signal Light/Robot Signal Light"
+        ]
+    ],
+    "accept": [
+        {
+            "check": "balance",
+            "parts": [],
+            "why": "It only goes up this far beside the reef",
+            "state": "4f53cda1"
+        },
+        {
+            "check": "tool-access",
+            "parts": [
+                "Elevator/Stages/Base Stage/Left Gusset Bolts",
+                "Drivetrain/Electronics/Power Distribution Hub"
+            ],
+            "why": "They go in before the hub does",
+            "state": "bf250de0"
+        },
+        {
+            "check": "tool-access",
+            "parts": [
+                "Elevator/Stages/Carriage/Chain Mount Screws",
+                "Arm/Arm Gearbox/Arm Motor"
+            ],
+            "why": "It goes on before the gearbox",
+            "state": "d4df8460"
+        },
+        {
+            "check": "outside-frame",
+            "parts": ["Intake/Left Pivot Plate"],
+            "why": "It's bolted flat to the frame's side, behind the bumpers, so nothing bends it",
+            "state": "9690d56a"
+        },
+        {
+            "check": "outside-frame",
+            "parts": ["Intake/Right Pivot Plate"],
+            "why": "It's bolted flat to the frame's side, behind the bumpers, so nothing bends it",
+            "state": "bbc9469e"
+        }
+    ]
+}

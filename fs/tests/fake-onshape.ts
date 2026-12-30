@@ -7,6 +7,9 @@ import { type Remote, RemoteDocument, RemoteImage, RemoteStudio, Version } from 
 import { ApiError } from "../src/onshape-api/api.ts";
 import { InstancePath } from "../src/onshape-api/paths.ts";
 
+/** When the fake makes every version, as Onshape answers it. */
+export const VERSION_CREATED_AT = "2026-11-30T12:00:00.000+00:00";
+
 export interface FakeStudio {
     name: string;
     code: string;
@@ -67,6 +70,9 @@ export class FakeOnshape implements Remote {
     pulls = 0;
     /** Every API call made, by method */
     calls = new Calls();
+    /** How many listings leave out a studio just created, as Onshape's can. */
+    listingLag = 0;
+    unlisted = new Map<string, number>();
     foldersError: Error | null = null;
     /** (document id, instance id) -> element id -> image tab */
     imageTabs = new Map<string, Map<string, FakeImage>>();
@@ -74,6 +80,10 @@ export class FakeOnshape implements Remote {
     partStudios = new Map<string, Map<string, string>>();
     /** Part Studio element id -> the folders holding it */
     partStudioFolders = new Map<string, string[]>();
+    /** Part Studio element id -> its microversion, bumped by each build */
+    partStudioMvs = new Map<string, string>();
+    /** Part Studio element id -> its configuration, as the last build wrote it */
+    configurations = new Map<string, Record<string, unknown>>();
     /** (document id, studio name, Feature Studio element id, its microversion) of each build */
     builds: [string, string, string, string][] = [];
     /** (document id, studio name, the tab it's built in) of each diagnosis */
@@ -141,11 +151,29 @@ export class FakeOnshape implements Remote {
 
     // Remote
 
+    /** Whether a listing holds a studio, counting down its lag. */
+    private isListed(elementId: string): boolean {
+        const lag = this.unlisted.get(elementId) ?? 0;
+        if (lag > 0) this.unlisted.set(elementId, lag - 1);
+        return lag === 0;
+    }
+
     async listStudios(instance: InstancePath): Promise<RemoteStudio[]> {
         this.calls.add("list_studios");
-        return [...this.studios(instance.documentId, instance.instanceId)].map(
-            ([id, studio]) => new RemoteStudio(id, studio.name, studio.mv)
+        const listed = [...this.studios(instance.documentId, instance.instanceId)].filter(([id]) => this.isListed(id));
+        return listed.map(([id, studio]) => new RemoteStudio(id, studio.name, studio.mv));
+    }
+
+    async listPartStudios(instance: InstancePath): Promise<RemoteStudio[]> {
+        this.calls.add("list_part_studios");
+        return [...this.partStudiosOf(instance.documentId, instance.instanceId)].map(
+            ([name, id]) => new RemoteStudio(id, name, this.partStudioMvs.get(id) ?? "m" + id)
         );
+    }
+
+    async configuration(_instance: InstancePath, elementId: string): Promise<Record<string, unknown>> {
+        this.calls.add("configuration");
+        return clone(this.configurations.get(elementId) ?? {});
     }
 
     async studioFolders(instance: InstancePath): Promise<Map<string, string[]>> {
@@ -179,6 +207,7 @@ export class FakeOnshape implements Remote {
     async create(instance: InstancePath, name: string): Promise<RemoteStudio> {
         this.calls.add("create");
         const elementId = this.add(name, "", { document: instance.documentId, instance: instance.instanceId });
+        if (this.listingLag > 0) this.unlisted.set(elementId, this.listingLag);
         return new RemoteStudio(elementId, name, this.studios(instance.documentId, instance.instanceId).get(elementId)!.mv);
     }
 
@@ -186,6 +215,9 @@ export class FakeOnshape implements Remote {
         this.calls.add("delete");
         this.studios(instance.documentId, instance.instanceId).delete(elementId);
         this.images(instance.documentId, instance.instanceId).delete(elementId);
+        this.files.get(key(instance.documentId, instance.instanceId))?.delete(elementId);
+        const parts = this.partStudiosOf(instance.documentId, instance.instanceId);
+        for (const [name, id] of [...parts]) if (id === elementId) parts.delete(name);
     }
 
     async rename(instance: InstancePath, elementId: string, name: string): Promise<void> {
@@ -213,7 +245,10 @@ export class FakeOnshape implements Remote {
 
     async versions(instance: InstancePath): Promise<Version[]> {
         this.calls.add("versions");
-        return [...(this.versionsByDocument.get(instance.documentId) ?? [])];
+        const versions = this.versionsByDocument.get(instance.documentId) ?? [];
+        // A test's own versions are made then too
+        for (const version of versions) version.createdAt ??= VERSION_CREATED_AT;
+        return [...versions];
     }
 
     async createVersion(instance: InstancePath, name: string, description: string): Promise<Version> {
@@ -223,11 +258,12 @@ export class FakeOnshape implements Remote {
 
     /** Versions a document, as `createVersion` does, without counting a call. */
     makeVersion(instance: InstancePath, name: string, description: string): Version {
-        const version = new Version(this.id("v"), name, description);
+        const version = new Version(this.id("v"), name, description, VERSION_CREATED_AT);
         if (!this.versionsByDocument.has(instance.documentId)) this.versionsByDocument.set(instance.documentId, []);
         this.versionsByDocument.get(instance.documentId)!.push(version);
         this.instances.set(key(instance.documentId, version.id), clone(this.studios(instance.documentId, instance.instanceId)));
         this.imageTabs.set(key(instance.documentId, version.id), clone(this.images(instance.documentId, instance.instanceId)));
+        this.partStudios.set(key(instance.documentId, version.id), clone(this.partStudiosOf(instance.documentId, instance.instanceId)));
         return version;
     }
 
@@ -294,7 +330,10 @@ export class FakeOnshape implements Remote {
             tabs.set(found, this.id("p"));
         }
         this.builds.push([instance.documentId, studio.name, featureStudioId, microversionId]);
-        return { elementId: tabs.get(found)!, created, status: this.buildStatus, tabName: found };
+        const built = tabs.get(found)!;
+        this.partStudioMvs.set(built, this.id("m"));
+        this.configurations.set(built, studio.configurationBody() as Record<string, unknown>);
+        return { elementId: built, created, status: this.buildStatus, tabName: found };
     }
 
     async diagnoseStudio(instance: InstancePath, studio: ConfiguredStudio, builtTab: string): Promise<Diagnosis> {
@@ -330,12 +369,21 @@ export class FakeOnshape implements Remote {
             ...[...this.studios(instance.documentId, instance.instanceId)].map(
                 ([id, studio]) => new FrontendTab(id, studio.name, "FEATURESTUDIO", studio.folders)
             ),
-            ...[...(this.partStudios.get(at) ?? [])].map(
+            ...[...(this.partStudios.get(at) ?? [])].filter(([, id]) => this.isListed(id)).map(
                 ([name, id]) => new FrontendTab(id, name, "PARTSTUDIO", this.partStudioFolders.get(id) ?? [])
             ),
             ...[...this.images(instance.documentId, instance.instanceId)].map(([id, image]) => new FrontendTab(id, image.name, "BLOB")),
             ...[...(this.files.get(at) ?? [])].map(([id, [name]]) => new FrontendTab(id, name, "BLOB"))
         ];
+    }
+
+    /** Instances whose thumbnails Onshape won't render, as it sometimes won't at a version */
+    unrenderable = new Set<string>();
+
+    async thumbnail(instance: InstancePath, elementId: string, size: string): Promise<Uint8Array> {
+        this.calls.add("thumbnail");
+        if (this.unrenderable.has(instance.instanceId)) throw new ApiError("Not found", 404);
+        return new TextEncoder().encode(`${elementId} ${size}`);
     }
 
     /** Models every Part Studio in the document, like an example made by hand. */
@@ -348,9 +396,16 @@ export class FakeOnshape implements Remote {
         return this.modeled.has(elementId);
     }
 
-    async createPartStudio(instance: InstancePath, name: string): Promise<string> {
+    async featureIdOf(_instance: InstancePath, elementId: string, _featureType: string): Promise<string | undefined> {
+        this.calls.add("feature_id");
+        return "F" + elementId;
+    }
+
+    async createPartStudio(instance: InstancePath, name: string): Promise<RemoteStudio> {
         this.calls.add("create_part_studio");
-        return this.addPartStudio(name, [], instance.documentId, instance.instanceId);
+        const id = this.addPartStudio(name, [], instance.documentId, instance.instanceId);
+        if (this.listingLag > 0) this.unlisted.set(id, this.listingLag);
+        return new RemoteStudio(id, name, this.partStudioMvs.get(id) ?? "m" + id);
     }
 
     async readFile(instance: InstancePath, name: string): Promise<Uint8Array | null> {

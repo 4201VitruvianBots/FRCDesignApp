@@ -27,10 +27,10 @@ import {
     documentChangesQueryKey,
     holdNewVersionsQueryKey,
     jobStatusQueryKey,
-    libraryDataQueryKey,
-    libraryVersionQueryKey
+    libraryDataQueryKey
 } from "../../lib/query-keys";
-import { queryClient, retryUnexpected } from "../../lib/query-client";
+import { queryClient } from "../../lib/query-client";
+import { ensureVersions, getVersionsQuery } from "../../lib/versions";
 import { getQueryUpdater } from "../../lib/query-cache";
 import {
     showInfoToast,
@@ -100,22 +100,19 @@ export function useLibraryQuery() {
     return useQuery(getLibraryQuery(libraryId, cacheVersion));
 }
 
-/** With the default backoff of 1, 2, 4, 8 then 16 s, a library outlasts half a minute of failed reads. */
-const LIBRARY_VERSION_RETRIES = 5;
-
 /** A library's cache version, which keys the `?v=` on every request for it. */
 export function getLibraryVersionQuery(libraryId: LibraryId) {
-    return queryOptions<number>({
-        queryKey: libraryVersionQueryKey(libraryId),
-        queryFn: () =>
-            apiGet<{ version: number }>(
-                "/library-version" + toLibraryPath(libraryId)
-            ).then((result) => result.version),
-        // The library route awaits this, so giving up is the crash page.
-        retry: retryUnexpected(LIBRARY_VERSION_RETRIES),
-        // Bumps arrive through the explicit refresh flows, which refetch this.
-        staleTime: Infinity
+    return queryOptions({
+        ...getVersionsQuery(),
+        select: (versions) => versions.libraries[libraryId]
     });
+}
+
+/** For a loader: everything below keys its url off this. */
+export async function ensureLibraryVersion(
+    libraryId: LibraryId
+): Promise<number> {
+    return (await ensureVersions()).libraries[libraryId];
 }
 
 /** The displayed library's cache version, which keys its immutable responses. */
@@ -161,7 +158,7 @@ export function useIsGroupLoading(groupId: string): boolean {
     return useLoadingGroupIds().includes(groupId);
 }
 
-/** Deleting cascades to insertables and their favorites. */
+/** Deleting cascades to insertables and their saved parts. */
 export function useDeleteGroupMutation(groupId: string) {
     const libraryId = useLibraryId();
     const refreshLibrary = useRefreshLibrary();
@@ -172,6 +169,20 @@ export function useDeleteGroupMutation(groupId: string) {
                 query: { groupId }
             }),
         // Refresh the whole view, not just the library list.
+        onSuccess: () => refreshLibrary()
+    });
+}
+
+/** Testing's **Add group**: a made-up group shown by folder, in the library shown. */
+export function useAddEmulatedFolderGroupMutation() {
+    const libraryId = useLibraryId();
+    const refreshLibrary = useRefreshLibrary();
+    return useMutation({
+        mutationKey: ["emulated-folder-group", libraryId],
+        mutationFn: () =>
+            apiPost<{ groupId: string }>(
+                "/emulated-folder-group" + toLibraryPath(libraryId)
+            ),
         onSuccess: () => refreshLibrary()
     });
 }

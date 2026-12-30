@@ -1,13 +1,13 @@
 # Robot shaft
 
 Creates a shaft by extruding its profile from a point: a COTS shaft from vendors' tables, or a custom hex or spline
-shaft. Hex and SplineXS shafts can have their ends modified (tapped or clearance holes, retaining ring or e-clip grooves,
+shaft or HXL tube. Hex and SplineXS shafts can have their ends modified (tapped or clearance holes, retaining ring or e-clip grooves,
 captive shaft ends), and shafts can be mirrored across an end.
 
 | File | What it is |
 | --- | --- |
 | `robotShaft.fs` | The feature: its dialog, the profile, the extrude, end modifications, properties, and editing logic |
-| `robotShaftCommon.fs` | Shaft types and sizes (`ShaftType`, `HexType`, `HexSize`), and their dimensions |
+| `robotShaftCommon.fs` | Shaft types and sizes (`ShaftType`, `HexType`, `HexSize`, `HxlInside`), their dimensions, and HXL's outside (`skHxlOutside`, which the shaft hardware part set's hubs share) |
 | `robotShaftTables.ts` | The COTS shaft tables and the tapped and clearance hole tables; `fs gen` writes `robotShaftTables.gen.fs` |
 | `../splineProfile/splineProfileCommon.fs` | Spline types and profiles (shared with Robot spline profile) |
 | `../../core/stdExtrude.fs` | The extrude's dialog and editing logic, based on std's |
@@ -18,26 +18,22 @@ captive shaft ends), and shafts can be mirrored across an end.
 
 Since v3.0.0 (`fs changes robotShaft`).
 
+- HXL tube, WCP's 1-1/8 in. hex tube: its five in the Shaft table (vendor WCP, type HXL), and a custom Shaft type, HXL
+  tube, with its Inside.
 - The description is now "Create shafts used for both FRC and FTC." (was "Create the shafts FRC and FTC teams buy, or
   custom ones.").
 - Shaft asks no question with one answer: a level with one option is gone (as AndyMark's Churro size, Swyft's type
   and size, and FTC's AndyMark's type). Existing documents' shafts still resolve.
+- Its lookup tables' levels default to their first options, where Onshape picked the first in sorted order: FRC shafts
+  default to WCP's rounded hex (was AndyMark's), REV's to rounded hex (was MAXSpline), Swyft's to 7075 (was 6061), and
+  FTC shafts to goBILDA's 8 mm REX (e-clip) in stainless steel (was AndyMark's); M3 and M4 tapped holes to coarse
+  threads (was fine), and clearance holes to a free fit (was close). Shafts already made keep their choices.
 
 ## Strings
 
-| String | Where |
-| --- | --- |
-| Robot shaft | feature name |
-| Create shafts used for both FRC and FTC. `<CREDIT>` | feature description |
+Its labels, descriptions and messages are in [robotShaft.strings.txt](robotShaft.strings.txt), which `fs gen` writes.
 
-### Descriptions and hidden parameters
-
-| Parameter | Description |
-| --- | --- |
-| Mirror shaft (`mirrorShaft`) | Mirror the shaft across one of its ends. Useful when the shaft is modeled up to a plane of symmetry. |
-| Side mount ring (`firstEndSideMount`, `secondEndSideMount`) | Whether to use a side-mountable retaining ring. |
-| Groove diameter (`firstEndGrooveDiameter`, `secondEndGrooveDiameter`) | The diameter of the groove the retaining ring or e-clip sits in. |
-| Extend shaft (`extendFirstEnd`, `extendSecondEnd`) | Whether to extend the shaft to accommodate hardware. |
+### Hidden parameters
 
 Three parameters are hidden, set by editing logic from a COTS shaft's table entry (their "Set By" functions,
 `isPresetShaft` and `isFactoryGrooved`), as a precondition can't read a lookup table's levels: Preset shaft
@@ -49,28 +45,28 @@ some shown ones: each end's tapped hole table (M4 for metric hex, #10-32 for the
 the other system), its Hole diameter (from its hole table), and
 its captive shaft Diameter and Length (from the shaft's size), and its Groove diameter (the ring's usual groove, when
 Override groove diameter is turned on, or the hex size or Side mount ring changes with it on). A COTS shaft's profile (`shaftType`, `hexType`,
-`hexSize`, `splineType`) is copied into the definition by editing logic though the parameters aren't shown, which
+`hexSize`, `splineType`, `hxlInside`) is copied into the definition by editing logic though the parameters aren't shown, which
 decides whether Shaft ends is.
 
 ### Errors, warnings, and info
 
-| Message | Kind | When | Highlights |
-| --- | --- | --- | --- |
-| Choose a different shaft. | error | a COTS shaft's saved path isn't a whole table entry (one saved before a level, like Length, was added) | `frcShaft` or `ftcShaft` |
-| Select a sketch point, circle, or mate connector to use. | error | no location | `location` |
-| The shaft's ends must be flat. | error | an extruded end isn't planar (up to next onto a curved face) | `endBound`, the end |
-| The shaft end to mirror across must be planar. | error | Mirror on, and the mirrored end isn't planar | `flipMirrorEnd`, the end |
-| Modified shaft ends must be perpendicular to the direction of the shaft. | error | a modified end is slanted (up to a slanted face) | the end |
-| Failed to extend the shaft's end. | error | extending an end for a retaining ring, e-clip, or captive shaft fails | a captive end's Length and Extend shaft, or a retaining ring's or e-clip's end operation; the end |
-| The captive shaft diameter is greater than the diameter of the shaft. | error | captive shaft Diameter is wider than the hex | the end's Diameter, a body showing the captive end |
-| Failed to cut the captive end. | error | cutting a captive end fails | the end's Diameter and Length, the tool |
-| Failed to cut the shaft's e-clip groove. | error | cutting a REX shaft's factory groove fails | `ftcShaft`; the shaft in blue, and the groove |
-| Failed to cut the retaining ring's groove. | error | cutting a groove fails | the end's Side mount ring (and Groove diameter, if overridden), the tool |
-| Failed to cut the e-clip's groove. | error | cutting a metric hex shaft's groove fails | the end's End operation (and Groove diameter, if overridden), the tool |
-| The groove diameter is larger than the shaft. | error | an overridden Groove diameter is as wide as the shaft across its corners, or wider | the end's Groove diameter; the shaft in blue, and the groove as entered in red |
-| This shaft is only sold up to `<longest>` long. | warning | COTS, longer than its longest stock | |
-| std's hole errors | error | a tapped or clearance hole fails (std's `hole`, as a subfeature) | (std's) |
-| std's extrude errors | error | the extrude fails (std's `extrude`, as a subfeature) | (std's) |
+| Message | When | Highlights |
+| --- | --- | --- |
+| Choose a different shaft. | a COTS shaft's saved path isn't a whole table entry (one saved before a level, like Length, was added) | `frcShaft` or `ftcShaft` |
+| Select a sketch point, circle, or mate connector to use. | no location | `location` |
+| The `<shaft>`'s ends must be flat. | an extruded end isn't planar (up to next onto a curved face) | `endBound`, the end |
+| The shaft end to mirror across must be planar. | Mirror on, and the mirrored end isn't planar | `flipMirrorEnd`, the end |
+| Modified shaft ends must be perpendicular to the direction of the shaft. | a modified end is slanted (up to a slanted face) | the end |
+| Failed to extend the shaft's end. | extending an end for a retaining ring, e-clip, or captive shaft fails | a captive end's Length and Extend shaft, or a retaining ring's or e-clip's end operation; the end |
+| The captive shaft diameter is greater than the diameter of the shaft. | captive shaft Diameter is wider than the hex | the end's Diameter, a body showing the captive end |
+| Failed to cut the captive end. | cutting a captive end fails | the end's Diameter and Length, the tool |
+| Failed to cut the shaft's e-clip groove. | cutting a REX shaft's factory groove fails | `ftcShaft`; the shaft in blue, and the groove |
+| Failed to cut the retaining ring's groove. | cutting a groove fails | the end's Side mount ring (and Groove diameter, if overridden), the tool |
+| Failed to cut the e-clip's groove. | cutting a metric hex shaft's groove fails | the end's End operation (and Groove diameter, if overridden), the tool |
+| The groove diameter is larger than the shaft. | an overridden Groove diameter is as wide as the shaft across its corners, or wider | the end's Groove diameter; the shaft in blue, and the groove as entered in red |
+| This shaft is only sold up to `<longest>` long. | COTS, longer than its longest stock | |
+| std's hole errors | a tapped or clearance hole fails (std's `hole`, as a subfeature) | (std's) |
+| std's extrude errors | the extrude fails (std's `extrude`, as a subfeature) | (std's) |
 
 When an end modification fails, the shaft is shown in blue (`addDebugEntities`) before the error is thrown.
 
@@ -78,7 +74,7 @@ When an end modification fails, the shaft is shown in blue (`addDebugEntities`) 
 
 | Property | COTS | Custom |
 | --- | --- | --- |
-| Name | `<length> <partName>`, e.g. `3 in. Rounded Hex Shaft (WCP 1/2 in.)`; length from `shaftLengthString` (inches to 3 places, or mm to 1) | `<length> <type> Shaft`, e.g. `3 in. Hex Shaft`; length from `shaftLengthString`, as a COTS shaft's |
+| Name | `<length> <partName>`, e.g. `3 in. Rounded Hex Shaft (WCP 1/2 in.)`; length from `shaftLengthString` (inches to 3 places, or mm to 1) | `<length> <type> Shaft`, e.g. `3 in. Hex Shaft`, or `3 in. HXL Tube`; length from `shaftLengthString`, as a COTS shaft's |
 | Material | the entry's | Aluminum - 6061 |
 | Appearance | the entry's | black, or medium gray for UltraHex, MAXSpline, and SplineXS |
 | Vendor | the entry's | (none) |
@@ -101,7 +97,7 @@ Holes get std's hole attributes (they're made by std's `hole`).
    1. Sets Preset shaft, Factory grooved, and Factory end from a COTS shaft's table entry (`isPresetShaft`,
       `isFactoryGrooved`, `isFactoryEnd`).
       `withShaft`: sets the unit system from the program, and copies a COTS shaft's profile (`shaftType`, `hexType`,
-      `hexSize`, `splineType`, `predrilledHoleDiameter`) into the definition, so the precondition shows what suits it.
+      `hexSize`, `splineType`, `hxlInside`, `predrilledHoleDiameter`) into the definition, so the precondition shows what suits it.
       A preset length sets the extrude: Blind, its length, one way. A shaft with factory features isn't mirrored.
    2. When the feature is created: sketches the profile and runs std's extrude editing logic on it
       (`stdNewExtrudeEditLogic`), which points the extrude at what it's up to and sets the merge scope.
@@ -115,7 +111,8 @@ Holes get std's hole attributes (they're made by std's `hole`).
       Unknown parameter unitSystem"), and keeps none of it. `fs-eval-features.test.ts` checks the result's keys.
 3. **Body**:
    1. `withShaft` again, then the profile is sketched at the location (`createShaftProfile`: a hexagon, or a spline's
-      outside profile, plus its inside profile for tube splines or a predrilled hole for a solid one).
+      outside profile, plus its inside profile for tube splines or a predrilled hole for a solid one, or HXL's
+      outside and the hex inside it).
    2. Std's `extrude` runs as a subfeature on it, at the top level id, so its manipulators and merge scope work.
    3. `verifyFlatEnds` checks both caps are planar.
    4. With Mirror shaft, the mirror plane is taken from the chosen end (`getMirrorPlane`), before the ends change.
@@ -175,6 +172,21 @@ in blue, then rethrow (std's errors) or throw their own. COTS length problems ar
 | `cutFactoryFeatures` | Std's `hole` subfeature for a factory tapped end | Shows the shaft in blue, and rethrows. |
 | `cutShaft` | Cutting a groove or captive tool | Shows the shaft in blue, and throws its end's error (above). |
 | `robotShaftEditLogic` | Sketching the profile for std's extrude editing logic | A guard: with no location yet, std's editing logic runs without a profile. |
+
+## HXL tube
+
+Its sizes are from WCP's HexTube Stock drawing (`https://wcproducts.info/files/frc/drawings/Web-HexTube Stock.pdf`,
+2026-11-20): 1.124 in. across its flats, its corners on a 1.249 in. circle (1.250 in. on the drawing), 47 in. long, and
+7005-T5 aluminum or polycarbonate. Its inside corners are sharp here, and slightly rounded on the drawing. 7005 is taken
+as 2.78 g/cm³, at which each weighs, against what WCP lists:
+
+| Part number | Inside | Material | Weight | WCP's |
+| --- | --- | --- | --- | --- |
+| WCP-2063 | 7/8 in. | Aluminum | 2.004 lb | 1.960 lb |
+| WCP-2022 | 1 in. | Aluminum | 1.046 lb | 1.032 lb |
+| WCP-2062 | 1-1/16 in. | Aluminum | 0.519 lb | 0.530 lb |
+| WCP-2185 | 7/8 in. | Polycarbonate | 0.865 lb | 0.864 lb |
+| WCP-2094 | 1 in. | Polycarbonate | 0.452 lb | 0.455 lb |
 
 ## Issues found
 

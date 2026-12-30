@@ -1,19 +1,23 @@
+import { Program } from "@backend/features/library/program";
 import { Text } from "@mantine/core";
+import { offeredVendorParameter } from "@backend/features/teams/vendor-policy";
 import { type ReactNode } from "react";
 import {
     type ConfigurationParameter,
     ParameterType,
     type Selection
 } from "@backend/features/configurations/contract";
-import { Program } from "@backend/features/auto-assembly/catalog";
 import {
     FastenerMode,
+    FastenerType,
+    SelectionMode,
     StopCondition
 } from "@backend/features/auto-assembly/contract";
 import {
     FastenerKind,
     isCountersunk,
     partVendors,
+    studioOf,
     StudioInput
 } from "@backend/features/auto-assembly/studios";
 import { ParameterInput } from "../../../components/parameter-input";
@@ -37,10 +41,34 @@ import {
     ParameterGroup
 } from "../../../components/parameter-group";
 import { m } from "../../../paraglide/messages";
+import { useUiState } from "../../../lib/ui-state";
 
 interface FormInputRowProps {
     id: FormInput;
     settled: SettledChoices;
+}
+
+/** On a rivet run, Select by updates existing rivets. */
+function shownParameter(
+    id: FormInput,
+    settled: SettledChoices
+): ConfigurationParameter {
+    const parameter = formParameter(id);
+    if (
+        id !== FormInput.SELECT_BY ||
+        settled.fastener !== FastenerType.RIVET ||
+        parameter.type !== ParameterType.ENUM
+    ) {
+        return parameter;
+    }
+    return {
+        ...parameter,
+        options: parameter.options.map((option) =>
+            option.id === SelectionMode.SCREWS
+                ? { ...option, name: m.autoAssemblyRivets() }
+                : option
+        )
+    };
 }
 
 /** One of Auto Assembly's own parameters. */
@@ -49,7 +77,7 @@ export function FormInputRow(props: FormInputRowProps): ReactNode {
     const setForm = useAutoAssemblyStore((state) => state.setForm);
     return (
         <ParameterInput
-            parameter={formParameter(id)}
+            parameter={shownParameter(id, settled)}
             value={settled.form[id]}
             selection={settled.form}
             parameters={FORM_PARAMETERS}
@@ -66,19 +94,20 @@ interface FastenerOptionsFormProps {
 }
 
 /**
- * Which fastener goes in each hole, in a `ParameterGrid`: the screw, where an
- * automatic screw stops, then a group for each washer and the nut.
+ * Which fastener goes in each hole, in a `ParameterGrid`: a rivet, or the
+ * screw, where an automatic screw stops, then a group for each washer and the
+ * nut.
  */
 export function FastenerOptionsForm(
     props: FastenerOptionsFormProps
 ): ReactNode {
     const { settled, problem, isChecking } = props;
-    const isFtc = settled.form[FormInput.PROGRAM] === Program.FTC;
+    const isFtc = useUiState((state) => state.program) === Program.FTC;
+    const isRivet = settled.fastener === FastenerType.RIVET;
 
     return (
         <>
             <ParameterGroup title={m.autoAssemblyFastener()}>
-                <FormInputRow id={FormInput.PROGRAM} settled={settled} />
                 {isFtc ? (
                     <FullWidthRow>
                         <Text size="sm" c={StatusColor.DIMMED}>
@@ -86,10 +115,22 @@ export function FastenerOptionsForm(
                         </Text>
                     </FullWidthRow>
                 ) : (
-                    <ScrewInputs settled={settled} />
+                    <>
+                        {settled.rivet && (
+                            <FormInputRow
+                                id={FormInput.FASTENER}
+                                settled={settled}
+                            />
+                        )}
+                        {isRivet ? (
+                            <RivetInputs settled={settled} />
+                        ) : (
+                            <ScrewInputs settled={settled} />
+                        )}
+                    </>
                 )}
             </ParameterGroup>
-            {!isFtc && (
+            {!isFtc && !isRivet && (
                 <>
                     {settled.mode === FastenerMode.AUTOMATIC && (
                         <StopGroup
@@ -123,6 +164,28 @@ export function FastenerOptionsForm(
     );
 }
 
+interface SizingInputProps {
+    inputId: string;
+    settled: SettledChoices;
+}
+
+function SizingInput(props: SizingInputProps): ReactNode {
+    const { inputId, settled } = props;
+    const setMode = useAutoAssemblyStore((state) => state.setMode);
+    return (
+        <ParameterInput
+            inputId={inputId}
+            parameter={SIZING_PARAMETER}
+            value={settled.mode}
+            selection={{ [SIZING_PARAMETER.id]: settled.mode }}
+            parameters={[SIZING_PARAMETER]}
+            onValueChange={(value) =>
+                value !== undefined && setMode(value as FastenerMode)
+            }
+        />
+    );
+}
+
 interface ScrewInputsProps {
     settled: SettledChoices;
 }
@@ -135,7 +198,6 @@ interface ScrewInputsProps {
 function ScrewInputs(props: ScrewInputsProps): ReactNode {
     const { settled } = props;
     const setScrew = useAutoAssemblyStore((state) => state.setScrew);
-    const setMode = useAutoAssemblyStore((state) => state.setMode);
 
     const { parameters } = settled.set.studios[FastenerKind.SCREW];
     const selection: Selection = { ...settled.screw };
@@ -144,17 +206,10 @@ function ScrewInputs(props: ScrewInputsProps): ReactNode {
         <>
             {parameters.map((parameter) => {
                 const sizing = parameter.id === StudioInput.LENGTH && (
-                    <ParameterInput
+                    <SizingInput
                         key={SIZING_PARAMETER.id}
                         inputId="screw-sizing"
-                        parameter={SIZING_PARAMETER}
-                        value={settled.mode}
-                        selection={{ [SIZING_PARAMETER.id]: settled.mode }}
-                        parameters={[SIZING_PARAMETER]}
-                        onValueChange={(value) =>
-                            value !== undefined &&
-                            setMode(value as FastenerMode)
-                        }
+                        settled={settled}
                     />
                 );
                 if (
@@ -164,12 +219,19 @@ function ScrewInputs(props: ScrewInputsProps): ReactNode {
                 ) {
                     return sizing;
                 }
+                const shown =
+                    parameter.id === StudioInput.VENDOR
+                        ? offeredVendorParameter(parameter, settled.generic)
+                        : parameter;
+                if (!shown) {
+                    return sizing;
+                }
                 return [
                     sizing,
                     <ParameterInput
                         key={parameter.id}
                         inputId={`screw-${parameter.id}`}
-                        parameter={parameter}
+                        parameter={shown}
                         value={selection[parameter.id]}
                         selection={selection}
                         parameters={parameters}
@@ -178,6 +240,52 @@ function ScrewInputs(props: ScrewInputsProps): ReactNode {
                         }
                     />
                 ];
+            })}
+        </>
+    );
+}
+
+interface RivetInputsProps {
+    settled: SettledChoices;
+}
+
+/** The rivet studio's inputs, with Sizing in place of its Grip, which shows only when sized by hand. */
+function RivetInputs(props: RivetInputsProps): ReactNode {
+    const { settled } = props;
+    const setRivet = useAutoAssemblyStore((state) => state.setRivet);
+
+    const { parameters } = studioOf(settled.set, FastenerKind.RIVET);
+    const selection: Selection = { ...settled.rivet };
+
+    return (
+        <>
+            {parameters.map((parameter) => {
+                const input = (
+                    <ParameterInput
+                        key={parameter.id}
+                        inputId={`rivet-${parameter.id}`}
+                        parameter={parameter}
+                        value={selection[parameter.id]}
+                        selection={selection}
+                        parameters={parameters}
+                        onValueChange={(value) =>
+                            value !== undefined && setRivet(parameter.id, value)
+                        }
+                    />
+                );
+                if (parameter.id !== StudioInput.GRIP) {
+                    return input;
+                }
+                const sizing = (
+                    <SizingInput
+                        key={SIZING_PARAMETER.id}
+                        inputId="rivet-sizing"
+                        settled={settled}
+                    />
+                );
+                return settled.mode === FastenerMode.AUTOMATIC
+                    ? sizing
+                    : [sizing, input];
             })}
         </>
     );
@@ -217,14 +325,16 @@ function PartGroup(props: PartGroupProps): ReactNode {
             return [];
         }
         const vendors = partVendors(settled.set, kind, settled.screw.size);
-        return [
+        const allowed = offeredVendorParameter(
             {
                 ...parameter,
                 options: parameter.options.filter((option) =>
                     vendors.includes(option.id)
                 )
-            }
-        ];
+            },
+            settled.generic
+        );
+        return allowed ? [allowed] : [];
     });
 
     return (

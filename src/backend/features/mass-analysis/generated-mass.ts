@@ -1,10 +1,11 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, inArray, isNotNull } from "drizzle-orm";
 import { type Db } from "../../db/client";
 import { chunkForInArray } from "../../db/chunk";
 import { insertables } from "../../db/schema";
 import { DEFAULT_CONFIGURATION_KEY } from "../configurations/contract";
 import {
     normalizeSelection,
+    propertySelection,
     toKey,
     toSelection
 } from "../configurations/selection";
@@ -63,7 +64,7 @@ export async function withGeneratedMasses(
             .from(insertables)
             .where(
                 and(
-                    eq(insertables.isGenerated, true),
+                    isNotNull(insertables.partSet),
                     inArray(insertables.elementId, chunk)
                 )
             );
@@ -86,11 +87,15 @@ export async function withGeneratedMasses(
             const studio = studios.get(insertableId);
             if (studio === undefined) return;
             const { parameters } = studio;
+            // A color can't change the mass, and the load renders each record at the default one
             const key = configuration
                 ? toKey(
-                      normalizeSelection(
-                          toSelection(
-                              decodeConfiguration(configuration),
+                      propertySelection(
+                          normalizeSelection(
+                              toSelection(
+                                  decodeConfiguration(configuration),
+                                  parameters
+                              ),
                               parameters
                           ),
                           parameters

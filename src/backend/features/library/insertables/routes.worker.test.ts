@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { configurations, insertables } from "../../../db/schema";
+import { configurations, insertables, libraries } from "../../../db/schema";
+import { featureScripts } from "../../featurescripts/schema";
 import { dailyConfigurationMetrics } from "../../analytics/schema";
 import { UseSource } from "../../analytics/usage";
 import { ElementType } from "../../../lib/onshape/element-type";
@@ -228,6 +229,50 @@ describe("insertable routes", () => {
         );
     });
 
+    it("POST /suggested-featurescript links a released FeatureScript, clears it, and refuses one not released", async () => {
+        await seedPartStudio(db);
+        await db.insert(featureScripts).values({
+            id: "spacer",
+            elementId: "e-spacer",
+            sourceDocumentId: "backend",
+            sourceVersionId: "v-1",
+            sourceElementId: "b-spacer",
+            microversionId: "mv-spacer",
+            featureType: "robotSpacer",
+            name: "Robot spacer",
+            description: "Generate spacers."
+        });
+        const suggest = (featureScriptId: string | null) =>
+            createTestApp().request(
+                `/api/suggested-featurescript/library/${TEST_LIBRARY_ID}/insertable/${TEST_PART_STUDIO_ID}`,
+                jsonRequest("POST", { featureScriptId }),
+                env
+            );
+        const cacheVersion = async () =>
+            (
+                await db
+                    .select({ cacheVersion: libraries.cacheVersion })
+                    .from(libraries)
+                    .where(eq(libraries.id, TEST_LIBRARY_ID))
+                    .get()
+            )?.cacheVersion;
+        const before = await cacheVersion();
+
+        expect((await suggest("spacer")).status).toBe(200);
+        expect((await readInsertable(db))?.suggestedFeatureScriptId).toBe(
+            "spacer"
+        );
+        expect(await cacheVersion()).toBeGreaterThan(before ?? 0);
+
+        expect((await suggest("unreleased")).status).toBe(400);
+        expect((await readInsertable(db))?.suggestedFeatureScriptId).toBe(
+            "spacer"
+        );
+
+        expect((await suggest(null)).status).toBe(200);
+        expect((await readInsertable(db))?.suggestedFeatureScriptId).toBeNull();
+    });
+
     it("POST /indexing applies a switch and exclusions in one reindex", async () => {
         await seedPartStudio(db);
         await db.insert(configurations).values({
@@ -255,7 +300,10 @@ describe("insertable routes", () => {
     });
 
     it("refuses to toggle fasten for a generated part", async () => {
-        await seedPartStudio(db, { isGenerated: true });
+        await seedPartStudio(db, {
+            partSet: "fasteners",
+            studioKey: "screw"
+        });
 
         const res = await createTestApp().request(
             `/api/toggle-insert-and-fasten/library/${TEST_LIBRARY_ID}/insertable/${TEST_PART_STUDIO_ID}`,
@@ -276,7 +324,7 @@ describe("insertable routes", () => {
             jsonRequest("POST", {
                 targetPath,
                 configuration: undefined,
-                isFavorite: false,
+                isSaved: false,
                 isQuickInsert: false
             }),
             env
@@ -305,7 +353,7 @@ describe("insertable routes", () => {
             jsonRequest("POST", {
                 targetPath,
                 configuration: undefined,
-                isFavorite: false,
+                isSaved: false,
                 isQuickInsert: false,
                 source: UseSource.GROUP_SEARCH
             }),
@@ -325,7 +373,7 @@ describe("insertable routes", () => {
             `/api/add-to-part-studio/insertable/${TEST_PART_STUDIO_ID}`,
             jsonRequest("POST", {
                 targetPath,
-                isFavorite: false,
+                isSaved: false,
                 isQuickInsert: false,
                 source: UseSource.UNKNOWN
             }),
@@ -346,7 +394,7 @@ describe("insertable routes", () => {
             `/api/add-to-part-studio/insertable/${TEST_PART_STUDIO_ID}`,
             jsonRequest("POST", {
                 targetPath,
-                isFavorite: false,
+                isSaved: false,
                 isQuickInsert: false
             }),
             env
@@ -409,7 +457,7 @@ describe("insertable routes", () => {
             jsonRequest("POST", {
                 targetPath,
                 configuration: undefined,
-                isFavorite: false,
+                isSaved: false,
                 isQuickInsert: false
             }),
             env
@@ -429,7 +477,7 @@ describe("insertable routes", () => {
                 targetPath,
                 configuration: undefined,
                 fasten: false,
-                isFavorite: false,
+                isSaved: false,
                 isQuickInsert: false
             }),
             env
@@ -638,7 +686,7 @@ describe("insertable routes", () => {
                 targetPath,
                 configuration: undefined,
                 fasten,
-                isFavorite: false,
+                isSaved: false,
                 isQuickInsert: false
             }),
             env
@@ -976,7 +1024,7 @@ describe("insertable routes", () => {
         await seedPartStudio(db);
         await db
             .update(insertables)
-            .set({ isGenerated: true })
+            .set({ partSet: "fasteners", studioKey: "screw" })
             .where(eq(insertables.id, TEST_PART_STUDIO_ID));
         const getParts = vi.spyOn(PartsEndpoints, "getParts");
 

@@ -1,13 +1,8 @@
-import { Box, Center, Group, Text } from "@mantine/core";
+import { Box, Center, Group, Text, ThemeIcon } from "@mantine/core";
 import { type ReactNode } from "react";
 import { useNeedsSignIn } from "../features/auth/access-level";
 import { useHasRoom } from "../lib/layout";
-import {
-    FontWeight,
-    IconSize,
-    maskedImage,
-    PrimaryColor
-} from "../lib/style-constants";
+import { FontWeight, IconSize, maskedImage } from "../lib/style-constants";
 
 import frcDesignBook from "/frc-design-book.svg";
 
@@ -17,33 +12,39 @@ const FRC_DESIGN_URL = "https://frcdesign.org";
 /** The book's share of the tile it sits on. */
 const BOOK_SCALE = 2 / 3;
 
-interface AppBrandMarkProps {
+interface BrandTileProps {
+    /** An svg's url. */
+    mark: string;
+    /** The mark's share of the tile. */
+    scale: number;
     /** @default IconSize.CONTROL */
     size?: IconSize;
 }
 
-/** The app's mark: its book on a tile in the library's color. */
-export function AppBrandMark(props: AppBrandMarkProps): ReactNode {
-    const { size = IconSize.CONTROL } = props;
+/** A mark on a tile in the page's color. */
+export function BrandTile(props: BrandTileProps): ReactNode {
+    const { mark, scale, size = IconSize.CONTROL } = props;
 
     return (
-        <Center
-            w={size}
-            h={size}
-            bg={PrimaryColor.FILLED}
+        <ThemeIcon
+            size={size}
+            radius="sm"
+            variant="filled"
             // The contrast color flips to black on lighter libraries.
-            c="white"
-            bdrs="sm"
+            autoContrast={false}
         >
-            {/* Masked, not drawn, so the book takes the color above rather
-                than the gray in the file. */}
-            <Box
-                w={size * BOOK_SCALE}
-                h={size * BOOK_SCALE}
-                style={maskedImage(frcDesignBook)}
-            />
-        </Center>
+            {/* Masked, not drawn, so the mark takes the color above rather
+                than the file's. */}
+            <Box w={size * scale} h={size * scale} style={maskedImage(mark)} />
+        </ThemeIcon>
     );
+}
+
+type AppBrandMarkProps = Pick<BrandTileProps, "size">;
+
+/** The app's mark: its book. */
+export function AppBrandMark(props: AppBrandMarkProps): ReactNode {
+    return <BrandTile mark={frcDesignBook} scale={BOOK_SCALE} {...props} />;
 }
 
 /**

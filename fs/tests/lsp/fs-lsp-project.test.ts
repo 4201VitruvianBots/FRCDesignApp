@@ -297,6 +297,8 @@ describe("project", () => {
                 "        for (var item in definition.items) { if (item.on) { } }\n" +
                 "    }\n    {\n" +
                 "        if (definition.flag == true) { }\n" +
+                "        const chained = definition.a ? 1 : definition.b ? 2 : 3;\n" +
+                '        const fine = [definition.a ? 1 : (definition.b ? 2 : 3), definition.a ? definition.b ? 1 : 2 : 3, { "k" : definition.a ? 1 : 2 }];\n' +
                 "    });\n"
         );
         const linted = project.module(path)!;
@@ -304,6 +306,8 @@ describe("project", () => {
         expect(problems).toContainEqual(["precondition", "SIZES"]);
         expect(problems.some(([c, text]) => c === "precondition" && text !== "SIZES")).toBe(false);
         expect(problems).toContainEqual(["boolean-comparison", "== true"]);
+        const chained = linted.parsed.source.indexOf("definition.b ? 2 : 3;") + "definition.b ".length;
+        expect(project.check(linted).filter((p) => p.code === "chained-ternary").map((p) => p.start)).toEqual([chained]);
     });
 
     it("length bounds have inch and millimeter defaults", () => {
@@ -683,7 +687,9 @@ describe("project", () => {
     it("duplicate top-level symbols", () => {
         write(
             "core/shapes.fs",
-            "FeatureScript 2909;\nexport const SIZE = 1;\nexport function area(x is number) returns number { return x; }\n"
+            "FeatureScript 2909;\nexport const SIZE = 1;\nexport function area(x is number) returns number { return x; }\n" +
+                "export const libraryPart = defineFeature(function(context is Context, id is Id, definition is map)\n" +
+                "    precondition {}\n    {});\n"
         );
         const path = write(
             "feature2.fs",
@@ -696,7 +702,9 @@ describe("project", () => {
                 // Overloads, std names common.fs doesn't export, and std enum members are fine
                 "function area(x is string) returns string { return x; }\n" +
                 "enum TransformType { ONE }\n" +
-                "const BLACK = 3;\n"
+                "const BLACK = 3;\n" +
+                // A feature is a constant, so a function can't share its name
+                "function libraryPart(x is number) returns number { return x; }\n"
         );
         const source = project.module(path)!.parsed.source;
         const problems = codes(project.check(project.module(path)!), "duplicate-symbol");
@@ -705,7 +713,8 @@ describe("project", () => {
         ).toEqual([
             ["LENGTH_BOUNDS", "the std library (valueBounds.fs)"],
             ["SIZE", "core/shapes.fs"],
-            ["WIDTH", "this file (line 6)"]
+            ["WIDTH", "this file (line 6)"],
+            ["libraryPart", "core/shapes.fs"]
         ]);
     });
 
@@ -1187,7 +1196,10 @@ describe("project", () => {
             `FeatureScript 2909;\n${STD}\nexport function declarePart(context is Context) {}\n` +
                 "export predicate simplificationPredicate(definition is map)\n{\n" +
                 '    annotation { "Name" : "Allow simplification", "Default" : true }\n' +
-                "    definition.allowSimplification is boolean;\n}\n"
+                "    definition.allowSimplification is boolean;\n}\n" +
+                "export predicate showPreviewPredicate(definition is map)\n{\n" +
+                '    annotation { "Name" : "Show preview" }\n' +
+                "    definition.showPreview is boolean;\n}\n"
         );
         write(
             "core/helper.fs",
@@ -1208,11 +1220,17 @@ describe("project", () => {
         expect(
             feature(
                 ', "Auto Assembly" : true, "Simplification" : true',
-                "        simplificationPredicate(definition);\n",
+                "        simplificationPredicate(definition);\n        showPreviewPredicate(definition);\n",
                 "        place(context);\n"
             )
         ).toEqual([]);
-        expect(feature("", "        simplificationPredicate(definition);\n", "        place(context);\n")).toEqual([
+        // Every feature which declares parts previews them
+        expect(feature(', "Auto Assembly" : true', "", "        place(context);\n")).toEqual([
+            "The feature declares parts, so its precondition needs Show preview (showPreviewPredicate, from " +
+                "core/autoAssembly.fs)."
+        ]);
+        const both = "        simplificationPredicate(definition);\n        showPreviewPredicate(definition);\n";
+        expect(feature("", both, "        place(context);\n")).toEqual([
             'The feature declares parts, so its annotation needs "Auto Assembly" : true, for FRCDesignApp to show it.',
             'The feature allows simplification, so its annotation needs "Simplification" : true, for FRCDesignApp to ' +
                 "show it."

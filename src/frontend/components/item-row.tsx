@@ -1,5 +1,5 @@
 import { Group, Stack, Table, Text } from "@mantine/core";
-import { PropsWithChildren, ReactNode } from "react";
+import { type MouseEvent, PropsWithChildren, ReactNode } from "react";
 import { meaningfulPartNumber } from "@backend/features/configurations/part-number";
 import { StatusColor } from "../lib/style-constants";
 import { AppContextMenu, MenuButton } from "./app-menu";
@@ -8,7 +8,7 @@ import { equalsIgnoreCase } from "@backend/lib/text";
 import { mergePositions, type Position } from "../lib/highlight";
 import styles from "../lib/styles.module.css";
 
-/** Not `SearchHit`: a favorites row fills this without a query. */
+/** Not `SearchHit`: a saved part's row fills this without a query. */
 export interface RowMatch {
     /** Where the query matched inside the row's title; empty when none ran. */
     positions: Position[];
@@ -22,7 +22,7 @@ export interface RowMatch {
 interface CardTitleProps {
     title: string;
     /** The row's `CardThumbnail`, which only the caller knows how to address. */
-    thumbnail: ReactNode;
+    thumbnail?: ReactNode;
     /** The configuration this row shows, and what a query underlined in it. */
     match?: RowMatch;
     /** Dims the text, for a row that cannot be acted on. */
@@ -133,7 +133,7 @@ interface ItemRowProps {
     left: ReactNode;
     /** Menu items shown on right-click and (when shown) via the "more" button. */
     menuItems: ReactNode;
-    onClick?: () => void;
+    onClick?: (event: MouseEvent) => void;
     /** The row's own controls, before its menu button: a quick action, a heart. */
     actions?: ReactNode;
     /** After the menu button, at the row's edge, e.g. an arrow. */

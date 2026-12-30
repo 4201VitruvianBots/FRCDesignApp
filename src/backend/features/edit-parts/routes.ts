@@ -104,8 +104,9 @@ async function findFastener(
         set &&
         Object.values(FastenerKind).find(
             (kind) =>
-                set.studios[kind].location.documentId === instance.documentId &&
-                set.studios[kind].location.elementId === instance.elementId
+                set.studios[kind]?.location.documentId ===
+                    instance.documentId &&
+                set.studios[kind]?.location.elementId === instance.elementId
         )
     );
 }
@@ -239,9 +240,11 @@ editPartsRoutes.post(
                     selection: parameters.length > 0 ? selection : undefined,
                     parameters,
                     // Not looked up: an edit starts from the assembly, not a list
-                    isFavorite: false,
+                    isSaved: false,
+                    fromList: false,
                     isQuickInsert: false,
                     source: UseSource.EDIT,
+                    targetDocumentId: assembly.documentId,
                     fasten: false,
                     fastenable: part.fastenInfo !== null,
                     preselected: false,

@@ -1,7 +1,6 @@
 /**
- * A part set's render source (`RenderSource`), which `fs release` writes beside its manifests as `<set>.render.json`:
- * every file building its studios reads, recorded while building each one's default, so a render from it anywhere
- * builds what this release built.
+ * A part set's render source (`RenderSource`), which its release record holds: every file building its studios reads,
+ * recorded while building each one's default, so a render from it anywhere builds what this release built.
  */
 
 import { loadGeometryKernel } from "../eval/geometry-node.ts";
@@ -12,11 +11,6 @@ import { relativeTo } from "../util/path.ts";
 import type { Config, PartSet } from "./config.ts";
 import { partSetStudios } from "./render.ts";
 import { buildStudio, configuration, type RenderSource } from "./render-part.ts";
-
-/** The tab a part set's render source is released to. */
-export function renderSourceTab(partSet: PartSet): string {
-    return `${partSet.name}.render.json`;
-}
 
 /** Node's files, noting every file read. */
 class RecordingFiles implements Files {
@@ -53,12 +47,22 @@ export async function renderSource(config: Config, partSet: PartSet, release: st
             studio: JSON.parse(JSON.stringify(ref.studio))
         };
     }
+    return { release, ...packed(config, files), studios };
+}
+
+/** A module, from the repo root, and all it imports, to call it anywhere. */
+export async function sourcesOf(config: Config, module: string): Promise<Omit<RenderSource, "release" | "studios">> {
+    await loadGeometryKernel();
+    const files = new RecordingFiles();
+    new Evaluator(files, config.root, { geometry: true }).eval("true", `${config.root}/${module}`);
+    return packed(config, files);
+}
+
+function packed(config: Config, files: RecordingFiles): Omit<RenderSource, "release" | "studios"> {
     const read = [...files.read].map((path) => relativeTo(path, config.root)).sort();
     return {
-        release,
         codeDir: relativeTo(config.codeDir, config.root),
         stdDir: relativeTo(config.stdDir, config.root),
-        files: Object.fromEntries(read.filter((path) => path !== "fs.toml").map((path) => [path, nodeFiles.readText(`${config.root}/${path}`)])),
-        studios
+        files: Object.fromEntries(read.filter((path) => path !== "fs.toml").map((path) => [path, nodeFiles.readText(`${config.root}/${path}`)]))
     };
 }

@@ -1,0 +1,27 @@
+Generated from elevatorBlocks.fs by `fs gen` -- DO NOT EDIT
+
+Elevator block
+==============
+An elevator block.
+FeatureScript by Alex Kempen.
+
+Dialog
+    Vendor: WCP | REV | SDS | ThriftyBot
+    Type:
+        | Belt in tube
+        | Alignment pin
+        | Plate
+        | Inline
+        | Inline clamping
+        | Clamping
+        | Corner
+        | Bearing block
+        | MAXLift face mount
+        | MAXLift end mount
+    Pulley type: Smooth | Toothed | None | None
+    Hardstop: WCP | Custom | None | None
+    Bearing size: 1/2 in | 5/8 in | 3/4 in | None
+    Spacer length: Long | Short | None
+    Tube plug: Yes | No | None
+    Version: V2 | V1 | None
+    Mounting hardware: No | Yes | None

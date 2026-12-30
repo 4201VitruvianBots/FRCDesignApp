@@ -1,4 +1,4 @@
-import { Group, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Alert, Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import { EyeSlashIcon } from "@phosphor-icons/react";
 import { type ReactNode } from "react";
 import {
@@ -11,7 +11,7 @@ import {
 } from "../../../components/app-hover-bubble";
 import { AppIcon } from "../../../components/app-icon";
 import { StatusIcon } from "../../../components/status-icon";
-import { Status, statusWash } from "../../../lib/status";
+import { Status, STATUS_COLOR } from "../../../lib/status";
 import { SectionId } from "../../../lib/ui-state";
 import { InfoTooltip } from "../../../components/info-tooltip";
 import {
@@ -35,8 +35,8 @@ function problemLabel(problem: FeatureScriptProblem): string {
             return m.featureScriptsProblemNoExample();
         case FeatureScriptProblem.NO_ICON:
             return m.featureScriptsProblemNoIcon();
-        case FeatureScriptProblem.LOAD_FAILED:
-            return m.featureScriptsProblemLoadFailed();
+        case FeatureScriptProblem.NO_CATEGORY:
+            return m.featureScriptsProblemNoCategory();
     }
 }
 
@@ -48,19 +48,13 @@ function problemTip(
         case FeatureScriptProblem.NO_EXAMPLE:
             return m.featureScriptsProblemNoExampleTip({ name: feature.name });
         case FeatureScriptProblem.NO_ICON:
-            return m.featureScriptsProblemNoIconTip({ name: feature.name });
-        case FeatureScriptProblem.LOAD_FAILED:
-            return m.featureScriptsProblemLoadFailedTip();
+            return m.featureScriptsProblemNoIconTip();
+        case FeatureScriptProblem.NO_CATEGORY:
+            return m.featureScriptsProblemNoCategoryTip();
     }
 }
 
-function problemStatus(problem: FeatureScriptProblem): Status {
-    return problem === FeatureScriptProblem.LOAD_FAILED
-        ? Status.ERROR
-        : Status.WARNING;
-}
-
-/** The worst of its problems; a hidden one shows that it is hidden first, as a part's card does. */
+/** Whether it has problems; a hidden one shows that it is hidden first, as a part's card does. */
 function StatusTarget(props: { feature: FeatureScriptOut; size: IconSize }) {
     const { feature, size } = props;
     if (!feature.isVisible) {
@@ -72,12 +66,8 @@ function StatusTarget(props: { feature: FeatureScriptOut; size: IconSize }) {
             />
         );
     }
-    const statuses = feature.problems.map(problemStatus);
-    const status = statuses.includes(Status.ERROR)
-        ? Status.ERROR
-        : statuses.includes(Status.WARNING)
-          ? Status.WARNING
-          : Status.SUCCESS;
+    const status =
+        feature.problems.length > 0 ? Status.WARNING : Status.SUCCESS;
     return <StatusIcon status={status} size={size} raised={false} />;
 }
 
@@ -86,23 +76,22 @@ interface ProblemCalloutProps {
     feature: FeatureScriptOut;
 }
 
-/** As a part's build issue is drawn: a tinted box, its icon, its title, and why on hover. */
+/** As a part's build issue is drawn: its icon, its title, and why on hover. */
 function ProblemCallout(props: ProblemCalloutProps): ReactNode {
     const { problem, feature } = props;
-    const status = problemStatus(problem);
+    // Each problem leaves the feature working, so none is an error
+    const status = Status.WARNING;
     return (
-        <Group
-            gap="xs"
-            wrap="nowrap"
-            align="flex-start"
-            p="xs"
-            bg={statusWash(status)}
-            bdrs="sm"
+        <Alert
+            color={STATUS_COLOR[status]}
+            size="sm"
+            icon={<StatusIcon status={status} raised={false} />}
         >
-            <StatusIcon status={status} raised={false} />
-            <Text flex={1}>{problemLabel(problem)}</Text>
-            <InfoTooltip label={problemTip(problem, feature)} />
-        </Group>
+            <Group gap="xs" wrap="nowrap" align="flex-start">
+                <Text flex={1}>{problemLabel(problem)}</Text>
+                <InfoTooltip label={problemTip(problem, feature)} />
+            </Group>
+        </Alert>
     );
 }
 
@@ -113,7 +102,7 @@ interface UsageStatsProps {
 /** Mounted only while Usage is open, so the stats are fetched only then. */
 function UsageStats(props: UsageStatsProps): ReactNode {
     const stats = useFeatureScriptStatsQuery();
-    // Absent from a loaded answer means nobody has added or favorited it yet.
+    // Absent from a loaded answer means nobody has added or saved it yet.
     const feature =
         stats.data &&
         (stats.data[props.featureId] ?? { adds: 0, users: 0, favorites: 0 });
@@ -122,7 +111,7 @@ function UsageStats(props: UsageStatsProps): ReactNode {
             <Stat label={m.featureScriptsAdds()} value={feature?.adds} />
             <Stat label={m.featureScriptsUsers()} value={feature?.users} />
             <Stat
-                label={m.featureScriptsFavoritesCount()}
+                label={m.featureScriptsSavesCount()}
                 value={feature?.favorites}
             />
         </SimpleGrid>

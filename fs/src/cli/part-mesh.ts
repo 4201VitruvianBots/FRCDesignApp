@@ -6,25 +6,21 @@
  */
 
 import type { Value } from "../eval/values.ts";
-import {
-    edgePolyline,
-    faceMesh,
-    meshShape,
-    norm,
-    occ,
-    shapeBounds,
-    sub,
-    subshapes,
-    toPlain,
-    volumeProperties,
-    type Body,
-    type GeometryModel,
-    type Vec3
-} from "../eval/geometry.ts";
+import { toPlain, type Body, type GeometryModel, type Shown } from "../eval/geometry.ts";
+import type { FaceMesh, Solids } from "../eval/solids.ts";
+import { norm, sub, unit, type Vec3 } from "../eval/vectors.ts";
+import type { CosmeticThread } from "./cosmetic-thread.ts";
 
 export type Color = [number, number, number, number];
 
 export const DEFAULT_COLOR: Color = [0.62, 0.64, 0.68, 1];
+/** The colors of a run's parts that have none of their own, in turn: Mantine's, lighter than a preview's blue. */
+export const RUN_COLORS: readonly Color[] = [
+    [0.65, 0.8, 1, 1],
+    [0.71, 0.64, 1, 1],
+    [0.4, 0.73, 0.87, 1],
+    [1, 0.53, 0.77, 1]
+];
 export const EDGE_COLOR: Color = [0.08, 0.09, 0.11, 1];
 
 export interface Primitive {
@@ -32,6 +28,8 @@ export interface Primitive {
     positions: number[];
     normals: number[];
     indices: number[];
+    /** Its faces' cosmetic thread */
+    thread?: CosmeticThread;
 }
 
 export interface MateConnector {
@@ -41,9 +39,18 @@ export interface MateConnector {
     zAxis: Vec3;
 }
 
+/** What a feature shows with its error or warning: translucent bodies and faces, and lines. */
+export interface Highlights {
+    primitives: Primitive[];
+    lines: { color: Color; edges: Vec3[][] }[];
+    /** Whether the part hides what's inside or behind it, rather than showing it through */
+    occluded?: boolean;
+}
+
 export interface PartMesh {
     primitives: Primitive[];
     edges: Vec3[][];
+    highlights?: Highlights | undefined;
     mateConnectors: MateConnector[];
     bounds: [Vec3, Vec3];
     metallic: number;
@@ -62,6 +69,10 @@ function partsOf(model: GeometryModel): Body[] {
     return parts;
 }
 
+function boundsOf(model: GeometryModel, parts: readonly Body[]): [Vec3, Vec3] {
+    return model.solids.bounds(parts.map((body) => body.shape!.solid!));
+}
+
 function mateConnectors(model: GeometryModel): MateConnector[] {
     return model.mateConnectors().map((body) => ({
         id: body.createdBy.slice(1).join(" + ") || body.createdBy[0]!,
@@ -71,65 +82,242 @@ function mateConnectors(model: GeometryModel): MateConnector[] {
     }));
 }
 
+/** Each face's cosmetic thread, as std's `addCosmeticThreadAttribute` sets it, by the face's transient id. */
+function cosmeticThreads(model: GeometryModel): Map<string, CosmeticThread> {
+    const found = new Map<string, CosmeticThread>();
+    for (const { entity, name, value } of model.attributes) {
+        if (name !== "cosmeticThreadAttribute") continue;
+        const data = toPlain(value) as {
+            threadOriginCoordSys: { coordSystem: { origin: Vec3; xAxis: Vec3; zAxis: Vec3 } };
+            threadPitch: number;
+            tappedDepth: number;
+        };
+        const { origin, xAxis, zAxis } = data.threadOriginCoordSys.coordSystem;
+        found.set(entity, { origin, axis: unit(zAxis), xAxis: unit(xAxis), pitch: data.threadPitch, depth: data.tappedDepth });
+    }
+    return found;
+}
+
+/** A tapped hole: where it starts, in meters, its axis into it, and its thread, as `#10-32`. */
+export interface TappedHole {
+    origin: Vec3;
+    axis: Vec3;
+    xAxis: Vec3;
+    thread: string;
+}
+
+/** The tapped holes marked on a model's faces, as std's Hole feature marks them. */
+export function tappedHoles(model: GeometryModel): TappedHole[] {
+    const threads = cosmeticThreads(model);
+    return model.attributes.flatMap(({ entity, value }) => {
+        const attribute = toPlain(value) as Record<string, unknown> | undefined;
+        const thread = threads.get(entity);
+        if (typeof attribute !== "object" || !attribute?.isTappedHole || !thread) return [];
+        return [{ origin: thread.origin, axis: thread.axis, xAxis: thread.xAxis, thread: String(attribute.tapSize) }];
+    });
+}
+
+/** A hole `markHolesAt` marked, in meters: where it opens, its axis into it, and the set assemblies mount on it by. */
+export interface MarkedHole {
+    set: string;
+    origin: Vec3;
+    axis: Vec3;
+    xAxis: Vec3;
+    length: number;
+    isBlind: boolean;
+}
+
+/** The holes `markHolesAt` (core/tappedHole.fs) marked on a model's faces, each once. */
+export function markedHoles(model: GeometryModel): MarkedHole[] {
+    const found = new Map<string, MarkedHole>();
+    for (const { name, value } of model.attributes) {
+        if (name !== "frcMarkedHole") continue;
+        const { start, length, blind, set } = toPlain(value) as {
+            start: { origin: Vec3; xAxis: Vec3; zAxis: Vec3 };
+            length: number;
+            blind: boolean;
+            set: string;
+        };
+        const hole = { set, origin: start.origin, axis: unit(start.zAxis), xAxis: unit(start.xAxis), length, isBlind: blind };
+        found.set(JSON.stringify(hole), hole);
+    }
+    return [...found.values()];
+}
+
 const METALS = ["steel", "aluminum", "aluminium", "brass", "bronze", "iron", "titanium", "zinc", "copper", "metal"];
 
-/** Meshes a built part's parts, within a deflection relative to its size (`quality` > 1 finer). */
-export function meshPart(model: GeometryModel, quality = 1): PartMesh {
-    const oc = occ();
+/** Triangles grouped by color and cosmetic thread. */
+class Primitives {
+    private readonly groups = new Map<string, Primitive>();
+
+    add(color: Color, { positions, normals, indices }: { [Key in keyof FaceMesh]: Iterable<number> }, thread?: CosmeticThread): void {
+        const added = [...indices];
+        if (!added.length) return;
+        const key = JSON.stringify([color, thread]);
+        const group = this.groups.get(key) ?? { color, positions: [], normals: [], indices: [], ...(thread && { thread }) };
+        this.groups.set(key, group);
+        const base = group.positions.length / 3;
+        for (const c of positions) group.positions.push(c);
+        for (const c of normals) group.normals.push(c);
+        for (const index of added) group.indices.push(index + base);
+    }
+
+    all(): Primitive[] {
+        return [...this.groups.values()];
+    }
+}
+
+/** A solid's edges, but seams and smooth edges between faces, which a drawing of the part doesn't show. */
+function drawnEdges(model: Pick<GeometryModel, "solids">, solid: number, deflection: number, quality: number): Vec3[][] {
+    return [...model.solids.edgeFaces(solid)].flatMap(([edge, [a, b]]) => {
+        if (a === undefined || b === undefined || a === b || model.solids.isSmooth(edge, a, b)) return [];
+        const polyline = model.solids.polyline(edge, deflection, 0.1 / quality);
+        return polyline.length >= 2 ? [polyline] : [];
+    });
+}
+
+const HIGHLIGHT_COLORS: Record<string, Color> = {
+    ERROR: [0.88, 0.12, 0.12, 0.6],
+    RED: [0.88, 0.12, 0.12, 0.6],
+    GREEN: [0.13, 0.66, 0.27, 0.35],
+    BLUE: [0.16, 0.42, 0.89, 0.85],
+    CYAN: [0.1, 0.68, 0.76, 0.35],
+    MAGENTA: [0.8, 0.2, 0.7, 0.35],
+    YELLOW: [0.92, 0.77, 0.1, 0.35],
+    BLACK: [0.1, 0.1, 0.12, 0.35],
+    ORANGE: [0.95, 0.5, 0.1, 0.35]
+};
+// Fine enough for a body of any size a part is
+const HIGHLIGHT_DEFLECTION = 5e-5;
+/** In meters, so that a long arc in a large plate looks round. */
+const LARGE_DEFLECTION = 1.2e-5;
+
+/**
+ * What a top level feature shows: its error entities, and every debug entity. Undefined with none. Points and mate
+ * connectors aren't drawn.
+ */
+export function highlightsOf(model: GeometryModel, feature: string): Highlights | undefined {
+    const errors = model.errorEntities.get(JSON.stringify([feature])) ?? [];
+    const inError = new Set(errors.map((each) => each.tid));
+    const shown = new Map([...errors, ...model.debugEntities.filter((each) => !inError.has(each.tid))].map((each) => [`${each.color} ${each.tid}`, each]));
+    const primitives = new Primitives();
+    const lines: Highlights["lines"] = [];
+    for (const each of shown.values()) addHighlight(model, each, primitives, lines);
+    const drawn = drawingOrder(primitives.all());
+    return drawn.length || lines.length ? { primitives: drawn, lines } : undefined;
+}
+
+/**
+ * The order to draw highlights' faces in, each over the last: errors last, to show through the part they're in, unless
+ * they enclose everything else (a bore bigger than its pulley), which would be hidden under them.
+ */
+function drawingOrder(primitives: Primitive[]): Primitive[] {
+    const isError = ({ color }: Primitive) => color.join() === HIGHLIGHT_COLORS.ERROR!.join();
+    const errors = primitives.filter(isError);
+    const others = primitives.filter((each) => !isError(each)).sort((a, b) => a.color[3] - b.color[3]);
+    if (!errors.length || !others.length) return [...others, ...errors];
+    const [outer, inner] = [boundsOfPrimitives(errors), boundsOfPrimitives(others)];
+    const encloses = outer.every(([min, max], axis) => min <= inner[axis]![0] && max >= inner[axis]![1]);
+    return encloses ? [...errors, ...others] : [...others, ...errors];
+}
+
+/** The least and most of each axis. */
+function boundsOfPrimitives(primitives: readonly Primitive[]): [number, number][] {
+    return [0, 1, 2].map((axis) => {
+        let [min, max] = [Infinity, -Infinity];
+        for (const { positions } of primitives) {
+            for (let i = axis; i < positions.length; i += 3) {
+                min = Math.min(min, positions[i]!);
+                max = Math.max(max, positions[i]!);
+            }
+        }
+        return [min, max];
+    });
+}
+
+function addHighlight(model: GeometryModel, { color: name, entity }: Shown, primitives: Primitives, lines: Highlights["lines"]): void {
+    const color = HIGHLIGHT_COLORS[name] ?? HIGHLIGHT_COLORS.RED!;
+    const addFace = (face: number) => {
+        const { points, triangles } = model.solids.faceTriangles(face);
+        const normals = points.flatMap((point) => model.solids.normal(face, point));
+        primitives.add(color, { positions: points.flat(), normals, indices: triangles.flat() });
+    };
+    const addEdges = (edges: Vec3[][]) => {
+        if (edges.length) lines.push({ color, edges });
+    };
+    const polylines = (edges: readonly number[]) => edges.map((edge) => model.solids.polyline(edge, HIGHLIGHT_DEFLECTION, 0.1)).filter((line) => line.length >= 2);
+    if ("kind" in entity) {
+        if (entity.kind === "FACE") addFace(entity.handle);
+        else if (entity.kind === "EDGE") addEdges(polylines([entity.handle]));
+        return;
+    }
+    const { shape } = entity;
+    if (shape?.solid !== undefined) {
+        for (const face of model.solids.mesh(shape.solid, HIGHLIGHT_DEFLECTION, 0.15).values()) primitives.add(color, face);
+        addEdges(drawnEdges(model, shape.solid, HIGHLIGHT_DEFLECTION, 1));
+    } else if (shape !== undefined) {
+        shape.faces.forEach(addFace);
+        addEdges(polylines(shape.edges));
+    }
+}
+
+/** What a failed feature shows of what went wrong, with no part. */
+export function highlightMesh(highlights: Highlights): PartMesh {
+    const points = [
+        ...highlights.primitives.flatMap(({ positions }) => Array.from({ length: positions.length / 3 }, (_, i): Vec3 => [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!])),
+        ...highlights.lines.flatMap(({ edges }) => edges.flat())
+    ];
+    const side = (pick: (a: number, b: number) => number): Vec3 => [0, 1, 2].map((axis) => points.reduce((found, point) => pick(found, point[axis]!), points[0]![axis]!)) as Vec3;
+    return { primitives: [], edges: [], highlights, mateConnectors: [], bounds: [side(Math.min), side(Math.max)], metallic: 0 };
+}
+
+/**
+ * Meshes a built part's parts, within a deflection relative to its size (`quality` > 1 finer). Fine enough to zoom into a
+ * preview's model. Parts without an appearance take `defaults` in turn.
+ */
+export function meshPart(model: GeometryModel, quality = 1, defaults: readonly Color[] = [DEFAULT_COLOR]): PartMesh {
     const parts = partsOf(model);
-    const bounds = shapeBounds(parts.map((body) => body.shape!));
-    const deflection = (norm(sub(bounds[1], bounds[0])) || 1e-3) * 0.0015 / quality;
-    const groups = new Map<string, Primitive>();
+    const bounds = boundsOf(model, parts);
+    const deflection = (norm(sub(bounds[1], bounds[0])) || 1e-3) * 0.00075 / quality;
+    const groups = new Primitives();
+    const threads = cosmeticThreads(model);
     const edges: Vec3[][] = [];
+    let uncolored = 0;
     for (const body of parts) {
-        const shape = body.shape!;
-        meshShape(shape, deflection, 0.3 / quality);
-        oc.BRepLib.EncodeRegularity_1(shape, 1e-3);
-        const bodyColor = colorOf(body.properties.get("APPEARANCE")) ?? DEFAULT_COLOR;
+        const solid = body.shape!.solid!;
+        const meshes = model.solids.mesh(solid, deflection, 0.15 / quality);
+        const bodyColor = colorOf(body.properties.get("APPEARANCE")) ?? defaults[uncolored++ % defaults.length]!;
         for (const tid of body.faces) {
             const color = colorOf(model.faceProperties.get(tid)?.get("APPEARANCE")) ?? bodyColor;
-            const { points, triangles, normals } = faceMesh(model.entities.get(tid)!.shape);
-            if (!triangles.length) continue;
-            const key = color.join(",");
-            const group = groups.get(key) ?? { color, positions: [], normals: [], indices: [] };
-            groups.set(key, group);
-            const base = group.positions.length / 3;
-            for (const p of points) group.positions.push(...p);
-            for (const n of normals) group.normals.push(...n);
-            for (const [a, b, c] of triangles) group.indices.push(a + base, b + base, c + base);
+            groups.add(color, meshes.get(model.entities.get(tid)!.handle)!, threads.get(tid));
         }
-        // Edges, but seams and smooth edges between faces, which a drawing of the part doesn't show
-        const seams: ReturnType<typeof oc.TopoDS.Edge_1>[] = [];
-        const facesOfEdges: [ReturnType<typeof oc.TopoDS.Edge_1>, ReturnType<typeof oc.TopoDS.Face_1>][] = [];
-        for (const tid of body.faces) {
-            const face = oc.TopoDS.Face_1(model.entities.get(tid)!.shape);
-            for (const piece of subshapes(face, "EDGE")) {
-                const edge = oc.TopoDS.Edge_1(piece);
-                if (oc.BRep_Tool.IsClosed_2(edge, face)) seams.push(edge);
-                facesOfEdges.push([edge, face]);
-            }
-        }
-        for (const tid of body.edges) {
-            const edge = oc.TopoDS.Edge_1(model.entities.get(tid)!.shape);
-            if (seams.some((seam) => seam.IsSame(edge))) continue;
-            const adjacent: ReturnType<typeof oc.TopoDS.Face_1>[] = [];
-            for (const [other, face] of facesOfEdges) {
-                if (other.IsSame(edge) && !adjacent.some((each) => each.IsSame(face))) adjacent.push(face);
-            }
-            if (adjacent.length === 2 && oc.BRep_Tool.Continuity_1(edge, adjacent[0]!, adjacent[1]!) !== oc.GeomAbs_Shape.GeomAbs_C0) continue;
-            const polyline = edgePolyline(edge, deflection);
-            if (polyline.length >= 2) edges.push(polyline);
-        }
+        edges.push(...drawnEdges(model, solid, deflection, quality));
     }
     const material = toPlain(parts[0]!.properties.get("MATERIAL")) as { name?: unknown } | undefined;
     const name = String(material?.name ?? "").toLowerCase();
     return {
-        primitives: [...groups.values()],
+        primitives: groups.all(),
         edges,
         mateConnectors: mateConnectors(model),
         bounds,
         metallic: METALS.some((metal) => name.includes(metal)) ? 0.55 : 0
     };
+}
+
+/** Meshes solids no feature made, in one color. */
+export function meshSolids(solids: Solids, handles: readonly number[], color: Color, metallic: number): PartMesh {
+    const bounds = solids.bounds(handles);
+    const deflection = Math.min((norm(sub(bounds[1], bounds[0])) || 1e-3) * 0.00075, LARGE_DEFLECTION);
+    const groups = new Primitives();
+    for (const handle of handles) for (const face of solids.mesh(handle, deflection, 0.15).values()) groups.add(color, face);
+    const edges = handles.flatMap((handle) => drawnEdges({ solids }, handle, deflection, 1));
+    return { primitives: groups.all(), edges, mateConnectors: [], bounds, metallic };
+}
+
+/** A feature that ran: its parts, and what it draws while its dialog is open, like Show preview's parts, in place among them. */
+export function meshRun({ model, feature }: { model: GeometryModel; feature: string }): PartMesh {
+    const highlights = highlightsOf(model, feature);
+    return { ...meshPart(model, 1, RUN_COLORS), highlights: highlights && { ...highlights, occluded: true } };
 }
 
 function hex(color: Record<string, unknown>): string {
@@ -168,9 +356,10 @@ export function metadata(model: GeometryModel): Record<string, unknown> {
     const parts = partsOf(model);
     const entries = parts.map((body) => {
         const properties = Object.fromEntries([...body.properties].map(([key, value]) => [key, toPlain(value)]));
-        const { volume, center } = volumeProperties(body.shape!);
+        const { volume, center } = model.solids.volume(body.shape!.solid!);
         const material = typeof properties.MATERIAL === "object" && properties.MATERIAL !== null ? (properties.MATERIAL as Record<string, unknown>) : undefined;
         const density = material?.density;
+        const override = properties.MASS_OVERRIDE;
         const appearance = properties.APPEARANCE;
         const faceAppearances = new Set<string>();
         for (const tid of body.faces) {
@@ -186,13 +375,13 @@ export function metadata(model: GeometryModel): Record<string, unknown> {
             density,
             appearance: typeof appearance === "object" && appearance !== null ? hex(appearance as Record<string, unknown>) : undefined,
             volume,
-            mass: typeof density === "number" ? volume * density : undefined,
+            mass: typeof override === "number" ? override : typeof density === "number" ? volume * density : undefined,
             centerOfMass: center,
             faceAppearances: [...faceAppearances].sort(),
             threads: threads(model, body)
         });
     });
-    const [lo, hi] = shapeBounds(parts.map((body) => body.shape!));
+    const [lo, hi] = boundsOf(model, parts);
     return {
         parts: entries,
         bounds: { min: lo, max: hi, size: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]] },

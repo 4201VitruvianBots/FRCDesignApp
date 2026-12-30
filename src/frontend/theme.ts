@@ -4,18 +4,20 @@ import {
     Button,
     Card,
     createTheme,
+    EmptyState,
     Group,
     HoverCard,
     Input,
-    type MantineColorsTuple,
     Menu,
     Modal,
     Popover,
     rem,
+    SegmentedControl,
+    Select,
     Table,
     Text,
     Tooltip,
-    Select
+    type MantineColorsTuple
 } from "@mantine/core";
 import {
     useDashboardLibraryId,
@@ -26,10 +28,13 @@ import { useIsVersionManager } from "./features/version-manager/navigation";
 import { useIsAutoAssembly } from "./features/auto-assembly/navigation";
 import { useIsFeatureScripts } from "./features/featurescripts/navigation";
 import { useIsMassAnalysis } from "./features/mass-analysis/navigation";
+import { useIsFrcShaper } from "./features/frcshaper/navigation";
+import { useIsAster } from "./features/aster/navigation";
 import {
     FILLED_SHADE,
     FontWeight,
     IconSize,
+    PrimaryColor,
     StatusColor
 } from "./lib/style-constants";
 
@@ -70,7 +75,7 @@ export function getLibraryShade(libraryId: string): string {
 
 /**
  * The colors of the pages that are not a library's. Each says which part of the
- * app is showing, the way a library's color says which library is; the two
+ * app is showing, the way a library's color says which library is; the
  * utility pages share blue. An object, since an enum can't repeat a value.
  */
 export const AppColor = {
@@ -83,7 +88,11 @@ export const AppColor = {
     /** FeatureScripts are their own area, released apart from any library. */
     FEATURESCRIPTS: "blue",
     /** Mass Analysis acts on the open assembly, which is no library's. */
-    MASS_ANALYSIS: "blue"
+    MASS_ANALYSIS: "blue",
+    /** FRCShaper's page is an extension's, in its own red. */
+    FRCSHAPER: "red",
+    /** Aster has a brand of its own, in its flower's color. */
+    ASTER: "grape"
 } as const;
 
 /**
@@ -97,6 +106,8 @@ export function useAppColor(libraryId: string): string {
     const isAutoAssembly = useIsAutoAssembly();
     const isFeatureScripts = useIsFeatureScripts();
     const isMassAnalysis = useIsMassAnalysis();
+    const isFrcShaper = useIsFrcShaper();
+    const isAster = useIsAster();
 
     if (isDashboard) {
         return dashboardLibraryId
@@ -114,6 +125,12 @@ export function useAppColor(libraryId: string): string {
     }
     if (isMassAnalysis) {
         return AppColor.MASS_ANALYSIS;
+    }
+    if (isFrcShaper) {
+        return AppColor.FRCSHAPER;
+    }
+    if (isAster) {
+        return AppColor.ASTER;
     }
     return getLibraryColor(libraryId);
 }
@@ -133,10 +150,8 @@ export function createAppTheme(primaryColor: string) {
     return createTheme({
         colors: { frcGreen },
         primaryColor,
-        autoContrast: true,
         // Mantine's "md" default reads soft for a dense CAD panel.
         defaultRadius: "sm",
-        cursorType: "pointer",
         // Drops Mantine's 1px press-down nudge.
         activeClassName: "",
         components: {
@@ -177,7 +192,26 @@ export function createAppTheme(primaryColor: string) {
                 }
             }),
             Input: Input.extend({ styles: { section: ICON_SECTION } }),
+            // Mantine dims an icon that sets no color; ours take the library's.
+            EmptyState: EmptyState.extend({
+                vars: () => ({
+                    root: {
+                        "--empty-state-indicator-color": PrimaryColor.FILLED
+                    }
+                })
+            }),
             Modal: Modal.extend({ defaultProps: { centered: true } }),
+            // Mantine's track is the navbar's own gray, and its pick white on a white modal
+            SegmentedControl: SegmentedControl.extend({
+                vars: () => ({
+                    root: { "--sc-shadow": "var(--mantine-shadow-xs)" }
+                }),
+                styles: {
+                    root: {
+                        backgroundColor: "var(--mantine-color-border-subtle)"
+                    }
+                }
+            }),
             // Its list opens against the field, with no arrow between them
             Select: Select.extend({
                 defaultProps: {

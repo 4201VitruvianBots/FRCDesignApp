@@ -1,4 +1,5 @@
 import { LibraryId } from "../library/library-id";
+import { type Histogram } from "./histogram";
 import type { ElementPath } from "../../lib/onshape/path";
 import { AppFeature, UseSource, UseTarget } from "./usage";
 import type {
@@ -13,7 +14,7 @@ import type {
     PickMethod,
     StackVendors
 } from "../auto-assembly/run-summary";
-import type { ProblemKind } from "../auto-assembly/contract";
+import type { FastenerType, ProblemKind } from "../auto-assembly/contract";
 import type { FastenerKind } from "../auto-assembly/studios";
 
 /** Every target is listed, so an unused one reads as zero. They sum to the uses. */
@@ -38,7 +39,7 @@ export interface AnalyticsTotals {
     appOpens: number;
     uniqueUsers: number;
     /** A subset of `uses`. */
-    favoriteUses: number;
+    savedUses: number;
     /** A subset of the inserts, from a row's own Insert or Derive button. */
     quickInserts: number;
     /** Into an assembly, of a part offering insert and fasten when it was inserted; the base of the next two. */
@@ -48,8 +49,8 @@ export interface AnalyticsTotals {
     /** Placed by Auto Assembly; also its entry of the sources. */
     autoAssemblyInserts: number;
     targets: UseTargets;
-    /** Current, not over the range: a favorite is state, not an event. */
-    favorites: number;
+    /** Current, not over the range: a saved part is state, not an event. */
+    savedParts: number;
 }
 
 /** One day of the range chart; `counts` is keyed by library id. */
@@ -66,13 +67,16 @@ export interface DailyMetricPoint {
     appOpens: number;
     /** Distinct users active that day; not summable across days. */
     activeUsers: number;
-    favoriteUses: number;
+    savedUses: number;
     targets: UseTargets;
 }
 
+/** A source the dashboard lists: a FeatureScript parts run counts as Auto Assembly. */
+export type ListedUseSource = Exclude<UseSource, UseSource.FEATURESCRIPT_PARTS>;
+
 /** Lifetime uses started from one part of the app. */
 export interface UseSourceUsage {
-    source: UseSource;
+    source: ListedUseSource;
     count: number;
     /** How many of those were quick inserts, from a row's own Insert or Derive button. */
     quickInsertCount: number;
@@ -190,12 +194,18 @@ export interface AutoAssemblyUsageOut {
     sizings: Record<AssemblySizing, number>;
     /** Of `runs`. */
     flips: Record<FlipKind, number>;
+    /** Runs by what they put in; none for those recorded before rivets. */
+    fasteners: Record<FastenerType, number>;
     /** Automatic runs by their max thread depth, shallowest first. */
     maxThreadDepths: AssemblySettingUsage[];
     /** Runs under the Max length stop condition by their max length, shortest first. */
     maxLengths: AssemblySettingUsage[];
     /** Every hole a run planned, those it left out included. */
     holes: Record<HoleResult, number>;
+    /** Parts put in holes someone picked. */
+    pickedInserts: number;
+    /** Parts FeatureScripts declared, which no run summary counts. */
+    declaredInserts: number;
     /** Most inserted first. */
     stacks: AssemblyStackUsage[];
     /** The catalog's name for each vendor id in `stacks`; an id it no longer has stands for itself. */
@@ -273,8 +283,8 @@ export interface PartUsageOut {
     useCount: number;
     /** The window's uses scaled to a month; see {@link usesPerMonth}. */
     usesPerMonth: number;
-    /** Users who have it favorited now, whatever the window. */
-    favorites: number;
+    /** Users who have it saved now, whatever the window. */
+    savers: number;
     /** Daily uses over the last {@link MONTH_DAYS}, oldest first. */
     recent: number[];
 }
@@ -311,10 +321,14 @@ export interface InsertableReportOut {
     /** Lifetime uses scaled to a month; see {@link usesPerMonth}. */
     usesPerMonth: number;
     uniqueUsers: number;
-    /** How many users currently have this part favorited. */
-    favorites: number;
+    /** How many users currently have this part saved. */
+    savers: number;
     /** Uses by where the part went: derived, inserted or downloaded. */
     targets: UseTargets;
+    /** A generated part's insert menu offers a list of its configurations. */
+    isGenerated: boolean;
+    /** Uses picked from that list. */
+    listUses: number;
     parameters: ConfigurationParameterUsage[];
 }
 
@@ -375,4 +389,12 @@ export interface FeatureReachOut {
 /** Reports are counted from `daily_report_metrics`, which names nobody. */
 export function splitsNewUsers(feature: AppFeature): boolean {
     return feature !== AppFeature.REPORT;
+}
+
+/** `GET /api/analytics/overview/distributions`: all time, over everybody who used a part. */
+export interface DistributionsOut {
+    users: number;
+    usesPerUser: Histogram;
+    /** Including those who keep none. */
+    savedPerUser: Histogram;
 }

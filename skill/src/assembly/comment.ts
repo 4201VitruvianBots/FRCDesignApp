@@ -1,0 +1,94 @@
+/** What people and AIs say about an assembly. A leaf: the viewer reads it too. */
+
+export type Author = "team" | "ai";
+
+/** What a comment is after: a change to the design, an answer, a decision nobody has made yet, or an idea modeled to look at. */
+export const COMMENT_TYPES = [
+    "change",
+    "question",
+    "idea",
+    "proposal"
+] as const;
+export type CommentType = (typeof COMMENT_TYPES)[number];
+
+/** How far to model a proposal: plain blocks of about the right size, or real parts. */
+export const PROPOSAL_DETAILS = ["blocks", "full"] as const;
+export type ProposalDetail = (typeof PROPOSAL_DETAILS)[number];
+
+/** What a reply holds beside its words. */
+export interface ReplyExtras {
+    /** The ids of the parts it's about, as the comment's own are named. */
+    parts?: string[];
+    /** Ways to go, for the team to pick from. */
+    options?: string[];
+}
+
+export interface CommentMessage extends ReplyExtras {
+    by: Author;
+    /** Who wrote it, or whose AI did, where that's known. */
+    name?: string;
+    /** When, as an ISO time. */
+    at: string;
+    text: string;
+    /** The hosted robot's version it was written on. */
+    version?: number;
+}
+
+/** Where the viewer looked from, in meters. */
+export interface CommentView {
+    /** From what it looks at to the eye. */
+    direction: [number, number, number];
+    target: [number, number, number];
+    /** How much of the model fits down the picture. */
+    height: number;
+}
+
+export interface NewComment {
+    text: string;
+    /** A change without. */
+    type?: CommentType;
+    /** What a proposal asks for. */
+    detail?: ProposalDetail;
+    /** The ids of the parts it's about. */
+    parts: string[];
+    /** Those behind what's drawn on its picture, which someone may not have meant: for an AI to go by. */
+    drawnOn?: string[];
+    /** Where on its first part its pin is, in that part's axes and meters. */
+    pin?: [number, number, number];
+    pose?: string;
+    /** How far each part that moves had been dragged, where that wasn't to a pose. In its file's units, or degrees. */
+    moved?: Record<string, number>;
+    view?: CommentView;
+}
+
+export interface Comment extends Omit<NewComment, "text"> {
+    id: string;
+    type: CommentType;
+    status: "open" | "resolved";
+    /** Whether it has a screenshot, drawn on or not. */
+    hasPicture: boolean;
+    /** The first is the comment, and the rest replies. */
+    messages: CommentMessage[];
+}
+
+/** A comment as it's seen from an assembly, which can be on one inside it. */
+export interface PlacedComment extends Comment {
+    /** The assembly it's on, as `AssemblyDocument` has it. */
+    file: string;
+}
+
+/** Whether it's the AI's turn: the team wrote last, and it's still open. */
+export function needsReply({
+    status,
+    messages
+}: Pick<Comment, "status" | "messages">): boolean {
+    return status === "open" && messages.at(-1)?.by === "team";
+}
+
+/** Whether only the team can resolve it, since whoever asked decides if they understand, or what to do. */
+export function isTeamsToResolve(type: CommentType, askedBy: Author): boolean {
+    return type !== "change" && askedBy === "team";
+}
+
+export const TEAMS_TO_RESOLVE =
+    "Only the team resolves its own questions, ideas and proposals. Reply, and leave it open.";

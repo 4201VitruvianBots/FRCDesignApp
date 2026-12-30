@@ -12,17 +12,21 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as TestbenchRouteImport } from './routes/testbench'
 import { Route as FeedbackRouteImport } from './routes/feedback'
 import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
+import { Route as AsterRouteRouteImport } from './routes/aster/route'
 import { Route as AppRouteRouteImport } from './routes/app/route'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
+import { Route as AsterIndexRouteImport } from './routes/aster/index'
 import { Route as DashboardAutoAssemblyRouteImport } from './routes/dashboard/auto-assembly'
+import { Route as AsterConnectRouteImport } from './routes/aster/connect'
+import { Route as AsterDesignIdRouteImport } from './routes/aster/$designId'
 import { Route as AppVersionManagerRouteImport } from './routes/app/version-manager'
 import { Route as AppMassAnalysisRouteImport } from './routes/app/mass-analysis'
+import { Route as AppFrcshaperRouteImport } from './routes/app/frcshaper'
 import { Route as AppAutoAssemblyRouteImport } from './routes/app/auto-assembly'
 import { Route as PagesVersionErrorRouteImport } from './routes/_pages/version-error'
 import { Route as PagesSignInErrorRouteImport } from './routes/_pages/sign-in-error'
 import { Route as PagesSetupRouteImport } from './routes/_pages/setup'
-import { Route as PagesSeedRouteImport } from './routes/_pages/seed'
 import { Route as PagesSafariErrorRouteImport } from './routes/_pages/safari-error'
 import { Route as PagesLicenseRouteImport } from './routes/_pages/license'
 import { Route as PagesGrantDeniedRouteImport } from './routes/_pages/grant-denied'
@@ -31,6 +35,7 @@ import { Route as PagesCookieErrorRouteImport } from './routes/_pages/cookie-err
 import { Route as PagesBetaCompleteRouteImport } from './routes/_pages/beta-complete'
 import { Route as AppFeaturescriptsRouteRouteImport } from './routes/app/featurescripts/route'
 import { Route as AppFeaturescriptsIndexRouteImport } from './routes/app/featurescripts/index'
+import { Route as DashboardTeamsTeamIdRouteImport } from './routes/dashboard/teams/$teamId'
 import { Route as DashboardLibraryLibraryIdRouteRouteImport } from './routes/dashboard/library/$libraryId/route'
 import { Route as AppLibraryLibraryIdRouteRouteImport } from './routes/app/library/$libraryId/route'
 import { Route as DashboardLibraryLibraryIdIndexRouteImport } from './routes/dashboard/library/$libraryId/index'
@@ -53,6 +58,11 @@ const DashboardRouteRoute = DashboardRouteRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AsterRouteRoute = AsterRouteRouteImport.update({
+  id: '/aster',
+  path: '/aster',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppRouteRoute = AppRouteRouteImport.update({
   id: '/app',
   path: '/app',
@@ -68,10 +78,25 @@ const DashboardIndexRoute = DashboardIndexRouteImport.update({
   path: '/',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const AsterIndexRoute = AsterIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AsterRouteRoute,
+} as any)
 const DashboardAutoAssemblyRoute = DashboardAutoAssemblyRouteImport.update({
   id: '/auto-assembly',
   path: '/auto-assembly',
   getParentRoute: () => DashboardRouteRoute,
+} as any)
+const AsterConnectRoute = AsterConnectRouteImport.update({
+  id: '/connect',
+  path: '/connect',
+  getParentRoute: () => AsterRouteRoute,
+} as any)
+const AsterDesignIdRoute = AsterDesignIdRouteImport.update({
+  id: '/$designId',
+  path: '/$designId',
+  getParentRoute: () => AsterRouteRoute,
 } as any)
 const AppVersionManagerRoute = AppVersionManagerRouteImport.update({
   id: '/version-manager',
@@ -81,6 +106,11 @@ const AppVersionManagerRoute = AppVersionManagerRouteImport.update({
 const AppMassAnalysisRoute = AppMassAnalysisRouteImport.update({
   id: '/mass-analysis',
   path: '/mass-analysis',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppFrcshaperRoute = AppFrcshaperRouteImport.update({
+  id: '/frcshaper',
+  path: '/frcshaper',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AppAutoAssemblyRoute = AppAutoAssemblyRouteImport.update({
@@ -101,11 +131,6 @@ const PagesSignInErrorRoute = PagesSignInErrorRouteImport.update({
 const PagesSetupRoute = PagesSetupRouteImport.update({
   id: '/_pages/setup',
   path: '/setup',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PagesSeedRoute = PagesSeedRouteImport.update({
-  id: '/_pages/seed',
-  path: '/seed',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PagesSafariErrorRoute = PagesSafariErrorRouteImport.update({
@@ -148,6 +173,11 @@ const AppFeaturescriptsIndexRoute = AppFeaturescriptsIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppFeaturescriptsRouteRoute,
 } as any)
+const DashboardTeamsTeamIdRoute = DashboardTeamsTeamIdRouteImport.update({
+  id: '/teams/$teamId',
+  path: '/teams/$teamId',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardLibraryLibraryIdRouteRoute =
   DashboardLibraryLibraryIdRouteRouteImport.update({
     id: '/library/$libraryId',
@@ -188,6 +218,7 @@ const AppLibraryLibraryIdGroupsGroupIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRouteRouteWithChildren
+  '/aster': typeof AsterRouteRouteWithChildren
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/feedback': typeof FeedbackRoute
   '/testbench': typeof TestbenchRoute
@@ -198,17 +229,21 @@ export interface FileRoutesByFullPath {
   '/grant-denied': typeof PagesGrantDeniedRoute
   '/license': typeof PagesLicenseRoute
   '/safari-error': typeof PagesSafariErrorRoute
-  '/seed': typeof PagesSeedRoute
   '/setup': typeof PagesSetupRoute
   '/sign-in-error': typeof PagesSignInErrorRoute
   '/version-error': typeof PagesVersionErrorRoute
   '/app/auto-assembly': typeof AppAutoAssemblyRoute
+  '/app/frcshaper': typeof AppFrcshaperRoute
   '/app/mass-analysis': typeof AppMassAnalysisRoute
   '/app/version-manager': typeof AppVersionManagerRoute
+  '/aster/$designId': typeof AsterDesignIdRoute
+  '/aster/connect': typeof AsterConnectRoute
   '/dashboard/auto-assembly': typeof DashboardAutoAssemblyRoute
+  '/aster/': typeof AsterIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/app/library/$libraryId': typeof AppLibraryLibraryIdRouteRouteWithChildren
   '/dashboard/library/$libraryId': typeof DashboardLibraryLibraryIdRouteRouteWithChildren
+  '/dashboard/teams/$teamId': typeof DashboardTeamsTeamIdRoute
   '/app/featurescripts/': typeof AppFeaturescriptsIndexRoute
   '/dashboard/library/$libraryId/part': typeof DashboardLibraryLibraryIdPartRoute
   '/app/library/$libraryId/': typeof AppLibraryLibraryIdIndexRoute
@@ -226,15 +261,19 @@ export interface FileRoutesByTo {
   '/grant-denied': typeof PagesGrantDeniedRoute
   '/license': typeof PagesLicenseRoute
   '/safari-error': typeof PagesSafariErrorRoute
-  '/seed': typeof PagesSeedRoute
   '/setup': typeof PagesSetupRoute
   '/sign-in-error': typeof PagesSignInErrorRoute
   '/version-error': typeof PagesVersionErrorRoute
   '/app/auto-assembly': typeof AppAutoAssemblyRoute
+  '/app/frcshaper': typeof AppFrcshaperRoute
   '/app/mass-analysis': typeof AppMassAnalysisRoute
   '/app/version-manager': typeof AppVersionManagerRoute
+  '/aster/$designId': typeof AsterDesignIdRoute
+  '/aster/connect': typeof AsterConnectRoute
   '/dashboard/auto-assembly': typeof DashboardAutoAssemblyRoute
+  '/aster': typeof AsterIndexRoute
   '/dashboard': typeof DashboardIndexRoute
+  '/dashboard/teams/$teamId': typeof DashboardTeamsTeamIdRoute
   '/app/featurescripts': typeof AppFeaturescriptsIndexRoute
   '/dashboard/library/$libraryId/part': typeof DashboardLibraryLibraryIdPartRoute
   '/app/library/$libraryId': typeof AppLibraryLibraryIdIndexRoute
@@ -245,6 +284,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/app': typeof AppRouteRouteWithChildren
+  '/aster': typeof AsterRouteRouteWithChildren
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/feedback': typeof FeedbackRoute
   '/testbench': typeof TestbenchRoute
@@ -255,17 +295,21 @@ export interface FileRoutesById {
   '/_pages/grant-denied': typeof PagesGrantDeniedRoute
   '/_pages/license': typeof PagesLicenseRoute
   '/_pages/safari-error': typeof PagesSafariErrorRoute
-  '/_pages/seed': typeof PagesSeedRoute
   '/_pages/setup': typeof PagesSetupRoute
   '/_pages/sign-in-error': typeof PagesSignInErrorRoute
   '/_pages/version-error': typeof PagesVersionErrorRoute
   '/app/auto-assembly': typeof AppAutoAssemblyRoute
+  '/app/frcshaper': typeof AppFrcshaperRoute
   '/app/mass-analysis': typeof AppMassAnalysisRoute
   '/app/version-manager': typeof AppVersionManagerRoute
+  '/aster/$designId': typeof AsterDesignIdRoute
+  '/aster/connect': typeof AsterConnectRoute
   '/dashboard/auto-assembly': typeof DashboardAutoAssemblyRoute
+  '/aster/': typeof AsterIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/app/library/$libraryId': typeof AppLibraryLibraryIdRouteRouteWithChildren
   '/dashboard/library/$libraryId': typeof DashboardLibraryLibraryIdRouteRouteWithChildren
+  '/dashboard/teams/$teamId': typeof DashboardTeamsTeamIdRoute
   '/app/featurescripts/': typeof AppFeaturescriptsIndexRoute
   '/dashboard/library/$libraryId/part': typeof DashboardLibraryLibraryIdPartRoute
   '/app/library/$libraryId/': typeof AppLibraryLibraryIdIndexRoute
@@ -277,6 +321,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/app'
+    | '/aster'
     | '/dashboard'
     | '/feedback'
     | '/testbench'
@@ -287,17 +332,21 @@ export interface FileRouteTypes {
     | '/grant-denied'
     | '/license'
     | '/safari-error'
-    | '/seed'
     | '/setup'
     | '/sign-in-error'
     | '/version-error'
     | '/app/auto-assembly'
+    | '/app/frcshaper'
     | '/app/mass-analysis'
     | '/app/version-manager'
+    | '/aster/$designId'
+    | '/aster/connect'
     | '/dashboard/auto-assembly'
+    | '/aster/'
     | '/dashboard/'
     | '/app/library/$libraryId'
     | '/dashboard/library/$libraryId'
+    | '/dashboard/teams/$teamId'
     | '/app/featurescripts/'
     | '/dashboard/library/$libraryId/part'
     | '/app/library/$libraryId/'
@@ -315,15 +364,19 @@ export interface FileRouteTypes {
     | '/grant-denied'
     | '/license'
     | '/safari-error'
-    | '/seed'
     | '/setup'
     | '/sign-in-error'
     | '/version-error'
     | '/app/auto-assembly'
+    | '/app/frcshaper'
     | '/app/mass-analysis'
     | '/app/version-manager'
+    | '/aster/$designId'
+    | '/aster/connect'
     | '/dashboard/auto-assembly'
+    | '/aster'
     | '/dashboard'
+    | '/dashboard/teams/$teamId'
     | '/app/featurescripts'
     | '/dashboard/library/$libraryId/part'
     | '/app/library/$libraryId'
@@ -333,6 +386,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/app'
+    | '/aster'
     | '/dashboard'
     | '/feedback'
     | '/testbench'
@@ -343,17 +397,21 @@ export interface FileRouteTypes {
     | '/_pages/grant-denied'
     | '/_pages/license'
     | '/_pages/safari-error'
-    | '/_pages/seed'
     | '/_pages/setup'
     | '/_pages/sign-in-error'
     | '/_pages/version-error'
     | '/app/auto-assembly'
+    | '/app/frcshaper'
     | '/app/mass-analysis'
     | '/app/version-manager'
+    | '/aster/$designId'
+    | '/aster/connect'
     | '/dashboard/auto-assembly'
+    | '/aster/'
     | '/dashboard/'
     | '/app/library/$libraryId'
     | '/dashboard/library/$libraryId'
+    | '/dashboard/teams/$teamId'
     | '/app/featurescripts/'
     | '/dashboard/library/$libraryId/part'
     | '/app/library/$libraryId/'
@@ -364,6 +422,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRouteRoute: typeof AppRouteRouteWithChildren
+  AsterRouteRoute: typeof AsterRouteRouteWithChildren
   DashboardRouteRoute: typeof DashboardRouteRouteWithChildren
   FeedbackRoute: typeof FeedbackRoute
   TestbenchRoute: typeof TestbenchRoute
@@ -373,7 +432,6 @@ export interface RootRouteChildren {
   PagesGrantDeniedRoute: typeof PagesGrantDeniedRoute
   PagesLicenseRoute: typeof PagesLicenseRoute
   PagesSafariErrorRoute: typeof PagesSafariErrorRoute
-  PagesSeedRoute: typeof PagesSeedRoute
   PagesSetupRoute: typeof PagesSetupRoute
   PagesSignInErrorRoute: typeof PagesSignInErrorRoute
   PagesVersionErrorRoute: typeof PagesVersionErrorRoute
@@ -402,6 +460,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/aster': {
+      id: '/aster'
+      path: '/aster'
+      fullPath: '/aster'
+      preLoaderRoute: typeof AsterRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/app': {
       id: '/app'
       path: '/app'
@@ -423,12 +488,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardIndexRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/aster/': {
+      id: '/aster/'
+      path: '/'
+      fullPath: '/aster/'
+      preLoaderRoute: typeof AsterIndexRouteImport
+      parentRoute: typeof AsterRouteRoute
+    }
     '/dashboard/auto-assembly': {
       id: '/dashboard/auto-assembly'
       path: '/auto-assembly'
       fullPath: '/dashboard/auto-assembly'
       preLoaderRoute: typeof DashboardAutoAssemblyRouteImport
       parentRoute: typeof DashboardRouteRoute
+    }
+    '/aster/connect': {
+      id: '/aster/connect'
+      path: '/connect'
+      fullPath: '/aster/connect'
+      preLoaderRoute: typeof AsterConnectRouteImport
+      parentRoute: typeof AsterRouteRoute
+    }
+    '/aster/$designId': {
+      id: '/aster/$designId'
+      path: '/$designId'
+      fullPath: '/aster/$designId'
+      preLoaderRoute: typeof AsterDesignIdRouteImport
+      parentRoute: typeof AsterRouteRoute
     }
     '/app/version-manager': {
       id: '/app/version-manager'
@@ -442,6 +528,13 @@ declare module '@tanstack/react-router' {
       path: '/mass-analysis'
       fullPath: '/app/mass-analysis'
       preLoaderRoute: typeof AppMassAnalysisRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/frcshaper': {
+      id: '/app/frcshaper'
+      path: '/frcshaper'
+      fullPath: '/app/frcshaper'
+      preLoaderRoute: typeof AppFrcshaperRouteImport
       parentRoute: typeof AppRouteRoute
     }
     '/app/auto-assembly': {
@@ -470,13 +563,6 @@ declare module '@tanstack/react-router' {
       path: '/setup'
       fullPath: '/setup'
       preLoaderRoute: typeof PagesSetupRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_pages/seed': {
-      id: '/_pages/seed'
-      path: '/seed'
-      fullPath: '/seed'
-      preLoaderRoute: typeof PagesSeedRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_pages/safari-error': {
@@ -534,6 +620,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/app/featurescripts/'
       preLoaderRoute: typeof AppFeaturescriptsIndexRouteImport
       parentRoute: typeof AppFeaturescriptsRouteRoute
+    }
+    '/dashboard/teams/$teamId': {
+      id: '/dashboard/teams/$teamId'
+      path: '/teams/$teamId'
+      fullPath: '/dashboard/teams/$teamId'
+      preLoaderRoute: typeof DashboardTeamsTeamIdRouteImport
+      parentRoute: typeof DashboardRouteRoute
     }
     '/dashboard/library/$libraryId': {
       id: '/dashboard/library/$libraryId'
@@ -614,6 +707,7 @@ const AppLibraryLibraryIdRouteRouteWithChildren =
 interface AppRouteRouteChildren {
   AppFeaturescriptsRouteRoute: typeof AppFeaturescriptsRouteRouteWithChildren
   AppAutoAssemblyRoute: typeof AppAutoAssemblyRoute
+  AppFrcshaperRoute: typeof AppFrcshaperRoute
   AppMassAnalysisRoute: typeof AppMassAnalysisRoute
   AppVersionManagerRoute: typeof AppVersionManagerRoute
   AppLibraryLibraryIdRouteRoute: typeof AppLibraryLibraryIdRouteRouteWithChildren
@@ -622,6 +716,7 @@ interface AppRouteRouteChildren {
 const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppFeaturescriptsRouteRoute: AppFeaturescriptsRouteRouteWithChildren,
   AppAutoAssemblyRoute: AppAutoAssemblyRoute,
+  AppFrcshaperRoute: AppFrcshaperRoute,
   AppMassAnalysisRoute: AppMassAnalysisRoute,
   AppVersionManagerRoute: AppVersionManagerRoute,
   AppLibraryLibraryIdRouteRoute: AppLibraryLibraryIdRouteRouteWithChildren,
@@ -629,6 +724,22 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
 
 const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(
   AppRouteRouteChildren,
+)
+
+interface AsterRouteRouteChildren {
+  AsterDesignIdRoute: typeof AsterDesignIdRoute
+  AsterConnectRoute: typeof AsterConnectRoute
+  AsterIndexRoute: typeof AsterIndexRoute
+}
+
+const AsterRouteRouteChildren: AsterRouteRouteChildren = {
+  AsterDesignIdRoute: AsterDesignIdRoute,
+  AsterConnectRoute: AsterConnectRoute,
+  AsterIndexRoute: AsterIndexRoute,
+}
+
+const AsterRouteRouteWithChildren = AsterRouteRoute._addFileChildren(
+  AsterRouteRouteChildren,
 )
 
 interface DashboardLibraryLibraryIdRouteRouteChildren {
@@ -651,6 +762,7 @@ interface DashboardRouteRouteChildren {
   DashboardAutoAssemblyRoute: typeof DashboardAutoAssemblyRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardLibraryLibraryIdRouteRoute: typeof DashboardLibraryLibraryIdRouteRouteWithChildren
+  DashboardTeamsTeamIdRoute: typeof DashboardTeamsTeamIdRoute
 }
 
 const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
@@ -658,6 +770,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardLibraryLibraryIdRouteRoute:
     DashboardLibraryLibraryIdRouteRouteWithChildren,
+  DashboardTeamsTeamIdRoute: DashboardTeamsTeamIdRoute,
 }
 
 const DashboardRouteRouteWithChildren = DashboardRouteRoute._addFileChildren(
@@ -667,6 +780,7 @@ const DashboardRouteRouteWithChildren = DashboardRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRouteRoute: AppRouteRouteWithChildren,
+  AsterRouteRoute: AsterRouteRouteWithChildren,
   DashboardRouteRoute: DashboardRouteRouteWithChildren,
   FeedbackRoute: FeedbackRoute,
   TestbenchRoute: TestbenchRoute,
@@ -676,7 +790,6 @@ const rootRouteChildren: RootRouteChildren = {
   PagesGrantDeniedRoute: PagesGrantDeniedRoute,
   PagesLicenseRoute: PagesLicenseRoute,
   PagesSafariErrorRoute: PagesSafariErrorRoute,
-  PagesSeedRoute: PagesSeedRoute,
   PagesSetupRoute: PagesSetupRoute,
   PagesSignInErrorRoute: PagesSignInErrorRoute,
   PagesVersionErrorRoute: PagesVersionErrorRoute,

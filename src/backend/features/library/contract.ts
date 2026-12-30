@@ -5,6 +5,7 @@ import {
 } from "../../lib/onshape/path";
 import { ElementType } from "../../lib/onshape/element-type";
 import { Vendor } from "./vendors";
+import { type LibraryId } from "./library-id";
 
 export interface InsertableOut {
     id: string;
@@ -25,6 +26,12 @@ export interface InsertableOut {
     vendors: Vendor[];
     /** Built by a part set's FeatureScript: its files come from the parts cache, or the browser renders them. */
     isGenerated: boolean;
+    /** The document folder it is shown under, when its group is shown by folder. */
+    folder?: string;
+    /** The FeatureScript an admin suggested for it: a `FeatureScriptOut`'s `id`. */
+    suggestedFeatureScriptId?: string;
+    /** The insertable an admin replaced it with, which hides it. */
+    replacedById?: string;
 }
 
 export interface GroupOut {
@@ -54,4 +61,10 @@ export interface LibraryOut {
     groupOrder: string[];
     groups: Groups;
     insertables: Insertables;
+}
+
+/** Every cache version a `?v=` is keyed by, in one fetch. */
+export interface VersionsOut {
+    libraries: Record<LibraryId, number>;
+    featureScripts: number;
 }

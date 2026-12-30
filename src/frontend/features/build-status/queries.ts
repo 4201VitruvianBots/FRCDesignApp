@@ -110,7 +110,9 @@ export function useSetVisibilityMutation(insertableIds: string[]) {
             return patchQuery<LibraryBuildStatus>(key, (status) => {
                 for (const id of insertableIds) {
                     const insertable = status.insertables[id];
-                    if (insertable) insertable.isVisible = isVisible;
+                    if (!insertable) continue;
+                    insertable.isVisible = isVisible;
+                    if (isVisible) insertable.replacedById = undefined;
                 }
             });
         },
@@ -192,6 +194,30 @@ export function useToggleInsertAndFastenMutation(insertableId: string) {
     });
 }
 
+/** Sets or clears the FeatureScript a part's insert menu suggests. */
+export function useSetSuggestedFeatureScriptMutation(insertableId: string) {
+    const libraryId = useLibraryId();
+    const key = useBuildStatusKey();
+    const settle = useSettleBuildStatus();
+    return useMutation({
+        mutationKey: ["suggested-featurescript", insertableId],
+        mutationFn: (featureScriptId: string | undefined) =>
+            apiPost(
+                "/suggested-featurescript" +
+                    toLibraryPath(libraryId) +
+                    toInsertablePath(insertableId),
+                // Null, since an absent field wouldn't say to clear it.
+                { body: { featureScriptId: featureScriptId ?? null } }
+            ),
+        onMutate: (featureScriptId) =>
+            patchInsertable(key, insertableId, (insertable) => {
+                insertable.suggestedFeatureScriptId = featureScriptId;
+            }),
+        onError: getAppErrorHandler(m.adminCardSuggestedFeatureScriptFailed()),
+        onSettled: settle
+    });
+}
+
 /** Every edit lands in one reindex, so the toast reports it before Onshape answers. */
 export function useIndexingMutation(insertableId: string) {
     const libraryId = useLibraryId();
@@ -236,6 +262,26 @@ export function useToggleSortOrderMutation(groupId: string) {
                 if (group) group.sortAlphabetically = sortAlphabetically;
             }),
         onError: getAppErrorHandler(m.adminCardSortFailed()),
+        onSettled: settle
+    });
+}
+
+export function useToggleShowFoldersMutation(groupId: string) {
+    const libraryId = useLibraryId();
+    const key = useBuildStatusKey();
+    const settle = useSettleBuildStatus();
+    return useMutation({
+        mutationKey: ["show-group-folders", groupId],
+        mutationFn: (showFolders: boolean) =>
+            apiPost("/show-group-folders" + toLibraryPath(libraryId), {
+                body: { groupId, showFolders }
+            }),
+        onMutate: (showFolders) =>
+            patchQuery<LibraryBuildStatus>(key, (status) => {
+                const group = status.groups[groupId];
+                if (group) group.showFolders = showFolders;
+            }),
+        onError: getAppErrorHandler(m.adminCardShowFoldersFailed()),
         onSettled: settle
     });
 }

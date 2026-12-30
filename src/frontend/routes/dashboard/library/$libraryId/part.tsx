@@ -1,5 +1,5 @@
 import { AppLink } from "../../../../components/app-link";
-import { Card, SimpleGrid, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Card, SimpleGrid, Stack, Stat, TextInput, Title } from "@mantine/core";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
@@ -129,8 +129,8 @@ function ReportBody({
                     value={formatCount(report.uniqueUsers)}
                 />
                 <SummaryCard
-                    label={m.dashboardPartFavorites()}
-                    value={formatCount(report.favorites)}
+                    label={m.dashboardPartSavers()}
+                    value={formatCount(report.savers)}
                 />
                 <SummaryCard
                     label={METRICS.assemblyFraction.label}
@@ -139,6 +139,12 @@ function ReportBody({
                         report.useCount
                     )}
                 />
+                {report.isGenerated && (
+                    <SummaryCard
+                        label={m.dashboardPartFromList()}
+                        value={formatFraction(report.listUses, report.useCount)}
+                    />
+                )}
             </SimpleGrid>
 
             <div>
@@ -175,10 +181,7 @@ interface SummaryCardProps {
 function SummaryCard({ label, value }: SummaryCardProps): ReactNode {
     return (
         <Card padding="md">
-            <Text c="dimmed" tt="uppercase" fw={700}>
-                {label}
-            </Text>
-            <Title order={3}>{value}</Title>
+            <Stat label={label} value={value} size="sm" />
         </Card>
     );
 }

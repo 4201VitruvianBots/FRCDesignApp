@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { modals } from "@mantine/modals";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type EnvironmentInfo } from "@backend/features/environments/contract";
 import { EnvironmentKind } from "@backend/features/environments/environment";
 import { type EnvironmentList } from "@backend/features/environments/picker-contract";
@@ -9,8 +10,11 @@ import {
     renderWithProviders
 } from "../../../../__test_utils__/render";
 import { useOnshapeLaunch } from "../../../lib/onshape-params";
+import * as PickerQueries from "../picker-queries";
 import { ENVIRONMENTS_QUERY_KEY } from "../picker-queries";
 import { EnvironmentMenu } from "./environment-menu";
+import { AppError } from "../../../lib/errors";
+import { ApiErrorKind } from "@backend/lib/api-error";
 
 const { access } = vi.hoisted(() => ({
     access: { signedIn: true }
@@ -29,9 +33,7 @@ const LIST: EnvironmentList = {
             url: "https://pr-12.example",
             pullRequestUrl: "https://github.com/frcdesign/FRCDesignApp/pull/12"
         }
-    ],
-    canOpenSeed: false,
-    settings: { featureScriptDocumentId: "doc", isBackendDocument: true }
+    ]
 };
 
 function renderMenu(info: EnvironmentInfo, list?: EnvironmentList) {
@@ -42,9 +44,14 @@ function renderMenu(info: EnvironmentInfo, list?: EnvironmentList) {
 }
 
 describe("the build menu", () => {
+    afterEach(() => vi.restoreAllMocks());
+
     it("lists staging and the live Previews on staging, marking the one this panel opens", async () => {
         const user = userEvent.setup();
-        renderMenu({ kind: EnvironmentKind.STAGING }, LIST);
+        renderMenu(
+            { kind: EnvironmentKind.STAGING, emulatesOnshape: true },
+            LIST
+        );
 
         await user.click(screen.getByText("Staging"));
 
@@ -53,26 +60,12 @@ describe("the build menu", () => {
         expect(
             screen.getAllByText("Staging")[1].closest("button")?.disabled
         ).toBe(true);
-        expect(screen.queryByText("Seed")).toBeNull();
-        expect(screen.getByText("Preview settings")).toBeTruthy();
-    });
-
-    it("offers the seed to whoever staging says may open it", async () => {
-        const user = userEvent.setup();
-        renderMenu(
-            { kind: EnvironmentKind.STAGING },
-            { ...LIST, canOpenSeed: true }
-        );
-
-        await user.click(screen.getByText("Staging"));
-
-        expect(await screen.findByText("Seed")).toBeTruthy();
     });
 
     it("asks for sign-in before listing builds", async () => {
         access.signedIn = false;
         const user = userEvent.setup();
-        renderMenu({ kind: EnvironmentKind.STAGING });
+        renderMenu({ kind: EnvironmentKind.STAGING, emulatesOnshape: true });
 
         await user.click(screen.getByText("Staging"));
 
@@ -91,6 +84,7 @@ describe("the build menu", () => {
         const user = userEvent.setup();
         renderMenu({
             kind: EnvironmentKind.PREVIEW,
+            emulatesOnshape: true,
             pr: {
                 number: 12,
                 url: "https://github.com/frcdesign/FRCDesignApp/pull/12"
@@ -108,8 +102,64 @@ describe("the build menu", () => {
         );
     });
 
+    async function pushFromPreview(): Promise<void> {
+        const user = userEvent.setup();
+        renderMenu({
+            kind: EnvironmentKind.PREVIEW,
+            emulatesOnshape: true,
+            pr: {
+                number: 12,
+                url: "https://github.com/frcdesign/FRCDesignApp/pull/12"
+            }
+        });
+        await user.click(screen.getByText("PR #12"));
+        await user.click(await screen.findByText("Push FeatureScripts"));
+    }
+
+    it("offers the settings in place of pushing when no document is chosen", async () => {
+        vi.spyOn(PickerQueries, "getPushTarget").mockResolvedValue({
+            canEdit: false
+        });
+        const push = vi.spyOn(PickerQueries, "pushFeatureScripts");
+        const confirm = vi.spyOn(modals, "openConfirmModal");
+
+        await pushFromPreview();
+
+        await vi.waitFor(() => expect(confirm).toHaveBeenCalled());
+        expect(confirm.mock.calls[0][0]).toMatchObject({
+            title: "No FeatureScript document",
+            labels: { confirm: "Open settings" }
+        });
+        expect(push).not.toHaveBeenCalled();
+    });
+
+    it("asks a caller signed out of Onshape to sign in before pushing", async () => {
+        vi.spyOn(PickerQueries, "getPushTarget").mockRejectedValue(
+            new AppError(
+                { kind: ApiErrorKind.SIGN_IN_REQUIRED, message: "Sign in" },
+                {
+                    method: "GET",
+                    path: "/api/featurescripts/push-target",
+                    status: 401
+                }
+            )
+        );
+        const confirm = vi.spyOn(modals, "openConfirmModal");
+
+        await pushFromPreview();
+
+        await vi.waitFor(() => expect(confirm).toHaveBeenCalled());
+        expect(confirm.mock.calls[0][0]).toMatchObject({
+            title: "Sign in to Onshape",
+            labels: { confirm: "Sign in" }
+        });
+    });
+
     it("shows nothing in production", () => {
-        renderMenu({ kind: EnvironmentKind.PRODUCTION });
+        renderMenu({
+            kind: EnvironmentKind.PRODUCTION,
+            emulatesOnshape: false
+        });
         expect(screen.queryByText("Staging")).toBeNull();
     });
 });

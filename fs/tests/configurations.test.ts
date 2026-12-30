@@ -114,7 +114,7 @@ describe("configurations", () => {
         const configuration = parseConfiguration(body);
         expect(configuration.state(new Map()).map((item) => item.input.id)).toEqual(["on", "pick"]);
         expect(configuration.state(settings({ on: "false" })).map((item) => item.input.id)).toEqual(["on"]);
-        const unknown = { configurationParameters: [{ btType: "BTMConfigurationParameterString-872", parameterId: "s" }] };
+        const unknown = { configurationParameters: [{ btType: "BTMConfigurationParameterUnknown-0", parameterId: "s" }] };
         expect(() => parseConfiguration(unknown)).toThrow(ConfigurationError);
         expect(() => parseConfiguration(unknown)).toThrow(/can't show/);
     });
@@ -130,6 +130,27 @@ describe("configurations", () => {
     it("the page's script draws what TypeScript does", () => {
         const configuration = parseConfiguration(studio().configurationBody());
         const cases: Record<string, string>[] = [{}, { vendor: "B" }, { vendor: "A", size: "S2" }, { size: "S1", finish: "ZINC" }, { washer: "true" }];
+        const context: Record<string, unknown> = { cases };
+        runInNewContext(
+            `${configurationScript(configuration)}\nglobalThis.results = JSON.stringify(cases.map((s) => renderList(s).html));\n`,
+            context
+        );
+        expect(JSON.parse(context.results as string)).toEqual(cases.map((each) => inputsHtml(configuration.state(settings(each)))));
+    });
+
+    it("a variable is a field typed in, drawn by the script as by TypeScript", () => {
+        const typed = new ConfiguredStudio({
+            name: "belt",
+            feature: "belt",
+            inputs: [
+                studio().inputs[0]!,
+                new Input({ id: "teeth", name: "Teeth", parameter: "teeth", kind: "variable", min: 10, max: 500, default: "60" })
+            ]
+        });
+        const configuration = parseConfiguration(typed.configurationBody());
+        expect(shown(configuration, {})).toEqual({ vendor: "A", teeth: "60" });
+        expect(configurationPage("Belt", configuration, settings({ teeth: "87" }))).toContain("value='87' data-set='teeth'");
+        const cases: Record<string, string>[] = [{}, { teeth: "87" }];
         const context: Record<string, unknown> = { cases };
         runInNewContext(
             `${configurationScript(configuration)}\nglobalThis.results = JSON.stringify(cases.map((s) => renderList(s).html));\n`,
@@ -161,17 +182,26 @@ describe("configurations", () => {
         const configuration = parseConfiguration(studio().configurationBody());
         const shell = splitPage(configurationPage("Part", configuration, new Map()))[0];
         const script = configurationScript(configuration);
-        const page = auditPage("Feature", "feature.fs", "", "", null, [], "dark", [], false, [
-            ["Parts: Part", shell, script],
-            ["FTC Parts: Part", shell, script]
-        ]);
+        const panel = { title: "Feature", source: "feature.fs", shell: "", script: "", writeup: null, problems: [], theme: "dark" };
+        const page = auditPage({
+            ...panel,
+            configurations: [
+                ["Parts: Part", shell, script, "parts/part"],
+                ["FTC Parts: Part", shell, script, "ftcParts/part"]
+            ]
+        });
         expect(page.split('class="dialog-frame"').length - 1).toBe(2);
-        expect(page).toContain("<h2>Configurations</h2>");
-        expect(page).toContain("<h3>FTC Parts: Part</h3>");
-        expect(page).not.toContain("<h2>Dialog</h2>");
-        expect(page).not.toContain('class="parts-frame"');
-        // With its parts, each panel names its studio, which the Parts section knows its parts by
-        const withParts = auditPage("Feature", "feature.fs", "", "", null, [], "dark", [], false, [["Parts: Part", shell, script, "parts/part"]], "<p>parts</p>");
-        expect(withParts).toContain('data-target="parts/part"');
-        expect(withParts).toContain('<iframe class="parts-frame" title="Parts" srcdoc="&lt;p&gt;parts&lt;/p&gt;">');    });
+        // One at a time, chosen by its label
+        expect(page).toContain('aria-pressed="false">FTC Parts: Part</button>');
+        expect(page).toContain('data-target="ftcParts/part" hidden>');
+        // A panel whose studio's part was built has its picture
+        expect(page).not.toContain('<figure class="picture">');
+        const part = { target: "parts/part", configuration: { size: "A" }, name: "<Part>", facts: [], pictures: { iso: "data:image/png;base64," } };
+        const withParts = auditPage({ ...panel, configurations: [["Parts: Part", shell, script, "parts/part"]], parts: [part], open: { "parts/part": { size: "A" } } });
+        expect(withParts).toContain('<figure class="picture">');
+        expect(withParts).not.toContain('class="studios"');
+        expect(withParts).toContain("OPEN_SETTINGS = {&quot;size&quot;:&quot;A&quot;};");
+        expect(withParts).toContain('"name":"\\u003cPart>"');
+        expect(withParts).not.toContain("<Part>");
+    });
 });

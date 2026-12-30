@@ -5,6 +5,7 @@ import {
     Group,
     Input,
     Menu,
+    SegmentedControl,
     Stack,
     TextInput
 } from "@mantine/core";
@@ -41,18 +42,16 @@ import { DotIndicator } from "./dot-indicator";
 import { LibraryStatusBadge } from "./library-status-badge";
 import { MenuSection } from "./app-menu";
 import { openSettingsMenu } from "../features/settings/open-settings-menu";
+import { TeamButton } from "../features/teams/components/team-button";
 import { VendorMenu } from "../features/settings/components/vendor-filters";
-import { getUiState, Theme, updateUiState, useUiState } from "../lib/ui-state";
-import {
-    getLibraryName,
-    getLibraryProgram,
-    useLibraryId
-} from "../lib/library";
+import { useThemeToggle } from "../lib/theme-toggle";
+import { getUiState, updateUiState, useUiState } from "../lib/ui-state";
+import { getLibraryName, useLibraryId } from "../lib/library";
 import { useNeedsSignIn } from "../features/auth/access-level";
 import { startSignIn } from "../features/auth/sign-in";
-import { getLibraryVersionQuery } from "../features/library/queries";
-import { getFeatureScriptsVersionQuery } from "../features/featurescripts/queries";
+import { getVersionsQuery } from "../lib/versions";
 import { LibraryId } from "@backend/features/library/library-id";
+import { LIBRARY_PROGRAM, Program } from "@backend/features/library/program";
 import { getLibraryColor, toShade } from "../theme";
 import { queryClient } from "../lib/query-client";
 import { ContextBar } from "./context-bar";
@@ -64,9 +63,19 @@ import {
 } from "../features/auto-assembly/navigation";
 import { useIsFeatureScripts } from "../features/featurescripts/navigation";
 import { useIsMassAnalysis } from "../features/mass-analysis/navigation";
+import {
+    useIsFrcShaper,
+    useIsFrcShaperNew
+} from "../features/frcshaper/navigation";
 import { FeatureScriptSearchBar } from "../features/featurescripts/components/featurescript-search-bar";
 import { type WorkspacePath } from "@backend/features/version-manager/contract";
-import { type AppTab, UtilityTab } from "../lib/app-tab";
+import {
+    type AppTab,
+    isLibraryTab,
+    isPartnerTab,
+    UtilityTab
+} from "../lib/app-tab";
+import { m } from "../paraglide/messages";
 import {
     getTabName,
     getUtilityColor,
@@ -77,9 +86,16 @@ import { useRefreshVersionManagerMutation } from "../features/version-manager/qu
 import { RefreshButton } from "./refresh-button";
 import { EnvironmentMenu } from "../features/environments/components/environment-menu";
 
+interface NavbarRowProps extends PropsWithChildren {
+    /** The app's, linking out to FRCDesign.org, without. */
+    brand?: ReactNode;
+    /** Whether a line sets the brand off from what's after it. @default true */
+    isDivided?: boolean;
+}
+
 /** Stretched so a full-height child's underline lands on the row's border. */
-export function NavbarRow(props: PropsWithChildren): ReactNode {
-    const { children } = props;
+export function NavbarRow(props: NavbarRowProps): ReactNode {
+    const { brand = <AppBrand />, isDivided = true, children } = props;
     return (
         <Group
             gap="sm"
@@ -88,8 +104,8 @@ export function NavbarRow(props: PropsWithChildren): ReactNode {
             align="stretch"
             className={`${styles.frame} ${styles.dividerBottom}`}
         >
-            <AppBrand />
-            {children && (
+            {brand}
+            {children && isDivided && (
                 // Mantine's own divider all but vanishes on gray.
                 <Divider
                     orientation="vertical"
@@ -110,17 +126,23 @@ export function AppNavbar(): ReactNode {
     const isAutoAssembly = useIsAutoAssembly();
     const isFeatureScripts = useIsFeatureScripts();
     const isMassAnalysis = useIsMassAnalysis();
+    const isFrcShaper = useIsFrcShaper();
     const isLibrary =
         !isVersionManager &&
         !isAutoAssembly &&
         !isFeatureScripts &&
-        !isMassAnalysis;
+        !isMassAnalysis &&
+        !isFrcShaper;
     const workspace = useTargetWorkspace();
 
     return (
         <Stack gap={0}>
             <NavbarRow>
-                <PagePicker />
+                {/* The picker's own padding already sets it off from the select */}
+                <Group gap={4}>
+                    <ProgramSelect />
+                    <PagePicker />
+                </Group>
                 <Group gap="xs" ml="auto" className={styles.noShrink}>
                     <EnvironmentMenu />
                     <SignInButton />
@@ -158,13 +180,10 @@ export function SignInButton(): ReactNode {
     );
 }
 
-/** What the menu files the pages that are not a library under. */
-const UTILITIES_GROUP = "Utilities";
-
 /** One of the app's top-level pages, as the page picker lists it. */
 interface AppPage {
     tab: AppTab;
-    /** The heading the menu lists it under: its program, or the utilities. */
+    /** The heading the menu lists it under: the libraries, the utilities or the partners. */
     group: string;
     /** A book for a library. */
     icon: Icon;
@@ -176,11 +195,13 @@ interface AppPage {
 }
 
 function useAppPages(): AppPage[] {
-    const isNew = useIsAutoAssemblyNew();
+    const isAutoAssemblyNew = useIsAutoAssemblyNew();
+    const isFrcShaperNew = useIsFrcShaperNew();
+    const program = useUiState((state) => state.program);
 
-    const libraries = Object.values(LibraryId).map((libraryId) => ({
+    const libraries = programLibraries(program).map((libraryId) => ({
         tab: libraryId,
-        group: getLibraryProgram(libraryId),
+        group: m.pagePickerLibraries(),
         icon: BooksIcon,
         color: getLibraryColor(libraryId),
         badge: (
@@ -191,11 +212,15 @@ function useAppPages(): AppPage[] {
         )
     }));
 
-    const utility = (tab: UtilityTab): AppPage => ({
+    const utility = (tab: UtilityTab, isNew = false): AppPage => ({
         tab,
-        group: UTILITIES_GROUP,
+        group: isPartnerTab(tab)
+            ? m.pagePickerPartners()
+            : m.pagePickerUtilities(),
         icon: getUtilityIcon(tab),
-        color: getUtilityColor(tab)
+        color: getUtilityColor(tab),
+        badge: isNew ? <NewBadge /> : undefined,
+        isNew
     });
 
     return [
@@ -203,12 +228,9 @@ function useAppPages(): AppPage[] {
         // Listed everywhere: a page without what it acts on says what it needs.
         utility(UtilityTab.FEATURESCRIPTS),
         utility(UtilityTab.VERSION_MANAGER),
-        {
-            ...utility(UtilityTab.AUTO_ASSEMBLY),
-            badge: isNew ? <NewBadge /> : undefined,
-            isNew
-        },
-        utility(UtilityTab.MASS_ANALYSIS)
+        utility(UtilityTab.AUTO_ASSEMBLY, isAutoAssemblyNew),
+        utility(UtilityTab.MASS_ANALYSIS),
+        utility(UtilityTab.FRCSHAPER, isFrcShaperNew)
     ];
 }
 
@@ -221,33 +243,75 @@ function groupPages(pages: AppPage[]): [string, AppPage[]][] {
     return [...groups];
 }
 
-/** The app's top-level pages, as a dropdown naming the one showing. */
-function PagePicker(): ReactNode {
-    const pages = useAppPages();
+function programLibraries(program: Program): LibraryId[] {
+    return Object.values(LibraryId).filter(
+        (libraryId) => LIBRARY_PROGRAM[libraryId] === program
+    );
+}
+
+/** The tab the app is showing. */
+function useCurrentTab(): AppTab {
     const currentLibraryId = useLibraryId();
     const isVersionManager = useIsVersionManager();
     const isAutoAssembly = useIsAutoAssembly();
     const isFeatureScripts = useIsFeatureScripts();
     const isMassAnalysis = useIsMassAnalysis();
+    const isFrcShaper = useIsFrcShaper();
+
+    if (isVersionManager) return UtilityTab.VERSION_MANAGER;
+    if (isAutoAssembly) return UtilityTab.AUTO_ASSEMBLY;
+    if (isFeatureScripts) return UtilityTab.FEATURESCRIPTS;
+    if (isMassAnalysis) return UtilityTab.MASS_ANALYSIS;
+    if (isFrcShaper) return UtilityTab.FRCSHAPER;
+    return currentLibraryId;
+}
+
+/** FRC or FTC: the libraries the page menu lists, and what Auto Assembly builds. */
+function ProgramSelect(): ReactNode {
+    const program = useUiState((state) => state.program);
+    const current = useCurrentTab();
+    const navigateToTab = useNavigateToTab();
+    const libraryProgram = isLibraryTab(current)
+        ? LIBRARY_PROGRAM[current]
+        : undefined;
+
+    // A library opened from its url brings its program along.
+    useEffect(() => {
+        if (libraryProgram) updateUiState({ program: libraryProgram });
+    }, [libraryProgram]);
+
+    const selectProgram = (picked: Program) => {
+        updateUiState({ program: picked });
+        const [library] = programLibraries(picked);
+        if (libraryProgram && libraryProgram !== picked && library) {
+            updateUiState({ tabId: library });
+            navigateToTab(library);
+        }
+    };
+
+    return (
+        <SegmentedControl
+            size="xs"
+            my="auto"
+            className={styles.noShrink}
+            value={program}
+            onChange={selectProgram}
+            data={Object.values(Program)}
+        />
+    );
+}
+
+/** The app's top-level pages, as a dropdown naming the one showing. */
+function PagePicker(): ReactNode {
+    const pages = useAppPages();
+    const current = useCurrentTab();
     const navigateToTab = useNavigateToTab();
 
-    const current: AppTab = isVersionManager
-        ? UtilityTab.VERSION_MANAGER
-        : isAutoAssembly
-          ? UtilityTab.AUTO_ASSEMBLY
-          : isFeatureScripts
-            ? UtilityTab.FEATURESCRIPTS
-            : isMassAnalysis
-              ? UtilityTab.MASS_ANALYSIS
-              : currentLibraryId;
     const currentPage = pages.find((page) => page.tab === current);
 
     // Warm the versions on hover, so picking one has nothing left to wait for.
     const prefetchVersions = () => {
-        for (const libraryId of Object.values(LibraryId)) {
-            void queryClient.prefetchQuery(getLibraryVersionQuery(libraryId));
-        }
-        void queryClient.prefetchQuery(getFeatureScriptsVersionQuery());
+        void queryClient.prefetchQuery(getVersionsQuery());
     };
 
     const selectPage = (tab: AppTab) => {
@@ -321,11 +385,12 @@ function PagePicker(): ReactNode {
     );
 }
 
-/** The theme toggle and settings, flush: a pair of icons, not two controls. */
+/** The theme toggle, the team and settings, flush: a row of icons, not separate controls. */
 export function SettingsControls(): ReactNode {
     return (
         <Group gap={0}>
             <ThemeToggle />
+            <TeamButton />
             <SettingsButton />
         </Group>
     );
@@ -350,17 +415,9 @@ function VersionManagerRefreshButton(
 }
 
 function ThemeToggle(): ReactNode {
-    const theme = useUiState((state) => state.theme);
-    const isDark = theme === Theme.DARK;
+    const { isDark, label, onClick } = useThemeToggle();
     return (
-        <ActionIcon
-            title={isDark ? "Light mode" : "Dark mode"}
-            my="auto"
-            size="input-sm"
-            onClick={() =>
-                updateUiState({ theme: isDark ? Theme.LIGHT : Theme.DARK })
-            }
-        >
+        <ActionIcon title={label} my="auto" size="input-sm" onClick={onClick}>
             {isDark ? (
                 <SunIcon size={IconSize.CONTROL} />
             ) : (
@@ -373,7 +430,7 @@ function ThemeToggle(): ReactNode {
 function SettingsButton() {
     return (
         <ActionIcon
-            title="Settings"
+            title={m.navbarSettings()}
             my="auto"
             // Matches the filter button.
             size="input-sm"

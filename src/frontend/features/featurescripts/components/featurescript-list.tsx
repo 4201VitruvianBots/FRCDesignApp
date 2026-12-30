@@ -13,8 +13,8 @@ import {
 import { ItemTable } from "../../../components/item-row";
 import { IconSize, PrimaryColor } from "../../../lib/style-constants";
 import { m } from "../../../paraglide/messages";
-import { FavoriteIcon } from "../../favorites/components/favorite-button";
-import { groupByCategory } from "../categories";
+import { SavedIcon } from "../../saved-parts/components/save-button";
+import { categoryName, groupByCategory } from "../categories";
 import {
     useFeatureScriptFavoritesQuery,
     useFeatureScriptsQuery,
@@ -56,13 +56,13 @@ function FeatureScriptRows(props: FeatureScriptRowsProps): ReactNode {
     );
 }
 
-/** Favorites, then each category, filtered by the navbar's search. */
+/** Saved, then each category, filtered by the navbar's search. */
 export function FeatureScriptList(): ReactNode {
     const { data, isPending, isError } = useFeatureScriptsQuery();
     const favorites = useFeatureScriptFavoritesQuery();
     const isOwner = useIsOwner();
     const query = useFeatureScriptsSearch((state) => state.query);
-    // The closed ones, so a category a new load adds starts open.
+    // The closed ones, so a new category starts open.
     const [closed, setClosed] = useState<string[]>([]);
 
     if (isPending) {
@@ -80,21 +80,24 @@ export function FeatureScriptList(): ReactNode {
         .map((id) => shown.find((feature) => feature.id === id))
         .filter((feature) => feature !== undefined);
 
-    const sections: Section[] = groupByCategory(shown).map((category) => ({
+    const sections: Section[] = groupByCategory(shown).map((section) => ({
         value:
-            category.name === undefined
+            section.category === undefined
                 ? OTHER_SECTION
-                : CATEGORY_SECTION + category.name,
-        name: category.name ?? m.featureScriptsOtherCategory(),
+                : CATEGORY_SECTION + section.category,
+        name:
+            section.category === undefined
+                ? m.featureScriptsOtherCategory()
+                : categoryName(section.category),
         icon: <FolderSimpleIcon size={IconSize.MEDIUM} />,
-        features: category.features
+        features: section.features
     }));
     // Searching shows each match once, in its category.
     if (!query && favorited.length > 0) {
         sections.unshift({
             value: FAVORITES_SECTION,
-            name: m.featureScriptsFavorites(),
-            icon: <FavoriteIcon size={IconSize.MEDIUM} />,
+            name: m.featureScriptsSaved(),
+            icon: <SavedIcon size={IconSize.MEDIUM} />,
             features: favorited
         });
     }

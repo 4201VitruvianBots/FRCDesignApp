@@ -19,6 +19,7 @@ import {
     LookupTable,
     Option,
     products,
+    readBackendLocations,
     readLocations
 } from "../src/cli/configured-studios.ts";
 import { writeLocations } from "../src/cli/configured-studios-node.ts";
@@ -347,6 +348,105 @@ describe("configured studios", () => {
         expect(length.values[0].value).toEqual({ btType: "BTMParameterQuantity-147", parameterId: "", expression: "1 in" });
     });
 
+    it("a variable is an integer typed in, which the feature's parameter reads", () => {
+        const teeth = I("teeth", "Teeth", "teeth", [], { kind: "variable", min: 10, max: 500, default: "60" });
+        const belt = new ConfiguredStudio({ name: "belt", feature: "belt", inputs: [studio().inputs[0]!, teeth] });
+        expect(belt.configurationBody().configurationParameters[1]).toEqual({
+            btType: "BTMConfigurationParameterQuantity-1826",
+            parameterId: "teeth",
+            parameterName: "Teeth",
+            quantityType: "INTEGER",
+            rangeAndDefault: { btType: "BTQuantityRange-181", units: "", minValue: 10, maxValue: 500, defaultValue: 60 }
+        });
+        expect((belt.configuredParameters() as Json[])[1]).toEqual({
+            btType: "BTMParameterQuantity-147",
+            parameterId: "teeth",
+            expression: "#teeth"
+        });
+        expect(belt.combinations()).toEqual([{ size: "A" }, { size: "B" }]);
+        expect(belt.defaults()).toEqual({ size: "A", teeth: "60" });
+        expect([teeth.takes("10"), teeth.takes("500"), teeth.takes("501"), teeth.takes("1.5")]).toEqual([true, true, false, false]);
+        expect(() => I("teeth", "Teeth", "teeth", [], { kind: "variable", min: 10, max: 500, default: "5" })).toThrow(/default/);
+        expect(() => I("teeth", "Teeth", "teeth", [O("A", "A", "A")], { kind: "variable", min: 1, max: 2, default: "1" })).toThrow(
+            /no options/
+        );
+    });
+
+    it("text is typed in, which an isAnything parameter reads", () => {
+        const color = I("color", "Color", "color", [], { kind: "text", default: "4DD188" });
+        const belt = new ConfiguredStudio({ name: "belt", feature: "belt", inputs: [studio().inputs[0]!, color] });
+        expect(belt.configurationBody().configurationParameters[1]).toEqual({
+            btType: "BTMConfigurationParameterString-872",
+            parameterId: "color",
+            parameterName: "Color",
+            defaultValue: "4DD188"
+        });
+        expect((belt.configuredParameters() as Json[])[1]).toEqual({
+            btType: "BTMParameterQuantity-147",
+            parameterId: "color",
+            expression: "#color"
+        });
+        expect(belt.combinations()).toEqual([{ size: "A" }, { size: "B" }]);
+        expect((belt.defaultParameters() as Json[])[1]).toEqual({
+            btType: "BTMParameterQuantity-147",
+            parameterId: "color",
+            expression: '"4DD188"'
+        });
+        expect(color.takes("anything")).toBe(true);
+        expect(() => I("color", "Color", "color", [], { kind: "text" })).toThrow(/default/);
+    });
+
+    it("a quantity is a length or angle typed in, in any unit, held in its own", () => {
+        const bore = I("bore", "Bore", "bore", [], { kind: "quantity", unit: "in", min: 0.1, max: 2, default: "0.375 in" });
+        const angle = I("angle", "Angle", "angle", [], { kind: "quantity", unit: "deg", min: 0, max: 60, default: "25 deg" });
+        const pulley = new ConfiguredStudio({ name: "pulley", feature: "pulley", inputs: [bore, angle] });
+        const [length, degrees] = pulley.configurationBody().configurationParameters as [Json, Json];
+        expect([length.btType, length.quantityType, length.rangeAndDefault]).toEqual([
+            "BTMConfigurationParameterQuantity-1826",
+            "LENGTH",
+            { btType: "BTQuantityRange-181", units: "inch", minValue: 0.1, maxValue: 2, defaultValue: 0.375 }
+        ]);
+        expect([degrees.quantityType, degrees.rangeAndDefault.units]).toEqual(["ANGLE", "degree"]);
+        expect(pulley.configuredParameters()[0]).toEqual({ btType: "BTMParameterQuantity-147", parameterId: "bore", expression: "#bore" });
+        // Its ends are in range in any unit
+        expect(["0.1 in", "50.8 mm", ".5 in", "50.9 mm", "0.5", "30 deg", "1 + 1 in"].map((value) => bore.takes(value))).toEqual([
+            true,
+            true,
+            true,
+            false,
+            false,
+            false,
+            false
+        ]);
+        expect([bore.spelled("12.7 mm"), bore.spelled("0.50 inch")]).toEqual(["0.5 in", "0.5 in"]);
+        expect(() => bore.replace({ default: "3 in" })).toThrow(/a length from 0.1 in to 2 in/);
+        expect(() => bore.replace({ unit: undefined })).toThrow(/unit/);
+    });
+
+    it("a typed input shows by one condition, which can name a checkbox", () => {
+        const flanged = I("flanged", "Flanged", "flanged", [], { kind: "boolean", default: "true" });
+        const width = I("width", "Flange width", "width", [], {
+            kind: "quantity",
+            unit: "mm",
+            min: 0,
+            max: 5,
+            default: "1 mm",
+            shownWhen: [{ flanged: "true" }]
+        });
+        const pulley = new ConfiguredStudio({ name: "pulley", feature: "pulley", inputs: [flanged, width] });
+        // A checkbox's state stands alone in the AND, as Onshape's UI writes it
+        expect(pulley.configurationBody().configurationParameters[1].visibilityCondition).toEqual(logical("AND", equal("flanged", "true")));
+        expect(pulley.problems()).toEqual([]);
+        expect(pulley.combinations()).toEqual([{ flanged: "false" }, { flanged: "true" }]);
+        expect(() => new ConfiguredStudio({ name: "p", feature: "p", inputs: [flanged, width.replace({ shownWhen: [{ flanged: "yes" }] })] })).toThrow(
+            /unknown flanged=yes/
+        );
+        const either = width.replace({ shownWhen: [{ size: "A", flanged: "true" }, { size: "B", flanged: "false" }] });
+        expect(() => new ConfiguredStudio({ name: "p", feature: "p", inputs: [studio().inputs[0]!, flanged, either] })).toThrow(
+            /typed input width needs 2 conditions/
+        );
+    });
+
     it("combinations are what the configuration shows", () => {
         // L1 shows with any size, L2 only with B, L3 with either
         expect(studio().combinations()).toEqual([
@@ -434,6 +534,9 @@ describe("configured studios", () => {
         expect(TABLE.shown(["B", "S1", "BLACK"])).toEqual({ vendor: "B" });
         expect(TABLE.shown(["A", "S2", "BLACK"])).toEqual({ vendor: "A", size: "S2" });
         expect(TABLE.shown(["A", "S1", "ZINC"])).toEqual({ vendor: "A", size: "S1", finish: "ZINC" });
+        // What it hides is locked to what's made
+        expect(TABLE.locked(["B", "S1", "BLACK"])).toEqual({ size: "S1", finish: "BLACK" });
+        expect(TABLE.locked(["A", "S1", "ZINC"])).toEqual({});
         const table = S([vendor, size, finish]);
         const keys = [
             ["A", "S1", "BLACK"],
@@ -497,12 +600,21 @@ describe("configured studios", () => {
         try {
             const definition = `${directory}/partTables.ts`;
             expect(readLocations(nodeFiles, definition)).toEqual({});
-            writeLocations(definition, "doc", { screw: "e1" });
+            writeLocations(definition, { documentId: "doc", elements: { screw: "e1" } });
             expect(fs.existsSync(`${directory}/partTables.studios.json`)).toBe(true);
             expect(fs.readFileSync(`${directory}/partTables.studios.json`, "utf8")).toBe(
                 '{\n  "documentId": "doc",\n  "elements": {\n    "screw": "e1"\n  }\n}\n'
             );
             expect(readLocations(nodeFiles, definition)).toEqual({ screw: { documentId: "doc", elementId: "e1" } });
+            expect(readBackendLocations(nodeFiles, definition)).toEqual({});
+
+            writeLocations(
+                definition,
+                { documentId: "doc", elements: { screw: "e1" } },
+                { documentId: "back", elements: { screw: "e2" } }
+            );
+            expect(readLocations(nodeFiles, definition)).toEqual({ screw: { documentId: "doc", elementId: "e1" } });
+            expect(readBackendLocations(nodeFiles, definition)).toEqual({ screw: { documentId: "back", elementId: "e2" } });
         } finally {
             fs.rmSync(directory, { recursive: true, force: true });
         }
@@ -629,6 +741,45 @@ describe("configured studios", () => {
         );
     });
 
+    it("build reads the feature list again when it names a feature that's gone", async () => {
+        featureListWait.ms = 0;
+        const gone = { featureId: "F0", featureType: "fastenerScrew", namespace: "efs::mold", parameters: [] };
+
+        class Stale extends FakeApi {
+            constructor(
+                features: Json[],
+                public staleReads: number
+            ) {
+                super({ Screw: features });
+            }
+
+            override async get<T = any>(path: string): Promise<T> {
+                if (path.endsWith("/features") && this.staleReads > 0) {
+                    this.staleReads -= 1;
+                    return { features: [gone], sourceMicroversion: "stale" } as T;
+                }
+                return super.get(path);
+            }
+
+            override async delete<T = any>(path: string): Promise<T> {
+                if (path.endsWith("/F0")) throw new ApiError("Feature not found", 404);
+                return super.delete(path);
+            }
+        }
+
+        // The one it holds now is deleted instead, or none when it holds none
+        for (const held of [[{ ...gone, featureId: "F1" }], []]) {
+            const api = new Stale(held, 2);
+            await build(api, WORKSPACE, studio(), "fs", "fsmv");
+            expect(api.tabs.get("e0")![1].map((feature) => feature.featureId)).toEqual(["F"]);
+        }
+
+        // One it keeps naming stops the build before it writes anything
+        const always = new Stale([], Infinity);
+        await expect(build(always, WORKSPACE, studio(), "fs", "fsmv")).rejects.toThrow(/refused to delete the fastenerScrew/);
+        expect(always.requests.filter(([method]) => method === "POST")).toEqual([]);
+    });
+
     it("build configures a feature in the namespaces Onshape stored", async () => {
         // As from a Feature Studio re-exporting another document's: Onshape stores where it's defined
         const stored = "dback::vver::eback::mbackmv";
@@ -724,6 +875,37 @@ describe("configured studios", () => {
         expect(diagnosis.elementId).toBe("new");
     });
 
+    describe("groups", () => {
+        const on = [{ boss: "true" }];
+        const grouped = (...groups: { name: string; driver?: string; inputs: string[] }[]) =>
+            new ConfiguredStudio({
+                name: "s",
+                feature: "f",
+                groups,
+                inputs: [
+                    I("size", "Size", "size", [O("A", "A", "A"), O("B", "B", "B")], { enumName: "Size" }),
+                    I("boss", "Boss", "boss", [], { kind: "boolean" }),
+                    I("wall", "Wall", "wall", [], { kind: "boolean", shownWhen: on }),
+                    I("height", "Height", "height", [], { kind: "boolean" })
+                ]
+            });
+
+        it("are in the manifest, for the app", () => {
+            const groups = [{ name: "Boss", driver: "boss", inputs: ["boss", "wall"] }, { name: "Rest", inputs: ["height"] }];
+            expect(grouped(...groups).manifest().groups).toEqual(groups);
+            expect("groups" in studio().manifest()).toBe(false);
+        });
+
+        it("are refused where the app couldn't show them", () => {
+            const refused = (...groups: Parameters<typeof grouped>) => expect(() => grouped(...groups));
+            refused({ name: "G", inputs: ["boss", "height"] }).toThrow("group G isn't inputs next to each other, in order");
+            refused({ name: "G", inputs: ["wall", "height"] }, { name: "H", inputs: ["height"] }).toThrow("height is in two groups");
+            refused({ name: "G", driver: "size", inputs: ["size", "boss"] }).toThrow("group G's driver size isn't a checkbox, first in it");
+            refused({ name: "G", driver: "boss", inputs: ["boss", "wall", "height"] }).toThrow("height shows without boss, its group's driver");
+            refused({ name: "G", driver: "boss", inputs: ["boss", "wall"] }).toThrow("height is in no group, so it goes before the groups");
+        });
+    });
+
     it("problems are none for a studio kept to the rules", () => {
         expect(studio().problems()).toEqual([]);
         expect(finished().problems()).toEqual([]);
@@ -741,6 +923,70 @@ describe("configured studios", () => {
             I("finish", "Finish", "finish", [O("X", "X", "X"), O("Y", "Y", "Y", [{ size: "B" }])], { enumName: "Finish" })
         ]);
         expect(one.problems()).toEqual(["s: finish shows one option, X, with {'size': 'A'}"]);
+    });
+
+    describe("Generic", () => {
+        const ids = ["vendor", "size", "finish"];
+        const inputsOf = (table: LookupTable) =>
+            [
+                ["vendor", "GENERIC ACME BOLTCO"],
+                ["size", "S1 S2"],
+                ["finish", "BLACK ZINC"]
+            ].map(([id, values]) => table.input(enumInput(id!, values!)));
+        const made = (rows: string[]) => new LookupTable(ids, rows.map((row) => row.split(" ")));
+        const problems = (rows: string[]) => S(inputsOf(made(rows))).replace({ made: made(rows) }).genericProblems();
+
+        it("makes everything a vendor does", () => {
+            const generic = ["GENERIC S1 BLACK", "GENERIC S2 BLACK"];
+            expect(problems([...generic, "ACME S1 BLACK", "BOLTCO S2 BLACK"])).toEqual([]);
+            // Generic's one finish is hidden, so its configuration alone wouldn't show it's missing ACME's
+            const missing = [...generic, "ACME S1 ZINC", "BOLTCO S1 BLACK"];
+            expect(problems(missing)).toEqual(["s: ACME makes {'size': 'S1', 'finish': 'ZINC'}, and Generic doesn't"]);
+            expect(S(inputsOf(made(missing))).replace({ made: made(missing) }).problems()).toEqual(problems(missing));
+            // Without a Generic vendor there's nothing to check
+            expect(problems(["ACME S1 ZINC", "BOLTCO S1 BLACK"])).toEqual([]);
+        });
+
+        it("can't be left unchecked", () => {
+            const table = made(["GENERIC S1 BLACK", "GENERIC S2 ZINC", "ACME S1 BLACK"]);
+            expect(S(inputsOf(table)).genericProblems()).toEqual([
+                "s: it has a Generic vendor, so it needs `made`, everything it makes"
+            ]);
+            const partial = new LookupTable(["vendor", "size"], [["GENERIC", "S1"]]);
+            expect(S(inputsOf(made(["GENERIC S1 BLACK", "GENERIC S1 ZINC", "ACME S1 BLACK"]))).replace({ made: partial }).genericProblems()).toEqual([
+                "s: `made` leaves out finish"
+            ]);
+        });
+
+        it("covers a vendor's range with its own", () => {
+            const ends = (option: string) => option.slice(1).split("_").map(Number) as [number, number];
+            const gaps = (vendor: string) => {
+                const rows = ["GENERIC G0_40", "GENERIC G40_80", "GENERIC G120_160", `ACME ${vendor}`].map((row) => row.split(" "));
+                const table = new LookupTable(["vendor", "grip"], rows);
+                const grips = [...new Set(rows.map((row) => row[1]))].join(" ");
+                const inputs = [table.input(enumInput("vendor", "GENERIC ACME")), table.input(enumInput("grip", grips))];
+                const studio = S(inputs).replace({ made: { ids: table.ids, rows, range: { id: "grip", ends, tolerance: 5 } } });
+                return studio.genericProblems().length;
+            };
+            expect(["G20_60", "G0_80", "G50_84", "G120_160"].map(gaps)).toEqual([0, 0, 0, 0]);
+            // Across the gap in Generic's, and past its longest
+            expect(["G60_140", "G90_110", "G130_180"].map(gaps)).toEqual([1, 1, 1]);
+        });
+    });
+
+    it("a choice still shows with one option where the others were dropped", () => {
+        const ids = ["vendor", "size"];
+        const table = new LookupTable(ids, [["A", "S1"], ["B", "S1"], ["B", "S2"]], [["A", "S2"]]);
+        expect([table.shown(["A", "S1"]), table.locked(["A", "S1"])]).toEqual([{ vendor: "A", size: "S1" }, {}]);
+        const studio = S([table.input(enumInput("vendor", "A B")), table.input(enumInput("size", "S1 S2"))]);
+        expect([studio.problems(), studio.combinations()]).toEqual([
+            [],
+            [
+                { vendor: "A", size: "S1" },
+                { vendor: "B", size: "S1" },
+                { vendor: "B", size: "S2" }
+            ]
+        ]);
     });
 
     it("problems name a condition Onshape refuses", () => {

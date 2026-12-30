@@ -119,7 +119,7 @@ myRoutes.get("/my-thing" + libraryRoute(), async (c) => {
 
 - `libraryRoute()` — returns `"/library/:libraryId"`. Use `getLibraryParam(c)` to read it.
 - `insertableRoute()` — returns `"/insertable/:insertableId"`. Use `getInsertableParam(c)`.
-- `favoriteRoute()` — returns `"/favorite/:favoriteId"`. Use `getFavoriteParam(c)`.
+- `savedPartRoute()` — returns `"/saved-part/:savedPartId"`. Use `getSavedPartParam(c)`.
 - `recentRoute()` — returns `"/recent/:recentId"`. Use `getRecentParam(c)`.
 
 **Protecting routes:** A route that needs elevated access names its library in the path and takes the matching middleware from `src/backend/features/auth/guards.ts`. One acting on a group or element also scopes its query to that library:
@@ -163,11 +163,11 @@ HTTP gives you three places to put data in a request. Choosing the right one mak
 
 ### When to use each
 
-| Type             | Where it lives                                   | Use for                                                                                          |
-| ---------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| **Path param**   | Embedded in the URL path: `/api/group/:groupId`  | Identifying a specific resource. If removing it would make the URL ambiguous, it's a path param. |
-| **Query param**  | After the `?`: `/api/favorites?insertableId=abc` | Options, filters, or secondary identifiers on GET requests.                                      |
-| **Request body** | JSON payload sent with POST/DELETE               | Structured data for mutations — things that create or update resources.                          |
+| Type             | Where it lives                                  | Use for                                                                                          |
+| ---------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| **Path param**   | Embedded in the URL path: `/api/group/:groupId` | Identifying a specific resource. If removing it would make the URL ambiguous, it's a path param. |
+| **Query param**  | After the `?`: `/api/parts?insertableId=abc`    | Options, filters, or secondary identifiers on GET requests.                                      |
+| **Request body** | JSON payload sent with POST/DELETE              | Structured data for mutations — things that create or update resources.                          |
 
 ### Frontend: sending params
 
@@ -177,10 +177,10 @@ apiGet("/library-data" + toLibraryPath(libraryId));
 // → GET /api/library-data/library/my-library
 
 // Query param — pass as options.query
-apiPost("/favorites" + toLibraryPath(libraryId), {
-    query: { insertableId: "abc123", id: favoriteId }
+apiGet("/parts" + toLibraryPath(libraryId), {
+    query: { insertableId: "abc123" }
 });
-// → POST /api/favorites/library/my-library?insertableId=abc123&id=...
+// → GET /api/parts/library/my-library?insertableId=abc123
 
 // Request body — pass as options.body
 apiPost("/add-group", {
@@ -518,7 +518,7 @@ function InsertableCard({ item }: InsertableCardProps): ReactNode {
             <img src={item.thumbnailUrls.tiny} />
             <span>{item.name}</span>
             <button onClick={...}>Insert</button>
-            <button onClick={...}>Favorite</button>
+            <button onClick={...}>Save</button>
         </div>
     );
 }
@@ -540,7 +540,7 @@ function CardActions({ item }: CardActionsProps): ReactNode {
     return (
         <>
             <button onClick={...}>Insert</button>
-            <button onClick={...}>Favorite</button>
+            <button onClick={...}>Save</button>
         </>
     );
 }
@@ -641,9 +641,18 @@ The only SCSS file is `src/frontend/main.scss`, imported once in `main.tsx`. It 
 .my-element {
     background-color: var(--mantine-color-default-hover);
     color: var(--mantine-color-text);
+    border: 1px solid var(--mantine-color-border);
     border-radius: var(--mantine-radius-sm);
 }
 ```
+
+Reach for the semantic variables Mantine's own components use, which follow the color scheme by themselves:
+
+- `--mantine-color-border` (and `-subtle`, `-strong`) for lines and outlines.
+- `--mantine-color-surface-page`, `-panel`, `-sunken` and `-muted` for backgrounds.
+- `--mantine-color-text` and `--mantine-color-dimmed` for text.
+
+Avoid numbered neutral shades such as `--mantine-color-gray-2` or `--mantine-color-dark-8` in a `light-dark()` pair: a theme change moves the page out from under them.
 
 Prefer Mantine component props (`c=`, `bg=`, `p=`, `radius=`) over adding new SCSS when possible — Mantine props are theme-aware and respond to light/dark mode automatically. Add to `main.scss` only for truly global styles or utility classes that Mantine doesn't cover.
 

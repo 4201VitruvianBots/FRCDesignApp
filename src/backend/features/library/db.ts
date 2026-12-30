@@ -12,6 +12,7 @@ import { InsertableOut, LibraryOut, Insertables, Groups } from "./contract";
 import { type SearchRecord } from "../configurations/contract";
 import { buildSearchDb } from "../search/build";
 import { searchRecordsOf } from "../search/records";
+import { atCurrentRenderer } from "../generated-parts/parts-cache";
 
 export async function getLibraryOut(
     db: Db,
@@ -54,14 +55,15 @@ export async function getLibraryOut(
     );
 
     const groupsOut: Groups = {};
+    const showingFolders = new Set<string>();
     for (const group of allGroups) {
-        const groupInsertables = allInsertables.filter(
-            (ins) => ins.groupId === group.id
-        );
-        if (group.sortAlphabetically) {
-            groupInsertables.sort((a, b) => a.name.localeCompare(b.name));
+        if (group.showFolders) {
+            showingFolders.add(group.id);
         }
-        const insertableOrder = groupInsertables.map((ins) => ins.id);
+        const insertableOrder = orderGroup(
+            allInsertables.filter((ins) => ins.groupId === group.id),
+            group
+        ).map((ins) => ins.id);
         // A shell group has no version, so link to the document instead.
         const hasVersion = group.versionId !== PLACEHOLDER_VERSION_ID;
         groupsOut[group.id] = {
@@ -75,8 +77,8 @@ export async function getLibraryOut(
                   }
                 : { documentId: group.documentId },
             name: group.name,
-            smallThumbnailUrl: group.smallThumbnailUrl ?? undefined,
-            largeThumbnailUrl: group.largeThumbnailUrl ?? undefined,
+            smallThumbnailUrl: atCurrentRenderer(group.smallThumbnailUrl),
+            largeThumbnailUrl: atCurrentRenderer(group.largeThumbnailUrl),
             isLoaded: group.lastLoadedAt !== null,
             insertableOrder
         };
@@ -101,11 +103,16 @@ export async function getLibraryOut(
             isVisible: ins.isVisible,
             supportsFasten: ins.fastenInfo !== null,
             elementType: ins.elementType,
-            smallThumbnailUrl: ins.smallThumbnailUrl ?? undefined,
-            largeThumbnailUrl: ins.largeThumbnailUrl ?? undefined,
+            smallThumbnailUrl: atCurrentRenderer(ins.smallThumbnailUrl),
+            largeThumbnailUrl: atCurrentRenderer(ins.largeThumbnailUrl),
             isConfigurable: configurableIds.has(ins.id),
             vendors: ins.vendors,
-            isGenerated: ins.isGenerated
+            isGenerated: ins.partSet !== null,
+            folder: showingFolders.has(ins.groupId)
+                ? (ins.folder ?? undefined)
+                : undefined,
+            suggestedFeatureScriptId: ins.suggestedFeatureScriptId ?? undefined,
+            replacedById: ins.replacedById ?? undefined
         } satisfies InsertableOut;
     }
 
@@ -114,6 +121,36 @@ export async function getLibraryOut(
         groups: groupsOut,
         insertables: insertablesOut
     };
+}
+
+interface GroupOrdering {
+    sortAlphabetically: boolean;
+    showFolders: boolean;
+}
+
+/**
+ * In tab order, or by name. Shown by folder, the top level comes first, since
+ * it has no header to fold under, then each folder where its first tab is.
+ */
+export function orderGroup<T extends { name: string; folder: string | null }>(
+    rows: T[],
+    ordering: GroupOrdering
+): T[] {
+    const folderRanks = new Map<string, number>();
+    if (ordering.showFolders) {
+        for (const { folder } of rows) {
+            if (folder !== null && !folderRanks.has(folder)) {
+                folderRanks.set(folder, folderRanks.size);
+            }
+        }
+    }
+    const rank = (row: T) =>
+        row.folder === null ? -1 : (folderRanks.get(row.folder) ?? -1);
+    return [...rows].sort(
+        (a, b) =>
+            rank(a) - rank(b) ||
+            (ordering.sortAlphabetically ? a.name.localeCompare(b.name) : 0)
+    );
 }
 
 /** Returns the new slot; the caller writes the row. */
@@ -163,9 +200,9 @@ export async function ensureLibrary(
 export async function bumpLibraryVersion(
     db: Db,
     libraryId: LibraryId
-): Promise<void> {
+): Promise<number> {
     const now = Date.now();
-    await db
+    const row = await db
         .insert(libraries)
         .values({ id: libraryId, cacheVersion: now })
         .onConflictDoUpdate({
@@ -173,7 +210,10 @@ export async function bumpLibraryVersion(
             set: {
                 cacheVersion: sql`max(${libraries.cacheVersion} + 1, ${now})`
             }
-        });
+        })
+        .returning({ cacheVersion: libraries.cacheVersion })
+        .get();
+    return row.cacheVersion;
 }
 
 /** Versioned by shape: an older index is ignored and the route rebuilds it. */

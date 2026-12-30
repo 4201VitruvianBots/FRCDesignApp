@@ -16,7 +16,7 @@ import type {
 import { EventType, UseTarget, type UseSource } from "./usage";
 import { type LoggedEvent } from "./schema";
 
-/** Who sent a report, when they weren't signed in. */
+/** Who sent a report, downloaded a generated part or opened an example robot, when they weren't signed in. */
 export const SIGNED_OUT_USER_ID = "signed-out";
 
 /** What every event carries, whatever kind of event it is. */
@@ -29,6 +29,7 @@ export type EventCore = Pick<
     | "libraryId"
     | "userId"
     | "schemaVersion"
+    | "teamId"
 >;
 
 /** What only a version run fills in. */
@@ -76,8 +77,9 @@ type UseColumns = Omit<
 export const NOT_A_USE: UseColumns = {
     targetElementType: null,
     selection: null,
-    isFavorite: null,
+    isSaved: null,
     isQuickInsert: null,
+    fromList: null,
     source: null,
     fasten: null,
     fastenable: null,

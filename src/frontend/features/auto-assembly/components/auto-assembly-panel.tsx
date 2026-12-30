@@ -1,19 +1,21 @@
-import { Button, Stack, Tooltip } from "@mantine/core";
-import { useDemoReadOnly } from "../../../lib/onshape-params";
+import { Program } from "@backend/features/library/program";
+import { Button, Stack } from "@mantine/core";
 import { type ReactNode, useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { Program } from "@backend/features/auto-assembly/catalog";
 import {
     AssemblyJobState,
     type AutoAssemblyIn,
     FastenerMode,
+    FastenerType,
     type PickCheckIn,
     SelectionMode,
     StopCondition
 } from "@backend/features/auto-assembly/contract";
 import {
     type FastenerSet,
+    FastenerKind,
     headForHole,
+    settleRivet,
     settleScrew,
     StudioInput
 } from "@backend/features/auto-assembly/studios";
@@ -47,6 +49,8 @@ import {
     SOLID_BODIES
 } from "../../../lib/messages";
 import { fastenerOptions, selectionMode, settleChoices } from "../options";
+import { toVendorPreferences } from "@backend/features/teams/contract";
+import { useCurrentTeamSettings } from "../../teams/queries";
 import { FormInput } from "../parameters";
 import {
     useAssemblyJobQuery,
@@ -58,6 +62,7 @@ import {
 import { specifiedKey, useAutoAssemblyStore } from "../store";
 import { FastenerOptionsForm, FormInputRow } from "./fastener-options-form";
 import { LastRunCallout } from "./last-run-callout";
+import { useUiState } from "../../../lib/ui-state";
 import { m } from "../../../paraglide/messages";
 import {
     FullWidthRow,
@@ -107,14 +112,19 @@ interface FirstList {
 }
 
 /** The list each way of selecting starts with, the one people pick into. */
-function firstList(mode: SelectionMode): FirstList {
+function firstList(mode: SelectionMode, isRivet: boolean): FirstList {
     switch (mode) {
         case SelectionMode.FACES:
             return { label: m.autoAssemblyFaces, accepts: isFace };
         case SelectionMode.LOCATIONS:
             return { label: m.autoAssemblyCircularEdges, accepts: isEdge };
         case SelectionMode.SCREWS:
-            return { label: m.autoAssemblyScrewsToUpdate, accepts: isBody };
+            return {
+                label: isRivet
+                    ? m.autoAssemblyRivetsToUpdate
+                    : m.autoAssemblyScrewsToUpdate,
+                accepts: isBody
+            };
     }
 }
 
@@ -167,6 +177,7 @@ function AutoAssemblyForm(props: AutoAssemblyFormProps): ReactNode {
             form: state.form,
             mode: state.mode,
             screw: state.screw,
+            rivet: state.rivet,
             parts: state.parts,
             added: state.added
         }))
@@ -180,17 +191,24 @@ function AutoAssemblyForm(props: AutoAssemblyFormProps): ReactNode {
     const setExcluded = useAutoAssemblyStore((state) => state.setExcluded);
     const setReplaced = useAutoAssemblyStore((state) => state.setReplaced);
     const followScrew = useAutoAssemblyStore((state) => state.followScrew);
+    const followRivet = useAutoAssemblyStore((state) => state.followRivet);
     const followParts = useAutoAssemblyStore((state) => state.followParts);
     const open = useAutoAssemblyStore((state) => state.open);
     const finishRun = useAutoAssemblyStore((state) => state.finishRun);
+    const program = useUiState((state) => state.program);
     const { data: job } = useAssemblyJobQuery(assembly);
     const insertMutation = useInsertMutation(assembly);
-    const readOnly = useDemoReadOnly();
-    const settled = useMemo(() => settleChoices(set, choices), [set, choices]);
+    const teamSettings = useCurrentTeamSettings();
+    const settled = useMemo(
+        () => settleChoices(set, choices, toVendorPreferences(teamSettings)),
+        [set, choices, teamSettings]
+    );
     const mode = selectionMode(settled);
+    const isRivet = settled.fastener === FastenerType.RIVET;
     const isFaces = mode === SelectionMode.FACES;
     const isScrews = mode === SelectionMode.SCREWS;
     const isStopFace =
+        !isRivet &&
         settled.mode === FastenerMode.AUTOMATIC &&
         settled.form[FormInput.STOP] === StopCondition.FACE;
     // Only the lists showing
@@ -207,14 +225,17 @@ function AutoAssemblyForm(props: AutoAssemblyFormProps): ReactNode {
     );
     const pickCount =
         picks.targets.length + picks.excluded.length + picks.replaced.length;
-    const isFtc = settled.form[FormInput.PROGRAM] === Program.FTC;
+    const isFtc = program === Program.FTC;
     // What the picks still set, so the check holds back problems the follow is about to change
     const followed = useMemo(
         () =>
             Object.values(StudioInput).filter(
-                (id) => !specified.includes(specifiedKey("screw", id))
+                (id) =>
+                    !specified.includes(
+                        specifiedKey(isRivet ? "rivet" : "screw", id)
+                    )
             ),
-        [specified]
+        [specified, isRivet]
     );
     const checkBody = useMemo(
         (): PickCheckIn | undefined =>
@@ -224,16 +245,19 @@ function AutoAssemblyForm(props: AutoAssemblyFormProps): ReactNode {
                       assembly,
                       selectionMode: mode,
                       ...picks,
-                      options: isFtc ? undefined : fastenerOptions(settled),
+                      options: isFtc
+                          ? undefined
+                          : fastenerOptions(settled, program),
                       followed
                   },
-        [assembly, mode, isFtc, settled, picks, pickCount, followed]
+        [assembly, mode, isFtc, program, settled, picks, pickCount, followed]
     );
     const {
         problems,
         holeSize,
         isHoleCountersunk,
         existingScrew,
+        existingRivet,
         isChecking,
         hold
     } = usePickProblems(checkBody);
@@ -241,9 +265,29 @@ function AutoAssemblyForm(props: AutoAssemblyFormProps): ReactNode {
     // Opened afresh, as an Onshape feature dialog: nothing set by hand yet
     useEffect(open, [open]);
 
-    // The screw follows the first hole picked, but for what's specified, as an Onshape feature's editing logic does
+    // The screw, or rivet, follows the first hole picked, but for what's specified, as an Onshape feature's editing logic does
     useEffect(() => {
         if (!holeSize) {
+            return;
+        }
+        if (isRivet) {
+            const rivet = settleRivet(
+                set,
+                useAutoAssemblyStore.getState().rivet
+            );
+            const head =
+                isHoleCountersunk === undefined || !rivet
+                    ? undefined
+                    : headForHole(
+                          set,
+                          rivet.head,
+                          isHoleCountersunk,
+                          FastenerKind.RIVET
+                      );
+            followRivet({
+                [StudioInput.SIZE]: holeSize,
+                ...(head ? { [StudioInput.HEAD]: head } : {})
+            });
             return;
         }
         const { screw } = useAutoAssemblyStore.getState();
@@ -259,7 +303,7 @@ function AutoAssemblyForm(props: AutoAssemblyFormProps): ReactNode {
             [StudioInput.SIZE]: holeSize,
             ...(head ? { [StudioInput.HEAD]: head } : {})
         });
-    }, [holeSize, isHoleCountersunk, set, followScrew]);
+    }, [holeSize, isHoleCountersunk, isRivet, set, followScrew, followRivet]);
     useEffect(() => {
         if (existingScrew) {
             // The screw first: a new vendor moves every part to it
@@ -267,6 +311,11 @@ function AutoAssemblyForm(props: AutoAssemblyFormProps): ReactNode {
             followParts(existingScrew);
         }
     }, [existingScrew, set, followScrew, followParts]);
+    useEffect(() => {
+        if (existingRivet) {
+            followRivet(existingRivet);
+        }
+    }, [existingRivet, followRivet]);
 
     const isRunning = job?.state === AssemblyJobState.RUNNING;
     const problem = (entity: OnshapeSelection) =>
@@ -282,7 +331,7 @@ function AutoAssemblyForm(props: AutoAssemblyFormProps): ReactNode {
     useEffect(
         () =>
             onUnfocusedPick((added) => {
-                const list = firstList(mode);
+                const list = firstList(mode, isRivet);
                 if (added.some(list.accepts)) {
                     showInfoToast(
                         m.autoAssemblyActivateList({
@@ -292,7 +341,7 @@ function AutoAssemblyForm(props: AutoAssemblyFormProps): ReactNode {
                     );
                 }
             }),
-        [mode]
+        [mode, isRivet]
     );
 
     const insert = () => {
@@ -300,7 +349,7 @@ function AutoAssemblyForm(props: AutoAssemblyFormProps): ReactNode {
             assembly,
             selectionMode: mode,
             ...picks,
-            options: fastenerOptions(settled)
+            options: fastenerOptions(settled, program)
         };
         useOnshapeSelection.getState().finishSelecting();
         insertMutation.mutate(body, { onSuccess: finishRun });
@@ -366,7 +415,11 @@ function AutoAssemblyForm(props: AutoAssemblyFormProps): ReactNode {
                                 <QueryList
                                     id="auto-assembly-replaced"
                                     autoFocus
-                                    label={m.autoAssemblyScrewsToUpdate()}
+                                    label={
+                                        isRivet
+                                            ? m.autoAssemblyRivetsToUpdate()
+                                            : m.autoAssemblyScrewsToUpdate()
+                                    }
                                     entities={replaced}
                                     onChange={setReplaced}
                                     accepts={isBody}
@@ -374,9 +427,13 @@ function AutoAssemblyForm(props: AutoAssemblyFormProps): ReactNode {
                                     problem={problem}
                                     isChecking={isChecking}
                                     describe={(_entity, index) =>
-                                        m.autoAssemblyScrewRow({
-                                            index: index + 1
-                                        })
+                                        isRivet
+                                            ? m.autoAssemblyRivetRow({
+                                                  index: index + 1
+                                              })
+                                            : m.autoAssemblyScrewRow({
+                                                  index: index + 1
+                                              })
                                     }
                                 />
                             </FullWidthRow>
@@ -390,28 +447,24 @@ function AutoAssemblyForm(props: AutoAssemblyFormProps): ReactNode {
                 </ParameterGrid>
             </Stack>
             <PanelFooter>
-                <Tooltip label={readOnly} disabled={!readOnly}>
-                    <Button
-                        fullWidth
-                        disabled={
-                            readOnly !== undefined ||
-                            isFtc ||
-                            picks.targets.length + picks.replaced.length ===
-                                0 ||
-                            isNothingToFasten ||
-                            (isStopFace && !picks.stopFace) ||
-                            isRunning ||
-                            hold !== undefined ||
-                            insertMutation.isPending
-                        }
-                        loading={insertMutation.isPending}
-                        onClick={insert}
-                    >
-                        {isScrews
-                            ? m.autoAssemblyReplace()
-                            : m.autoAssemblyInsert()}
-                    </Button>
-                </Tooltip>
+                <Button
+                    fullWidth
+                    disabled={
+                        isFtc ||
+                        picks.targets.length + picks.replaced.length === 0 ||
+                        isNothingToFasten ||
+                        (isStopFace && !picks.stopFace) ||
+                        isRunning ||
+                        hold !== undefined ||
+                        insertMutation.isPending
+                    }
+                    loading={insertMutation.isPending}
+                    onClick={insert}
+                >
+                    {isScrews
+                        ? m.autoAssemblyReplace()
+                        : m.autoAssemblyInsert()}
+                </Button>
             </PanelFooter>
         </>
     );

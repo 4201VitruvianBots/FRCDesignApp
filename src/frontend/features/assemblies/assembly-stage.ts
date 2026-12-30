@@ -1,0 +1,1250 @@
+import {
+    Box3,
+    BoxGeometry,
+    BufferGeometry,
+    Group,
+    Line,
+    LineBasicMaterial,
+    LineSegments,
+    type Material,
+    Matrix4,
+    Mesh,
+    MeshBasicMaterial,
+    MeshStandardMaterial,
+    MOUSE,
+    type Object3D,
+    OrthographicCamera,
+    Quaternion,
+    Raycaster,
+    Scene,
+    SphereGeometry,
+    Vector2,
+    Vector3,
+    WebGLRenderer,
+    WebGLRenderTarget
+} from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import {
+    type Frame,
+    inverse,
+    pointFrom,
+    type Vec3
+} from "../../../../skill/src/assembly/frames.ts";
+import type { PackedMesh } from "../../../../skill/src/assembly/mesh-pack.ts";
+import type {
+    AssemblyScene,
+    SceneModel,
+    ScenePart
+} from "../../../../skill/src/assembly/scene.ts";
+import type { CommentView } from "../../../../skill/src/assembly/comment.ts";
+import {
+    type Driver,
+    framesOf,
+    Mechanism,
+    type Position,
+    sizeOfAmount
+} from "../../../../skill/src/assembly/motion.ts";
+import { pulled } from "./drag";
+import type { Screenshot } from "./drawing";
+import { formatAmount, roundAmount } from "./format-amount";
+import { type GuideColors, Guides, type GuidesShown } from "./guides";
+import { type Handle, handleAt, Handles } from "./handles";
+import { addLights, buildPart, dispose } from "../generated-parts/part-object";
+import { forgetFingers } from "./lost-fingers";
+import { measuredAt } from "./measure";
+import {
+    DEFAULT_MOUSE_CONTROLS,
+    dragAction,
+    type MouseControls,
+    wheelZoomsInToward
+} from "./mouse-controls";
+import { threeColor } from "./three-color";
+import {
+    CUBE_SIZE,
+    type CubeColors,
+    type CubeLabels,
+    ViewCube
+} from "./view-cube";
+
+/** From the model to the camera, front on the left, as Onshape's own isometric. */
+const HOME = new Vector3(1, -1, 1).normalize();
+const UP = new Vector3(0, 0, 1);
+/** How far back the camera is, in meters: past any robot, since its view has no perspective. */
+const DISTANCE = 20;
+const MOVE_MS = 300;
+/** Further than this and a press is a drag, in pixels. */
+const CLICK_SLOP = 4;
+/** A finger's, which never holds as still. */
+const TOUCH_SLOP = 12;
+/** The longest between a double tap's two, and the furthest apart, in pixels. */
+const DOUBLE_TAP_MS = 300;
+const DOUBLE_TAP_REACH = 30;
+/** A phone's screen has more pixels than it can draw a whole robot on smoothly. */
+const MOST_PIXEL_RATIO = 2;
+const MARGIN = 1.15;
+/** How close to a handle takes hold of it, in pixels. */
+const HANDLE_REACH = 10;
+const HANDLE_TOUCH_REACH = 22;
+/** A slide pointing nearer the camera than this can't be dragged, as a sine. */
+const FLAT = 0.15;
+/** The furthest a drag goes at a try, in millimeters or radians. */
+const MOST_PULL = { slide: 100, turn: Math.PI / 12 };
+/** How close to a part's edge measures from it, in pixels. */
+const EDGE_REACH = 10;
+/** The radius of what marks each end of what's measured, in pixels. */
+const RULER_END = 5;
+/** Too small to see, in millimeters or radians. */
+const NUDGE = 1e-2;
+/** How many pixels across each point of a screenshot that knows its part is. */
+const SEEN_STEP = 2;
+
+/** How a part is told apart from the rest. */
+export interface Tint {
+    color: string;
+    /** Whether it's see-through, for what's in its place now to show. */
+    isFaint: boolean;
+}
+
+export interface StageColors extends CubeColors, GuideColors {
+    selected: string;
+    handle: string;
+}
+
+/** What's shown of an assembly, each by part id. */
+export interface Shown {
+    pose: string;
+    /** How far each driver has been dragged, by its id, once that isn't where the pose has it. */
+    moved?: Moved;
+    selected: ReadonlySet<string>;
+    hidden: ReadonlySet<string>;
+    /** Whether the rest is see-through, for what's selected to show behind it. */
+    isGhosted: boolean;
+    /** Whether nothing can be dragged. */
+    isFixed?: boolean;
+    /** Whether a click measures from there rather than picks what's under it. */
+    isMeasuring?: boolean;
+    /** Those drawn in one color, unless they're selected. */
+    tints?: ReadonlyMap<string, Tint>;
+}
+
+export type Moved = Readonly<Record<string, number>>;
+
+/** A comment's marker, which the stage keeps over its part. */
+export interface Pin {
+    /** The part's id, or its entry's. */
+    part: string;
+    /** In the part's own axes. Its middle without. */
+    at?: [number, number, number];
+}
+
+/** What to fit to the canvas: everything shown, without. */
+interface Fit {
+    /** Only these parts. */
+    only?: ReadonlySet<string>;
+    from?: CommentView["direction"];
+    /** How many pixels at the bottom are under something. */
+    covered?: number;
+}
+
+/** What someone does with the part under the pointer, or with none. */
+export interface StageActions {
+    /** `at` is where on it, in its own axes. */
+    onPick: (id: string | undefined, at: Pin["at"]) => void;
+    /** A second tap soon after one, which was already picked. */
+    onDoubleTap: (id: string | undefined, at: Pin["at"]) => void;
+    /** Before a `contextmenu` event for it, which only comes when the press wasn't a drag. */
+    onMenu: (id: string | undefined) => void;
+    /** Once a drag is done. */
+    onMove: (moved: Moved) => void;
+    /** Where to measure from, in meters: the middle of a hole, a corner, or right there. */
+    onMeasure?: (at: Vec3) => void;
+}
+
+/** A scene's packs, each once it has come. */
+export type Packs = readonly (PackedMesh[] | undefined)[];
+
+interface Hit {
+    id: string;
+    at: Pin["at"];
+    point: Vector3;
+    /** What of the part is under the pointer. */
+    body: Object3D;
+}
+
+interface Tap {
+    at: Vector2;
+    time: number;
+    hit: Hit | undefined;
+}
+
+interface PlacedPart {
+    part: ScenePart;
+    object: Group;
+    /** What moves by itself: each link of an energy chain, or just `object`. */
+    bodies: Group[];
+    own: Map<Object3D, Material>;
+}
+
+/** What someone is moving, or will be once the pointer goes far enough. */
+interface Drag {
+    driver: Driver;
+    /** What's held, before its joint moved, in millimeters. */
+    home: [number, number, number];
+    isMoving: boolean;
+}
+
+function matrixOf({ x, y, z, origin }: Frame): Matrix4 {
+    return new Matrix4()
+        .makeBasis(new Vector3(...x), new Vector3(...y), new Vector3(...z))
+        .setPosition(new Vector3(...origin).divideScalar(1000));
+}
+
+function placeOf(part: ScenePart, pose: string): Matrix4 | undefined {
+    const at = part.placed[pose];
+    if (at === undefined) return undefined;
+    const axis = (i: number) => new Vector3(at[i], at[i + 1], at[i + 2]);
+    return new Matrix4()
+        .makeBasis(axis(0), axis(3), axis(6))
+        .setPosition(axis(9));
+}
+
+/** What holds a model's place until its mesh comes: the box around it. */
+function buildPlaceholder({ bounds: [low, high] }: SceneModel): Group {
+    const [corner, opposite] = [new Vector3(...low), new Vector3(...high)];
+    const size = opposite.clone().sub(corner);
+    const middle = corner.add(opposite).divideScalar(2);
+    return new Group().add(
+        new Mesh(
+            new BoxGeometry(...size.toArray()).translate(...middle.toArray()),
+            new MeshStandardMaterial({
+                color: 0x868e96,
+                transparent: true,
+                opacity: 0.15,
+                depthWrite: false
+            })
+        )
+    );
+}
+
+const NOTHING_MOVES = new Mechanism({ movers: [], joints: [], linkages: [] });
+
+/** Draws an assembly in a box, only when something changes. */
+export class AssemblyStage {
+    private readonly renderer: WebGLRenderer;
+    private readonly scene = new Scene();
+    private readonly camera = new OrthographicCamera();
+    private readonly controls: OrbitControls;
+    private readonly cube: ViewCube;
+    private readonly guides: Guides;
+    private readonly handles: Handles;
+    private readonly observer: ResizeObserver;
+    private readonly selectedFace: MeshStandardMaterial;
+    private readonly selectedEdge: LineBasicMaterial;
+    private readonly ghostFace = new MeshStandardMaterial({
+        color: 0x868e96,
+        transparent: true,
+        opacity: 0.12,
+        depthWrite: false
+    });
+    private readonly ghostEdge = new LineBasicMaterial({
+        color: 0x868e96,
+        transparent: true,
+        opacity: 0.35
+    });
+    /** By their tint, each made once. */
+    private readonly tinted = new Map<
+        string,
+        [MeshStandardMaterial, LineBasicMaterial]
+    >();
+    private readonly raycaster = new Raycaster();
+    private readonly ruler = new Group();
+    private readonly rulerLine: LineBasicMaterial;
+    private readonly rulerEnd: MeshBasicMaterial;
+    private models: Group[] = [];
+    /** The models still held by a placeholder, by index, and where their meshes will be. */
+    private awaited = new Map<number, [number, number]>();
+    private parts: PlacedPart[] = [];
+    private shown: Shown | undefined;
+    /** What moves the parts. A robot published before they could be dragged has none. */
+    private motion: AssemblyScene["motion"];
+    private mechanism = NOTHING_MOVES;
+    private position = NOTHING_MOVES.start;
+    /** Where it's on its way to. */
+    private goal = NOTHING_MOVES.start;
+    private drag: Drag | undefined;
+    private readout: HTMLElement | undefined;
+    private pins: { pin: Pin; element: HTMLElement }[] = [];
+    private mouse: MouseControls = DEFAULT_MOUSE_CONTROLS;
+    private pressed:
+        | { button: number; at: Vector2; slop: number; isTouch: boolean }
+        | undefined;
+    private tapped: Tap | undefined;
+    private moving = 0;
+    private turning = 0;
+    private queued: number | undefined;
+    /** The model's height across the canvas at a zoom of 1. */
+    private span = 1;
+
+    constructor(
+        private readonly box: HTMLElement,
+        labels: CubeLabels,
+        colors: StageColors,
+        private readonly actions: StageActions
+    ) {
+        this.renderer = new WebGLRenderer({ antialias: true, alpha: true });
+        this.renderer.setPixelRatio(
+            Math.min(window.devicePixelRatio || 1, MOST_PIXEL_RATIO)
+        );
+        const canvas = this.renderer.domElement;
+        canvas.style.display = "block";
+        canvas.style.touchAction = "none";
+        box.appendChild(canvas);
+        this.camera.up.copy(UP);
+        this.camera.position.copy(HOME).multiplyScalar(DISTANCE);
+        addLights(this.scene, this.camera, 0.7);
+        this.scene.add(this.camera);
+        this.selectedFace = new MeshStandardMaterial({
+            color: threeColor(colors.selected),
+            roughness: 0.5,
+            polygonOffset: true,
+            polygonOffsetFactor: 1,
+            polygonOffsetUnits: 1
+        });
+        this.selectedEdge = new LineBasicMaterial({
+            color: threeColor(colors.line)
+        });
+        this.cube = new ViewCube(labels, colors);
+        this.guides = new Guides(colors);
+        this.handles = new Handles(colors.handle);
+        const seenThrough = {
+            color: threeColor(colors.handle),
+            depthTest: false,
+            transparent: true
+        };
+        this.rulerLine = new LineBasicMaterial(seenThrough);
+        this.rulerEnd = new MeshBasicMaterial(seenThrough);
+        this.scene.add(this.guides.root, this.handles.root, this.ruler);
+
+        this.controls = new OrbitControls(this.camera, canvas);
+        this.controls.zoomToCursor = true;
+        this.controls.addEventListener("change", this.queue);
+        // Captured, so that they come before the controls' own
+        box.addEventListener("pointerdown", this.steer, { capture: true });
+        box.addEventListener("wheel", this.steerWheel, {
+            capture: true,
+            passive: true
+        });
+        box.addEventListener("contextmenu", this.steerMenu, { capture: true });
+        canvas.addEventListener("pointerdown", this.press);
+        canvas.addEventListener("pointermove", this.hover);
+        canvas.addEventListener("pointerup", this.release);
+        canvas.addEventListener("pointercancel", this.letGo);
+        canvas.addEventListener("touchend", this.lift);
+        canvas.addEventListener("touchcancel", this.lift);
+        canvas.addEventListener("click", this.click);
+        canvas.addEventListener("pointerleave", this.leave);
+        this.observer = new ResizeObserver(this.resize);
+        this.observer.observe(box);
+        this.resize();
+    }
+
+    /** Swaps in an assembly, keeping the view of the one before it. */
+    load(scene: AssemblyScene): void {
+        const isFirst = this.models.length === 0;
+        this.clear();
+        this.models = scene.models.map((model, i) => {
+            if (model.mesh) return buildPart(model.mesh);
+            if (model.packed) this.awaited.set(i, model.packed);
+            return buildPlaceholder(model);
+        });
+        this.parts = scene.parts.map((part) => {
+            const object = new Group();
+            this.scene.add(object);
+            const links =
+                part.place && "chain" in part.place ? part.place.path.links : 0;
+            const bodies = links
+                ? Array.from({ length: links }, () => new Group())
+                : [object];
+            if (links) object.add(...bodies);
+            return { part, object, bodies, own: new Map<Object3D, Material>() };
+        });
+        this.parts.forEach(this.dress);
+        this.motion = scene.motion;
+        this.mechanism = scene.motion
+            ? new Mechanism(scene.motion)
+            : NOTHING_MOVES;
+        this.position = this.goal = this.mechanism.start;
+        this.guides.load(scene.limits);
+        this.shown = undefined;
+        this.show({
+            pose: scene.poses[0],
+            selected: new Set(),
+            hidden: new Set(),
+            isGhosted: false
+        });
+        if (isFirst) this.fit(false);
+    }
+
+    /** Puts each model in its placeholder's place, once its mesh has come. */
+    showPacks(packs: Packs): void {
+        const come = new Set<number>();
+        for (const [i, [pack, place]] of this.awaited) {
+            const mesh = packs[pack]?.[place];
+            if (!mesh) continue;
+            dispose(this.models[i]);
+            this.models[i] = buildPart(mesh);
+            this.awaited.delete(i);
+            come.add(i);
+        }
+        if (come.size === 0) return;
+        this.parts
+            .filter(({ part }) => come.has(part.model))
+            .forEach(this.dress);
+        this.show(this.shown!);
+    }
+
+    /** Draws a part as its model now is. */
+    private readonly dress = ({ part, bodies, own }: PlacedPart) => {
+        own.clear();
+        for (const body of bodies) {
+            body.clear();
+            const { children } = this.models[part.model].clone();
+            for (const child of children.slice()) {
+                child.userData.part = part.id;
+                own.set(child, (child as Mesh).material as Material);
+                body.add(child);
+            }
+        }
+    };
+
+    setMouse(mouse: MouseControls): void {
+        this.mouse = mouse;
+    }
+
+    show(shown: Shown): void {
+        const before = this.shown;
+        this.shown = shown;
+        for (const { part, object, own } of this.parts) {
+            object.visible =
+                !shown.hidden.has(part.id) &&
+                part.placed[shown.pose] !== undefined;
+            const isSelected = shown.selected.has(part.id);
+            const tint = shown.tints?.get(part.id);
+            for (const [child, material] of own) {
+                const [face, edge] = isSelected
+                    ? [this.selectedFace, this.selectedEdge]
+                    : tint
+                      ? this.tintedAs(tint)
+                      : shown.isGhosted
+                        ? [this.ghostFace, this.ghostEdge]
+                        : [material, material];
+                (child as Mesh).material =
+                    child instanceof LineSegments ? edge : face;
+            }
+        }
+        // Meshes still come while someone drags
+        if (!this.drag?.isMoving) this.goTo(this.goalOf(shown), !before);
+        this.handles.show(this.handlesOn(shown));
+        this.queue();
+    }
+
+    private tintedAs({ color, isFaint }: Tint) {
+        const key = `${color} ${isFaint}`;
+        const found = this.tinted.get(key);
+        if (found) return found;
+        const look = {
+            color: threeColor(color),
+            transparent: isFaint,
+            depthWrite: !isFaint
+        };
+        const made: [MeshStandardMaterial, LineBasicMaterial] = [
+            new MeshStandardMaterial({
+                ...look,
+                opacity: isFaint ? 0.3 : 1,
+                roughness: 0.5,
+                polygonOffset: true,
+                polygonOffsetFactor: 1,
+                polygonOffsetUnits: 1
+            }),
+            new LineBasicMaterial({ ...look, opacity: isFaint ? 0.6 : 1 })
+        ];
+        made[1].color.multiplyScalar(0.5);
+        this.tinted.set(key, made);
+        return made;
+    }
+
+    private goalOf({ pose, moved }: Shown): Position {
+        const amounts = moved ?? this.motion?.poses[pose] ?? {};
+        return this.mechanism.moveTo(amounts).position;
+    }
+
+    private goTo(goal: Position, isFirst: boolean): void {
+        cancelAnimationFrame(this.moving);
+        this.goal = goal;
+        const isElsewhere = goal.amounts.some(
+            (amount, i) => Math.abs(amount - this.position.amounts[i]) > 1e-3
+        );
+        if (isElsewhere && !isFirst) this.move();
+        // A pose can still bring back a part, or place one that nothing says how to move
+        else this.place(goal);
+    }
+
+    /** A handle for each way that everything picked moves together. */
+    private handlesOn({ selected, isFixed }: Shown): Handle[] {
+        const { motion, mechanism, position } = this;
+        const picked = this.parts.filter(
+            ({ part, object }) => object.visible && selected.has(part.id)
+        );
+        if (!motion || isFixed || picked.length === 0) return [];
+        const [first, ...others] = picked.map(({ part }) =>
+            part.place ? mechanism.driversOf(part.place) : []
+        );
+        const shared = first.filter(({ mover }) =>
+            others.every((drivers) =>
+                drivers.some((driver) => driver.mover === mover)
+            )
+        );
+        if (shared.length === 0) return [];
+        const around = new Box3();
+        // An energy chain is held by its last link
+        for (const { bodies } of picked) {
+            around.expandByObject(bodies[bodies.length - 1]);
+        }
+        const middle = around.getCenter(new Vector3()).multiplyScalar(1000);
+        const handles = shared.map((driver) => {
+            const joint = motion.joints[driver.joint];
+            const { type } = motion.movers[joint.mover];
+            return handleAt(
+                driver,
+                type,
+                joint,
+                pointFrom(
+                    inverse(position.joints[driver.joint]),
+                    middle.toArray()
+                )
+            );
+        });
+        // Two the same way would be drawn over each other
+        return handles.filter(
+            ({ type, home }, i) =>
+                !handles
+                    .slice(0, i)
+                    .some(
+                        (other) =>
+                            other.type === type &&
+                            Math.abs(
+                                new Vector3(...other.home.z).dot(
+                                    new Vector3(...home.z)
+                                )
+                            ) > 0.99
+                    )
+        );
+    }
+
+    showGuides(shown: GuidesShown): void {
+        this.guides.show(shown);
+        this.queue();
+    }
+
+    /** Marks what's being measured: its ends so far, in meters, and a line between them. */
+    showRuler(ends: readonly Vec3[]): void {
+        this.clearRuler();
+        const points = ends.map((end) => new Vector3(...end));
+        for (const point of points) {
+            const end = new Mesh(new SphereGeometry(1, 16, 12), this.rulerEnd);
+            end.position.copy(point);
+            this.ruler.add(end);
+        }
+        if (points.length > 1) {
+            const line = new BufferGeometry().setFromPoints(points);
+            this.ruler.add(new Line(line, this.rulerLine));
+        }
+        this.ruler.traverse((child) => (child.renderOrder = 2));
+        this.queue();
+    }
+
+    private clearRuler(): void {
+        for (const child of this.ruler.children) {
+            (child as Mesh | Line).geometry.dispose();
+        }
+        this.ruler.clear();
+    }
+
+    /** Keeps each element over its pin's part from now on. */
+    setPins(pins: { pin: Pin; element: HTMLElement }[]): void {
+        this.pins = pins;
+        this.queue();
+    }
+
+    /** Says how far a drag has gone, beside the pointer. */
+    setReadout(element: HTMLElement | undefined): void {
+        this.readout = element;
+    }
+
+    view(): CommentView {
+        const { target } = this.controls;
+        return {
+            direction: this.direction().toArray(),
+            target: target.toArray(),
+            height: this.span / this.camera.zoom
+        };
+    }
+
+    lookFrom({ direction, target, height }: CommentView, covered = 0): void {
+        const from = new Vector3(...direction);
+        this.look(
+            from,
+            this.above(new Vector3(...target), from, height, covered),
+            this.span / height,
+            true
+        );
+    }
+
+    /** What to look at for a point to be in the middle of what isn't covered. */
+    private above(
+        at: Vector3,
+        direction: Vector3,
+        height: number,
+        covered: number
+    ): Vector3 {
+        const { up } = axesOf(direction);
+        const pixels = covered / 2 / this.box.clientHeight;
+        return at.addScaledVector(up, -pixels * height);
+    }
+
+    /** A picture of what's shown, without the cube, to draw on. */
+    capture(background: string): Screenshot {
+        const { domElement } = this.renderer;
+        const picture = document.createElement("canvas");
+        picture.width = domElement.width;
+        picture.height = domElement.height;
+        const context = picture.getContext("2d")!;
+        context.fillStyle = background;
+        context.fillRect(0, 0, picture.width, picture.height);
+        this.handles.root.visible = false;
+        // What's drawn is gone once this returns to the browser
+        this.renderer.render(this.scene, this.camera);
+        context.drawImage(domElement, 0, 0);
+        const screenshot = {
+            picture,
+            width: this.box.clientWidth,
+            height: this.box.clientHeight,
+            view: this.view(),
+            pose: this.shown!.pose,
+            moved: this.shown!.moved,
+            partAt: this.partsSeen()
+        };
+        this.handles.root.visible = true;
+        this.queue();
+        return screenshot;
+    }
+
+    /** Finds the part at a point of what's shown now, even once that changes. */
+    private partsSeen(): Screenshot["partAt"] {
+        const shown = this.shown!;
+        const { clientWidth, clientHeight } = this.box;
+        const width = Math.ceil(clientWidth / SEEN_STEP);
+        const height = Math.ceil(clientHeight / SEEN_STEP);
+        // Each part is drawn in a color that's its place in the list, counted from 1
+        const materials = this.parts.map(({ part, object, own }, i) => {
+            const material = new MeshBasicMaterial();
+            material.color.setRGB(
+                ((i + 1) & 255) / 255,
+                ((i + 1) >> 8) / 255,
+                0
+            );
+            object.visible &&= !shown.isGhosted || shown.selected.has(part.id);
+            for (const child of own.keys()) {
+                if (child instanceof LineSegments) child.visible = false;
+                else (child as Mesh).material = material;
+            }
+            return material;
+        });
+        this.guides.root.visible = false;
+        const target = new WebGLRenderTarget(width, height);
+        const seen = new Uint8Array(width * height * 4);
+        this.renderer.setRenderTarget(target);
+        this.renderer.render(this.scene, this.camera);
+        this.renderer.readRenderTargetPixels(target, 0, 0, width, height, seen);
+        this.renderer.setRenderTarget(null);
+        target.dispose();
+        materials.forEach((material) => material.dispose());
+        this.guides.root.visible = true;
+        for (const { own } of this.parts) {
+            for (const child of own.keys()) child.visible = true;
+        }
+        this.show(shown);
+
+        const ids = this.parts.map(({ part }) => part.id);
+        return (x, y) => {
+            const column = Math.floor((x / clientWidth) * width);
+            // It's read from the bottom up
+            const row = height - 1 - Math.floor((y / clientHeight) * height);
+            if (column < 0 || column >= width || row < 0 || row >= height) {
+                return undefined;
+            }
+            const i = (row * width + column) * 4;
+            return ids[seen[i] + seen[i + 1] * 256 - 1];
+        };
+    }
+
+    /** Fits what's shown, or some of it, to the canvas, turning to a view if it's given one. */
+    fit(isAnimated = true, { only, from, covered = 0 }: Fit = {}): void {
+        const around = new Box3();
+        for (const placed of this.parts) {
+            const { part, object, bodies } = placed;
+            if (!object.visible || (only && !only.has(part.id))) continue;
+            // Where it's going, when it's on its way to another pose
+            const places = this.placesOf(placed, this.goal);
+            for (const [i, place] of places.entries()) {
+                for (const { geometry } of bodies[i].children as Mesh[]) {
+                    geometry.computeBoundingBox();
+                    around.union(
+                        geometry.boundingBox!.clone().applyMatrix4(place)
+                    );
+                }
+            }
+        }
+        if (around.isEmpty()) return;
+        if (!only) around.union(this.guides.bounds());
+        const target = around.getCenter(new Vector3());
+        const direction = from ? new Vector3(...from) : this.direction();
+        const { right, up } = axesOf(direction);
+        const size = around.getSize(new Vector3());
+        const reach = (axis: Vector3) =>
+            Math.abs(axis.x) * size.x +
+            Math.abs(axis.y) * size.y +
+            Math.abs(axis.z) * size.z;
+        const { clientWidth, clientHeight } = this.box;
+        const free = Math.max(clientHeight - covered, clientHeight / 4, 1);
+        const aspect = clientWidth / free;
+        const fitted = Math.max(reach(up), reach(right) / aspect, 1e-3);
+        const height = (fitted * MARGIN * clientHeight) / free;
+        this.look(
+            direction,
+            this.above(target, direction, height, clientHeight - free),
+            this.span / height,
+            isAnimated
+        );
+    }
+
+    dispose(): void {
+        cancelAnimationFrame(this.moving);
+        cancelAnimationFrame(this.turning);
+        cancelAnimationFrame(this.queued ?? 0);
+        this.observer.disconnect();
+        this.box.removeEventListener("pointerdown", this.steer, true);
+        this.box.removeEventListener("wheel", this.steerWheel, true);
+        this.box.removeEventListener("contextmenu", this.steerMenu, true);
+        this.controls.dispose();
+        this.clear();
+        this.cube.dispose();
+        this.guides.dispose();
+        this.handles.dispose();
+        this.clearRuler();
+        this.rulerLine.dispose();
+        this.rulerEnd.dispose();
+        this.selectedFace.dispose();
+        this.selectedEdge.dispose();
+        this.ghostFace.dispose();
+        this.ghostEdge.dispose();
+        for (const materials of this.tinted.values()) {
+            materials.forEach((material) => material.dispose());
+        }
+        this.renderer.dispose();
+        this.renderer.forceContextLoss();
+        this.renderer.domElement.remove();
+    }
+
+    private clear(): void {
+        cancelAnimationFrame(this.moving);
+        this.letGo();
+        for (const { object } of this.parts) this.scene.remove(object);
+        this.models.forEach(dispose);
+        this.models = [];
+        this.awaited.clear();
+        this.parts = [];
+    }
+
+    private direction(): Vector3 {
+        return this.camera.position
+            .clone()
+            .sub(this.controls.target)
+            .normalize();
+    }
+
+    private readonly queue = () => {
+        this.queued ??= requestAnimationFrame(this.draw);
+    };
+
+    private readonly draw = () => {
+        cancelAnimationFrame(this.queued ?? 0);
+        this.queued = undefined;
+        const metersPerPixel = this.metersPerPixel();
+        this.guides.resize(metersPerPixel);
+        for (const child of this.ruler.children) {
+            if (child instanceof Mesh) {
+                child.scale.setScalar(metersPerPixel * RULER_END);
+            }
+        }
+        this.handles.place(
+            this.position.joints,
+            metersPerPixel,
+            this.direction()
+        );
+        this.renderer.render(this.scene, this.camera);
+        const up = new Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+        this.cube.draw(this.renderer, this.direction(), up);
+        this.placePins();
+    };
+
+    private metersPerPixel(): number {
+        return this.span / this.camera.zoom / this.box.clientHeight;
+    }
+
+    private placePins(): void {
+        for (const { pin, element } of this.pins) {
+            const on = this.parts.find(
+                ({ part }) => part.id === pin.part || part.entry === pin.part
+            );
+            const isShown = on?.object.visible ?? false;
+            element.style.visibility = isShown ? "visible" : "hidden";
+            if (!on || !isShown) continue;
+            const { bodies } = on;
+            const body = bodies[Math.floor(bodies.length / 2)];
+            body.updateWorldMatrix(true, false);
+            const at = pin.at
+                ? body.localToWorld(new Vector3(...pin.at))
+                : new Box3().setFromObject(body).getCenter(new Vector3());
+            const [x, y] = this.toPixels(at);
+            element.style.transform = `translate(${x}px, ${y}px) translateY(-100%)`;
+        }
+    }
+
+    private toPixels(at: Vector3): [number, number] {
+        const { x, y } = at.clone().project(this.camera);
+        const { clientWidth, clientHeight } = this.box;
+        return [((x + 1) / 2) * clientWidth, ((1 - y) / 2) * clientHeight];
+    }
+
+    private readonly resize = () => {
+        const { clientWidth, clientHeight } = this.box;
+        if (!clientWidth || !clientHeight) return;
+        this.renderer.setSize(clientWidth, clientHeight);
+        const { camera, span } = this;
+        const aspect = clientWidth / clientHeight;
+        camera.top = span / 2;
+        camera.bottom = -span / 2;
+        camera.right = (span * aspect) / 2;
+        camera.left = -camera.right;
+        camera.near = 0.01;
+        camera.far = DISTANCE * 2;
+        camera.updateProjectionMatrix();
+        // A new size clears the canvas, so waiting for the next frame would flicker
+        this.draw();
+    };
+
+    /** Turns the camera to look at a point from a direction. */
+    private look(
+        direction: Vector3,
+        target: Vector3,
+        zoom: number,
+        isAnimated: boolean
+    ): void {
+        cancelAnimationFrame(this.turning);
+        const { camera, controls } = this;
+        // Straight down has no up of its own, so it's a hair off, with the front at the bottom
+        const to = direction.clone().normalize();
+        if (Math.hypot(to.x, to.y) < 1e-3) to.set(0, -1e-3, to.z).normalize();
+        const from = this.direction();
+        const start = { target: controls.target.clone(), zoom: camera.zoom };
+        const turn = new Quaternion().setFromUnitVectors(from, to);
+        const step = (part: number) => {
+            const some = new Quaternion().slerp(turn, part);
+            const at = part === 1 ? to : from.clone().applyQuaternion(some);
+            controls.target.lerpVectors(start.target, target, part);
+            camera.position.copy(controls.target).addScaledVector(at, DISTANCE);
+            camera.zoom = start.zoom * (zoom / start.zoom) ** part;
+            camera.updateProjectionMatrix();
+            controls.update();
+            this.queue();
+        };
+        if (!isAnimated) step(1);
+        else this.turning = animate(step, (id) => (this.turning = id));
+    }
+
+    /** Where each of a part's bodies goes. None where it's left out. */
+    private placesOf({ part }: PlacedPart, position: Position): Matrix4[] {
+        if (part.place) return framesOf(part.place, position).map(matrixOf);
+        const place = placeOf(part, this.shown!.pose);
+        return place ? [place] : [];
+    }
+
+    private place(position: Position): void {
+        this.position = position;
+        for (const placed of this.parts) {
+            for (const [i, place] of this.placesOf(
+                placed,
+                position
+            ).entries()) {
+                const { position, quaternion, scale } = placed.bodies[i];
+                place.decompose(position, quaternion, scale);
+            }
+        }
+        this.queue();
+    }
+
+    /** Moves everything to where it's going, the way it would go there. */
+    private move(): void {
+        const { mechanism, goal } = this;
+        const from = mechanism.drivenIn(this.position);
+        const to = mechanism.drivenIn(goal);
+        this.moving = animate(
+            (part) => {
+                const amounts = Object.fromEntries(
+                    Object.entries(to).map(([id, amount]) => [
+                        id,
+                        from[id] + (amount - from[id]) * part
+                    ])
+                );
+                this.place(
+                    part === 1
+                        ? goal
+                        : mechanism.moveTo(amounts, this.position).position
+                );
+                // They're put on what's picked where it ends up
+                if (part === 1) this.handles.show(this.handlesOn(this.shown!));
+            },
+            (id) => (this.moving = id)
+        );
+    }
+
+    /** Has the controls do what this press does in the program chosen. */
+    private readonly steer = (event: PointerEvent) => {
+        const { controls, mouse } = this;
+        if (event.pointerType === "touch" && event.isPrimary) {
+            forgetFingers(controls);
+        }
+        controls.zoomSpeed = 1;
+        controls.enabled = !this.takeHandle(event);
+        const action = dragAction(mouse.program, event);
+        // The controls swap rotating and panning while one of these is held
+        const isSwapped = event.ctrlKey || event.metaKey || event.shiftKey;
+        const button =
+            action === undefined
+                ? null
+                : action === "zoom"
+                  ? MOUSE.DOLLY
+                  : (action === "rotate") !== isSwapped
+                    ? MOUSE.ROTATE
+                    : MOUSE.PAN;
+        controls.mouseButtons = { LEFT: button, MIDDLE: button, RIGHT: button };
+        // Or the browser starts scrolling by itself
+        if (event.button === 1) event.preventDefault();
+    };
+
+    private readonly steerWheel = (event: WheelEvent) => {
+        // A pinch on a trackpad is a wheel with Ctrl, and goes one way everywhere
+        const isReversed = !event.ctrlKey && wheelZoomsInToward(this.mouse);
+        this.controls.zoomSpeed = isReversed ? -1 : 1;
+    };
+
+    /** The view of the cube at a pointer, or undefined off it. */
+    private cubeView({ offsetX, offsetY }: MouseEvent): Vector3 | undefined {
+        const x = offsetX - (this.box.clientWidth - CUBE_SIZE);
+        if (x < 0 || offsetY > CUBE_SIZE) return undefined;
+        return this.cube.viewAt(
+            (x / CUBE_SIZE) * 2 - 1,
+            1 - (offsetY / CUBE_SIZE) * 2
+        );
+    }
+
+    private readonly press = (event: PointerEvent) => {
+        // Holding a handle is no press on what's behind it
+        if (this.drag) return;
+        const at = new Vector2(event.offsetX, event.offsetY);
+        const isTouch = event.pointerType === "touch";
+        const slop = isTouch ? TOUCH_SLOP : CLICK_SLOP;
+        this.pressed = { button: event.button, at, slop, isTouch };
+        // A finger turns the view instead
+        if (event.button === 0 && !isTouch) this.takePart(event);
+    };
+
+    private handleUnder(event: PointerEvent) {
+        const reach =
+            event.pointerType === "touch" ? HANDLE_TOUCH_REACH : HANDLE_REACH;
+        return this.handles.near(
+            [event.offsetX, event.offsetY],
+            (at) => this.toPixels(at),
+            reach
+        );
+    }
+
+    private takeHandle(event: PointerEvent): boolean {
+        const isOnCanvas = event.target === this.renderer.domElement;
+        if (event.button !== 0 || !event.isPrimary || !isOnCanvas) return false;
+        if (this.cubeView(event)) return false;
+        const over = this.handleUnder(event);
+        if (!over) return false;
+        this.pressed = undefined;
+        this.take(over.handle.driver, over.point);
+        this.renderer.domElement.setPointerCapture(event.pointerId);
+        return true;
+    }
+
+    private takePart(event: PointerEvent): void {
+        if (!this.motion || this.shown?.isFixed) return;
+        if (this.cubeView(event)) return;
+        const hit = this.hitAt(event.offsetX, event.offsetY);
+        const place = this.parts.find(({ part }) => part.id === hit?.id)?.part
+            .place;
+        if (!hit || !place) return;
+        const [driver] = this.mechanism.driversOf(place);
+        if (driver) this.take(driver, hit.point);
+    }
+
+    private take(driver: Driver, point: Vector3): void {
+        const at = point.clone().multiplyScalar(1000).toArray();
+        const joint = this.position.joints[driver.joint];
+        this.drag = {
+            driver,
+            home: pointFrom(inverse(joint), at),
+            isMoving: false
+        };
+    }
+
+    /** Brings what's held to the pointer, as near as it goes. */
+    private pull(event: PointerEvent): void {
+        const { drag, motion, mechanism, pressed } = this;
+        if (!drag || !motion) return;
+        const to: [number, number] = [event.offsetX, event.offsetY];
+        if (!drag.isMoving) {
+            const at = new Vector2(...to);
+            if (pressed && pressed.at.distanceTo(at) < pressed.slop) return;
+            // It's no click any more, even back where it started
+            this.pressed = undefined;
+            cancelAnimationFrame(this.moving);
+            drag.isMoving = true;
+        }
+        const { driver, home } = drag;
+        const mover = motion.movers[driver.mover];
+        const size = sizeOfAmount(mover);
+        const others = mechanism.drivenIn(this.position);
+        const start = this.position;
+        const reach = (amount: number) =>
+            mechanism.moveTo({ ...others, [mover.id]: amount }, start);
+        const heldAt = ({ joints }: Position) =>
+            this.toPixels(
+                new Vector3(
+                    ...pointFrom(joints[driver.joint], home)
+                ).divideScalar(1000)
+            );
+        const { clientHeight } = this.box;
+        const pixelsPerMm =
+            (clientHeight * this.camera.zoom) / this.span / 1000;
+        const amount = pulled({
+            amount: start.amounts[driver.mover],
+            range: mover.range,
+            seenAt: (amount) => {
+                const { position, isThere } = reach(amount);
+                return isThere ? heldAt(position) : undefined;
+            },
+            to,
+            nudge: NUDGE / size,
+            most: MOST_PULL[mover.type] / size,
+            least: mover.type === "slide" ? FLAT * pixelsPerMm * size : 0
+        });
+        this.place(reach(amount).position);
+        this.goal = this.position;
+        this.say(heldAt(this.position), driver);
+    }
+
+    private say([x, y]: [number, number], { mover: driver, joint }: Driver) {
+        const { readout, motion, position } = this;
+        if (!readout || !motion) return;
+        const own = motion.joints[joint].mover;
+        // One that's solved for has no amount that anyone chose
+        const mover = motion.movers[own].follows ? own : driver;
+        readout.textContent = formatAmount(
+            position.amounts[mover],
+            motion.movers[mover]
+        );
+        readout.style.visibility = "visible";
+        readout.style.transform = `translate(${x}px, ${y}px) translate(1rem, -150%)`;
+    }
+
+    private readonly letGo = () => {
+        const { drag, motion, mechanism } = this;
+        this.drag = undefined;
+        this.controls.enabled = true;
+        if (this.readout) this.readout.style.visibility = "hidden";
+        if (!drag?.isMoving || !motion) return;
+        const moved = mechanism.drivenIn(this.position);
+        const rounded = motion.movers.flatMap((mover) =>
+            mover.id in moved
+                ? [[mover.id, roundAmount(moved[mover.id], mover)]]
+                : []
+        );
+        this.actions.onMove(Object.fromEntries(rounded) as Moved);
+    };
+
+    /** Whether a button was let go where it was pressed. */
+    private isClick(event: MouseEvent): boolean {
+        const { pressed } = this;
+        const at = new Vector2(event.offsetX, event.offsetY);
+        return (
+            pressed?.button === event.button &&
+            pressed.at.distanceTo(at) < pressed.slop
+        );
+    }
+
+    private readonly hover = (event: PointerEvent) => {
+        const { style } = this.renderer.domElement;
+        if (this.drag && event.isPrimary) {
+            this.pull(event);
+            if (this.drag.isMoving) style.cursor = "grabbing";
+            return;
+        }
+        const view = event.buttons ? undefined : this.cubeView(event);
+        const canGrab = !event.buttons && !view && this.handleUnder(event);
+        style.cursor = view ? "pointer" : canGrab ? "grab" : "";
+        if (this.cube.highlight(view)) this.queue();
+    };
+
+    private readonly leave = () => {
+        if (this.cube.highlight(undefined)) this.queue();
+    };
+
+    private readonly click = (event: MouseEvent) => {
+        if (!this.isClick(event)) return;
+        const before = this.tapped;
+        this.tapped = undefined;
+        const view = this.cubeView(event);
+        if (view) {
+            this.cube.highlight(undefined);
+            this.fit(true, { from: view.toArray() });
+            return;
+        }
+        const at = new Vector2(event.offsetX, event.offsetY);
+        if (this.shown?.isMeasuring) {
+            const hit = this.hitAt(at.x, at.y);
+            if (hit) this.actions.onMeasure?.(this.measuredOn(hit));
+            return;
+        }
+        const isSecond =
+            this.pressed?.isTouch &&
+            before &&
+            event.timeStamp - before.time < DOUBLE_TAP_MS &&
+            before.at.distanceTo(at) < DOUBLE_TAP_REACH;
+        if (isSecond) {
+            this.actions.onDoubleTap(before.hit?.id, before.hit?.at);
+            return;
+        }
+        const hit = this.hitAt(at.x, at.y);
+        this.tapped = { at, time: event.timeStamp, hit };
+        this.actions.onPick(hit?.id, hit?.at);
+    };
+
+    private readonly release = (event: PointerEvent) => {
+        if (this.drag && event.isPrimary && event.button === 0) this.letGo();
+        if (event.button === 2 && this.isClick(event)) this.openMenu(event);
+    };
+
+    private readonly lift = (event: TouchEvent) => {
+        if (event.targetTouches.length === 0) forgetFingers(this.controls);
+    };
+
+    /** Waits for the button to be let go, since a Mac sends this as it's pressed, before it can be a drag. */
+    private readonly steerMenu = (event: MouseEvent) => {
+        // The one `openMenu` sends, or one on a pin, which has a menu of its own
+        if (event.target !== this.renderer.domElement) return;
+        event.preventDefault();
+        event.stopPropagation();
+        // A held finger, or Ctrl and a click on a Mac, which are no drag
+        if (event.button === 0) this.openMenu(event);
+    };
+
+    private openMenu(event: MouseEvent): void {
+        if (this.cubeView(event)) return;
+        const { clientX, clientY } = event;
+        this.actions.onMenu(this.hitAt(event.offsetX, event.offsetY)?.id);
+        this.box.dispatchEvent(
+            new MouseEvent("contextmenu", {
+                bubbles: true,
+                cancelable: true,
+                button: 2,
+                clientX,
+                clientY
+            })
+        );
+    }
+
+    /** Where to measure from, for a click on a part. */
+    private measuredOn({ body, point }: Hit): Vec3 {
+        const edges = body.children
+            .filter((child) => child instanceof LineSegments)
+            .map(
+                ({ geometry }) =>
+                    (geometry as BufferGeometry).getAttribute("position").array
+            );
+        const reach =
+            this.metersPerPixel() *
+            (this.pressed?.isTouch ? HANDLE_TOUCH_REACH : EDGE_REACH);
+        const at = measuredAt(
+            body.worldToLocal(point.clone()).toArray(),
+            edges[0] ?? [],
+            reach
+        );
+        return body.localToWorld(new Vector3(...at)).toArray();
+    }
+
+    /** The part at a point of the canvas, and where on it in its own axes. */
+    private hitAt(x: number, y: number): Hit | undefined {
+        const { clientWidth, clientHeight } = this.box;
+        this.raycaster.setFromCamera(
+            new Vector2((x / clientWidth) * 2 - 1, 1 - (y / clientHeight) * 2),
+            this.camera
+        );
+        // Lines are hit from metres away, so only faces count
+        const faces = this.parts
+            .filter(({ object }) => object.visible)
+            .flatMap(({ own }) =>
+                [...own.keys()].filter(
+                    (child): child is Mesh<BufferGeometry> =>
+                        child instanceof Mesh
+                )
+            );
+        const [hit] = this.raycaster.intersectObjects(faces, false);
+        if (!hit) return undefined;
+        const { object, point } = hit;
+        const id = object.userData.part as string;
+        const isLink = this.parts.some(
+            ({ part, bodies }) => part.id === id && bodies.length > 1
+        );
+        const at = object.parent!.worldToLocal(point.clone()).toArray();
+        return { id, at: isLink ? undefined : at, point, body: object.parent! };
+    }
+}
+
+/** Which ways are right and up, seen from a direction. */
+function axesOf(direction: Vector3): { right: Vector3; up: Vector3 } {
+    const from = direction.clone().normalize();
+    const right = new Vector3().crossVectors(UP, from);
+    if (right.lengthSq() < 1e-6) right.set(1, 0, 0);
+    right.normalize();
+    return { right, up: new Vector3().crossVectors(from, right) };
+}
+
+/** Runs `step` from 0 to 1, easing out. Each frame's id goes to `onFrame`, to cancel it by. */
+function animate(
+    step: (part: number) => void,
+    onFrame: (id: number) => void
+): number {
+    const start = performance.now();
+    const next = () => {
+        const part = Math.min(1, (performance.now() - start) / MOVE_MS);
+        step(1 - (1 - part) ** 3);
+        if (part < 1) onFrame(requestAnimationFrame(next));
+    };
+    return requestAnimationFrame(next);
+}

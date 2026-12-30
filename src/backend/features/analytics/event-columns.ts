@@ -51,9 +51,11 @@ export const eventColumns = sqliteTable("events", {
     selection: text("selection", {
         mode: "json"
     }).$type<Selection | null>(),
-    // Favorited at the time of the use; `source` says where the use started.
-    isFavorite: integer("is_favorite", { mode: "boolean" }),
+    // Saved at the time of the use; `source` says where the use started.
+    isSaved: integer("is_favorite", { mode: "boolean" }),
     isQuickInsert: integer("is_quick_insert", { mode: "boolean" }),
+    // Picked from the insert menu's list rather than configured; null before schema version 6.
+    fromList: integer("from_list", { mode: "boolean" }),
     source: text("source").$type<UseSource>(),
     // Insert-and-fasten, which Onshape only offers for assembly targets.
     fasten: integer("fasten", { mode: "boolean" }),
@@ -85,7 +87,9 @@ export const eventColumns = sqliteTable("events", {
     // An Auto Assembly check that answered problems: each, on its pick; from schema version 5.
     assemblyCheck: text("assembly_check", {
         mode: "json"
-    }).$type<AssemblyCheckSummary | null>()
+    }).$type<AssemblyCheckSummary | null>(),
+    // The team the event is credited to (`resolveTeamContext`); null for none, and before schema version 7.
+    teamId: text("team_id")
 });
 
 /** One row of the log: everything the rollups are derived from. */

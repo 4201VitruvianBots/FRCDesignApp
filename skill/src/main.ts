@@ -1,0 +1,590 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { ConfigureError } from "../../fs/src/cli/configured-studios.ts";
+import { RenderError } from "../../fs/src/cli/render-part.ts";
+import { byPartNumber, find } from "./find.ts";
+import {
+    commentOnRobot,
+    listProposals,
+    listRobots,
+    lookAtRobot,
+    replyOnRobot,
+    robotComments
+} from "./app/robots.ts";
+import { agentSender, login, logout } from "./app/session.ts";
+import {
+    deleteVersion,
+    listVersions,
+    propose,
+    pull,
+    renameVersion,
+    robotDiff,
+    saveVersion
+} from "./app/versions.ts";
+import { answerOf, listen, lookAt } from "./assembly/answering.ts";
+import { check } from "./assembly/checks.ts";
+import { needsReply } from "./assembly/comment.ts";
+import { about, commentType, extras } from "./assembly/comment-schema.ts";
+import {
+    addComment,
+    checkParts,
+    commentsIn,
+    picturePath,
+    replyTo
+} from "./assembly/comments.ts";
+import { billOfMaterials, describe, stockList } from "./assembly/describe.ts";
+import { copyCheck, listChecks } from "./assembly/copy-check.ts";
+import { fix } from "./assembly/fix.ts";
+import { Loader } from "./assembly/load.ts";
+import { posedMesh } from "./assembly/posed-mesh.ts";
+import type { Report } from "./assembly/report.ts";
+import { type GuideId, GUIDES } from "./assembly/guides.ts";
+import { loadSandbox } from "./assembly/sandbox.ts";
+import { readSettings } from "./assembly/settings.ts";
+import { checkNote, publish } from "./assembly/publish.ts";
+import { serveViewer } from "./assembly/serve.ts";
+import { checkView, getPart, pictureOf } from "./get.ts";
+import {
+    findPart,
+    parseChoices,
+    type PartLibrary,
+    PartsError,
+    rowsOf
+} from "./library.ts";
+import { options } from "./options.ts";
+
+const USAGE = `Usage:
+  parts list [--ftc]
+  parts find <words...> [--vendor NAME] [--ftc] [--limit 10]
+  parts options <part> [INPUT=OPTION...]
+  parts stock [words...]
+  parts get <part> [INPUT=OPTION...] [--out DIR] [--view iso]
+  parts get <part number> [--out DIR] [--view iso]
+  parts assembly check <file>
+  parts assembly fix <file>
+  parts assembly show <file> [part] [--pose start] [--out DIR] [--view iso]
+  parts assembly guide [name]
+  parts assembly checks
+  parts assembly checks copy <check> --note WHY
+  parts assembly bom <file>
+  parts assembly view <file> [--port 4310]
+  parts assembly publish <file> --robot ID [--name NAME] [--note TEXT] [--about TEXT] [--onto N] [--force]
+  parts assembly comments <file> [--all]
+  parts assembly comment <file> <text> [--type question] [--detail blocks] [--on PART,PART]
+  parts assembly reply <file> <comment> <text> [--on PART,PART] [--option TEXT]... [--resolve]
+  parts assembly listen <file> [--after TIME] [--minutes 60]
+  parts login
+  parts logout
+  parts robots
+  parts robot pull <robot> [--out DIR] [--version N] [--force]
+  parts robot propose <robot> <title> --note TEXT [--for COMMENT] [--out DIR]
+  parts robot proposals <robot>
+  parts robot versions <robot>
+  parts robot save <robot> <name>
+  parts robot restore <robot> <version>
+  parts robot rename <robot> <version> <name>
+  parts robot delete-version <robot> <version>
+  parts robot comments <robot> [--all] [--out DIR]
+  parts robot comment <robot> <text> [--type question] [--detail blocks] [--file FILE] [--on PART,PART]
+  parts robot reply <robot> <comment> <text> [--on PART,PART] [--option TEXT]... [--resolve]
+  parts robot listen <robot> [--after TIME] [--minutes 60] [--out DIR]
+  parts robot diff <robot> [--from 1] [--to 2]`;
+
+/** How often a listener looks: a hosted robot less, since each look is a request. */
+const LOCAL_POLL_MS = 2000;
+const HOSTED_POLL_MS = 20_000;
+
+/** Where files are put, unless a command says. */
+const PARTS_FOLDER = "parts";
+
+export interface Installed {
+    library: PartLibrary;
+    /** The page that shows an assembly. */
+    viewerPage: () => string;
+    loadKernel: () => Promise<void> | void;
+    /** Checks assemblies in a thread of its own, so that the viewer isn't kept waiting. */
+    checkApart?: () => (path: string) => Promise<Report>;
+}
+
+function versionNumber(text: string | undefined): number {
+    const number = Number(text);
+    if (Number.isInteger(number) && number > 0) return number;
+    throw new PartsError(
+        `A version is a number, from robot versions\n\n${USAGE}`
+    );
+}
+
+function numberIfGiven(text: string | undefined): number | undefined {
+    return text === undefined ? undefined : versionNumber(text);
+}
+
+function guideNamed(name: string | undefined): unknown {
+    if (name === undefined) {
+        return Object.entries(GUIDES).map(([guide, { title }]) => ({
+            guide,
+            title
+        }));
+    }
+    if (!Object.hasOwn(GUIDES, name)) {
+        throw new PartsError(
+            `There's no guide ${name}. There are: ${Object.keys(GUIDES).join(", ")}`
+        );
+    }
+    return GUIDES[name as GuideId];
+}
+
+/** What an assembly is only measured for, which loads it faster. */
+const MEASURING = [
+    "check",
+    "fix",
+    "bom",
+    "comments",
+    "comment",
+    "reply",
+    "listen"
+];
+
+function typeNamed(name: string | undefined) {
+    const parsed = commentType.optional().safeParse(name);
+    if (parsed.success) return parsed.data;
+    throw new PartsError(
+        `--type is one of ${commentType.options.join(", ")}, not ${name}`
+    );
+}
+
+function detailNamed(name: string | undefined) {
+    const parsed = about.detail.safeParse(name);
+    if (parsed.success) return parsed.data;
+    throw new PartsError(`--detail is blocks or full, not ${name}`);
+}
+
+function optionsOf(options: string[] | undefined) {
+    const parsed = extras.options.safeParse(options);
+    if (parsed.success) return parsed.data;
+    throw new PartsError(
+        "Give 2 to 4 of --option, each up to 1000 letters. One way alone is a proposal, so put it in the reply"
+    );
+}
+
+/** What a command answers, as JSON. */
+export async function command(
+    argv: readonly string[],
+    { library, viewerPage, loadKernel, checkApart }: Installed
+): Promise<unknown> {
+    const { values, positionals } = parse(argv);
+    const [name, ...rest] = positionals;
+    const program = values.ftc ? "FTC" : "FRC";
+    switch (name) {
+        case "list":
+            return {
+                version: library.version,
+                parts: Object.entries(library.parts)
+                    .filter(([, entry]) => entry.program === program)
+                    .map(([id]) => {
+                        const { studio, entry } = findPart(library, id);
+                        return {
+                            part: id,
+                            name: studio.tabName,
+                            set: entry.set,
+                            configurations: rowsOf(findPart(library, id)).length
+                        };
+                    })
+            };
+        case "find": {
+            const limit = Number(values.limit);
+            if (!Number.isInteger(limit) || limit < 1) {
+                throw new PartsError("--limit takes a number from 1");
+            }
+            return find(library, rest.join(" "), {
+                program,
+                vendor: values.vendor,
+                prefer: readSettings(process.cwd()).prefer,
+                limit
+            });
+        }
+        case "options": {
+            const [id, ...choices] = rest;
+            if (!id) throw new PartsError(USAGE);
+            return options(findPart(library, id), parseChoices(choices));
+        }
+        case "stock":
+            await loadKernel();
+            return stockList(
+                new Loader(library).operations.stock(),
+                rest.join(" ")
+            );
+        case "get": {
+            const [target, ...choices] = rest;
+            if (!target) throw new PartsError(USAGE);
+            let id = target;
+            let picked = parseChoices(choices);
+            if (!(target in library.parts)) {
+                if (choices.length) findPart(library, target);
+                const named = byPartNumber(library, target);
+                id = named.part;
+                picked = named.choices;
+            }
+            const part = findPart(library, id);
+            await loadKernel();
+            const built = getPart(library, part, picked, values.view);
+            const folder = resolve(values.out ?? PARTS_FOLDER);
+            const files = {
+                step: join(folder, `${built.stem}.step`),
+                png: join(folder, `${built.stem}.png`),
+                json: join(folder, `${built.stem}.json`)
+            };
+            mkdirSync(folder, { recursive: true });
+            writeFileSync(files.step, built.step);
+            writeFileSync(files.png, built.png);
+            const answer = {
+                ...built.info,
+                libraryVersion: library.version,
+                files
+            };
+            writeFileSync(files.json, JSON.stringify(answer, null, 4) + "\n");
+            return answer;
+        }
+        case "login":
+            return login(values.app);
+        case "logout":
+            return logout(values.app);
+        case "robots":
+            return listRobots(agentSender(values.app));
+        case "robot": {
+            const [action, robot, first, second] = rest;
+            if (!robot) throw new PartsError(USAGE);
+            const send = agentSender(values.app);
+            switch (action) {
+                case "pull":
+                    return pull(send, robot, {
+                        app: values.app,
+                        out: values.out ?? ".",
+                        version: numberIfGiven(values.version),
+                        isForced: values.force
+                    });
+                case "propose":
+                    if (!first) throw new PartsError(USAGE);
+                    if (!values.note) {
+                        throw new PartsError(
+                            "Say with --note what it's for, and what it gains and costs"
+                        );
+                    }
+                    checkNote(values.note);
+                    return propose(
+                        send,
+                        robot,
+                        {
+                            name: first,
+                            description: values.note,
+                            commentId: values.for
+                        },
+                        { app: values.app, out: values.out ?? "proposals" }
+                    );
+                case "proposals":
+                    return listProposals(send, robot);
+                case "versions":
+                    return listVersions(send, robot);
+                case "save":
+                    if (!first) throw new PartsError(USAGE);
+                    return saveVersion(send, robot, { name: first });
+                case "restore":
+                    return saveVersion(send, robot, {
+                        from: versionNumber(first)
+                    });
+                case "rename":
+                    if (!second) throw new PartsError(USAGE);
+                    return renameVersion(
+                        send,
+                        robot,
+                        versionNumber(first),
+                        second
+                    );
+                case "delete-version":
+                    return deleteVersion(send, robot, versionNumber(first));
+                case "comments":
+                    return robotComments(send, robot, {
+                        out: values.out ?? PARTS_FOLDER,
+                        isShown: ({ status }) => values.all || status === "open"
+                    });
+                case "listen":
+                    return listen(
+                        (after) =>
+                            lookAtRobot(send, robot, {
+                                after,
+                                out: values.out ?? PARTS_FOLDER
+                            }),
+                        { ...values, pollMs: HOSTED_POLL_MS }
+                    );
+                case "diff":
+                    return robotDiff(send, robot, {
+                        from: numberIfGiven(values.from),
+                        to: numberIfGiven(values.to)
+                    });
+                case "comment":
+                    if (!first) throw new PartsError(USAGE);
+                    return commentOnRobot(send, robot, {
+                        text: first,
+                        type: typeNamed(values.type),
+                        detail: detailNamed(values.detail),
+                        file: values.file,
+                        parts: values.on?.split(",") ?? []
+                    });
+                case "reply":
+                    if (!first || !second) throw new PartsError(USAGE);
+                    return replyOnRobot(send, robot, first, {
+                        text: second,
+                        isResolved: values.resolve,
+                        parts: values.on?.split(","),
+                        options: optionsOf(values.option)
+                    });
+                default:
+                    throw new PartsError(USAGE);
+            }
+        }
+        case "assembly": {
+            const [action, path, only, text] = rest;
+            if (action === "guide") return guideNamed(path);
+            if (action === "checks") {
+                if (path === undefined) {
+                    return listChecks(library.checks, process.cwd());
+                }
+                if (path !== "copy" || !only) throw new PartsError(USAGE);
+                return copyCheck(library.checks, process.cwd(), {
+                    check: only,
+                    why: values.note
+                });
+            }
+            if (!path) throw new PartsError(USAGE);
+            checkView(values.view);
+            await Promise.all([loadKernel(), loadSandbox()]);
+            const isDrawn = !MEASURING.includes(action);
+            const loader = new Loader(library, { isDrawn });
+            if (action === "view") {
+                const { url } = await serveViewer(
+                    loader,
+                    path,
+                    viewerPage(),
+                    Number(values.port),
+                    checkApart?.()
+                );
+                return { url, runsUntil: "stopped" };
+            }
+            if (action === "publish") {
+                return publish(loader, path, {
+                    app: values.app,
+                    robot: values.robot,
+                    key: process.env.FRCDESIGN_ASTER_KEY,
+                    name: values.name,
+                    note: values.note,
+                    onto: numberIfGiven(values.onto),
+                    about: values.about,
+                    isForced: values.force
+                });
+            }
+            if (action === "fix") return fix(loader, library, resolve(path));
+            if (action === "listen") {
+                const look = lookAt(loader, resolve(path));
+                return listen(
+                    (after) => {
+                        const asked = look(after);
+                        return Promise.resolve(shownOf(asked, asked));
+                    },
+                    { ...values, pollMs: LOCAL_POLL_MS }
+                );
+            }
+            const assembly = loader.load(path);
+            switch (action) {
+                case "check": {
+                    const comments = commentsIn(assembly, resolve(path));
+                    return {
+                        ...check(assembly),
+                        openComments: comments.filter(
+                            ({ status }) => status === "open"
+                        ).length,
+                        needReply: comments.filter(needsReply).length
+                    };
+                }
+                case "bom":
+                    return billOfMaterials(assembly);
+                case "comments": {
+                    const all = commentsIn(assembly, resolve(path));
+                    return shownOf(
+                        all,
+                        all.filter(
+                            ({ status }) => values.all || status === "open"
+                        )
+                    );
+                }
+                case "comment": {
+                    if (!only) throw new PartsError(USAGE);
+                    const parts = values.on?.split(",") ?? [];
+                    checkParts(assembly, parts);
+                    return addComment(
+                        resolve(path),
+                        {
+                            text: only,
+                            type: typeNamed(values.type),
+                            detail: detailNamed(values.detail),
+                            parts
+                        },
+                        "ai"
+                    );
+                }
+                case "reply": {
+                    if (!only || !text) throw new PartsError(USAGE);
+                    // One on an assembly inside this one is kept with that
+                    const on = commentsIn(assembly, resolve(path)).find(
+                        ({ id }) => id === only
+                    );
+                    const file = on?.path ?? resolve(path);
+                    const parts = values.on
+                        ?.split(",")
+                        .map((name) =>
+                            on && name.startsWith(on.folder)
+                                ? name.slice(on.folder.length)
+                                : name
+                        );
+                    if (parts) checkParts(loader.load(file), parts);
+                    return replyTo(
+                        file,
+                        only,
+                        {
+                            text,
+                            status: values.resolve ? "resolved" : undefined,
+                            parts,
+                            options: optionsOf(values.option)
+                        },
+                        "ai"
+                    );
+                }
+                case "show": {
+                    const shown = describe(assembly, values.pose, only);
+                    const folder = resolve(values.out ?? PARTS_FOLDER);
+                    const picture = join(
+                        folder,
+                        `${basename(path, ".assembly.json")}-${values.pose}-${values.view}.png`
+                    );
+                    mkdirSync(folder, { recursive: true });
+                    writeFileSync(
+                        picture,
+                        pictureOf(posedMesh(assembly, values.pose), values.view)
+                    );
+                    return { ...shown, picture };
+                }
+                default:
+                    throw new PartsError(USAGE);
+            }
+        }
+        default:
+            throw new PartsError(USAGE);
+    }
+}
+
+/** An assembly's comments as a command answers them, with where their pictures are. */
+function shownOf(
+    all: ReturnType<typeof commentsIn>,
+    shown: ReturnType<typeof commentsIn>
+) {
+    const answer = answerOf(all, shown);
+    return {
+        ...answer,
+        comments: answer.comments.map((comment) => {
+            const { path, id, type, detail, status, needsReply } = comment;
+            const { parts, drawnOn, pose, moved, messages } = comment;
+            return {
+                id,
+                file: path,
+                type,
+                detail,
+                status,
+                needsReply,
+                parts,
+                drawnOn,
+                pose,
+                moved,
+                picture: picturePath(path, id),
+                messages
+            };
+        })
+    };
+}
+
+function parse(argv: readonly string[]) {
+    try {
+        return parseArgs({
+            args: [...argv],
+            allowPositionals: true,
+            options: {
+                ftc: { type: "boolean", default: false },
+                vendor: { type: "string" },
+                limit: { type: "string", default: "10" },
+                out: { type: "string" },
+                view: { type: "string", default: "iso" },
+                pose: { type: "string", default: "start" },
+                port: { type: "string", default: "4310" },
+                app: { type: "string", default: "https://app.frcdesign.org" },
+                robot: { type: "string" },
+                file: { type: "string" },
+                on: { type: "string" },
+                name: { type: "string" },
+                version: { type: "string" },
+                force: { type: "boolean", default: false },
+                type: { type: "string" },
+                detail: { type: "string" },
+                for: { type: "string" },
+                onto: { type: "string" },
+                about: { type: "string" },
+                option: { type: "string", multiple: true },
+                note: { type: "string" },
+                after: { type: "string" },
+                minutes: { type: "string", default: "60" },
+                from: { type: "string" },
+                to: { type: "string" },
+                all: { type: "boolean", default: false },
+                resolve: { type: "boolean", default: false }
+            }
+        });
+    } catch (error) {
+        throw new PartsError(`${(error as Error).message}\n\n${USAGE}`);
+    }
+}
+
+const LINE = 160;
+
+/** JSON with whatever fits a line on one, since an agent reads it. */
+export function format(value: unknown, indent = ""): string {
+    const line = JSON.stringify(value);
+    const isOpen = typeof value === "object" && value !== null;
+    if (!isOpen || line.length <= LINE) return line;
+    const inner = `${indent}  `;
+    const isList = Array.isArray(value);
+    const entries = isList
+        ? value.map((each) => format(each, inner))
+        : Object.entries(value)
+              .filter(([, each]) => each !== undefined)
+              .map(
+                  ([key, each]) =>
+                      `${JSON.stringify(key)}: ${format(each, inner)}`
+              );
+    const [open, close] = isList ? "[]" : "{}";
+    return `${open}\n${inner}${entries.join(`,\n${inner}`)}\n${indent}${close}`;
+}
+
+/** Runs a command, printing its answer, and returns the exit code. */
+export async function main(
+    argv: readonly string[],
+    load: () => Installed
+): Promise<number> {
+    try {
+        console.log(format(await command(argv, load())));
+        return 0;
+    } catch (error) {
+        const isTheirs =
+            error instanceof PartsError ||
+            error instanceof RenderError ||
+            error instanceof ConfigureError;
+        console.error(isTheirs ? error.message : error);
+        return 1;
+    }
+}

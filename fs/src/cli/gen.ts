@@ -17,8 +17,10 @@
 import type { Files } from "../util/files.ts";
 import { basename, comparePaths, dirname, join, stem } from "../util/path.ts";
 import { rstrip } from "../util/text.ts";
+import { configuredStudios } from "./configured-studios.ts";
 import { type Definition, loadDefinition, setDefinitionFiles } from "./definitions.ts";
 import { GeometryUnavailable } from "./icons.ts";
+import { showsFunctions, Table } from "./tables.ts";
 
 export const GENERATED_SUFFIX = ".gen.fs";
 
@@ -39,11 +41,13 @@ export interface Item {
 export class Import {
     constructor(
         readonly path: string,
-        readonly exported = false
+        readonly exported = false,
+        /** Imported into this namespace, as an image tab is for its `BLOB_DATA`. */
+        readonly namespace?: string
     ) {}
 
     renderWith(resolve: Resolver): string {
-        const prefix = this.exported ? "export " : "";
+        const prefix = (this.exported ? "export " : "") + (this.namespace === undefined ? "" : `${this.namespace}::`);
         return `${prefix}import(path : "${resolve(this.path)}", version : "");\n`;
     }
 }
@@ -84,7 +88,8 @@ export function render(
         imports.map((item) => item.renderWith(resolve!)).join("") +
         `\n/* Generated from ${sourceName} by \`fs gen\` -- DO NOT EDIT */\n`;
     const items = contents.filter((item): item is Item => !(item instanceof Import)).map((item) => item.render());
-    return [header, ...items].join("\n");
+    const tables = contents.filter((item): item is Table => item instanceof Table);
+    return [header, ...items, ...showsFunctions(tables)].join("\n");
 }
 
 export interface Generated {
@@ -96,9 +101,9 @@ export interface Generated {
     skipped?: string;
 }
 
-/** Whether a `.ts` file in the code folder is a definition (not a test or a declaration file). */
+/** Whether a `.ts` file in the code folder is a definition (not a test, a declaration file, or a module in a `lib/` folder). */
 export function isDefinition(path: string): boolean {
-    return path.endsWith(".ts") && !path.endsWith(".test.ts") && !path.endsWith(".d.ts");
+    return path.endsWith(".ts") && !path.endsWith(".test.ts") && !path.endsWith(".d.ts") && !/(^|\/)lib\//.test(path);
 }
 
 /**
@@ -132,6 +137,7 @@ export async function generate(files: Files, codeDir: string, defaultVersion: st
         if (contents === undefined && !("STUDIOS" in definition)) {
             throw new GenerateError(`${source} doesn't define CONTENTS, STUDIOS, or ICON.`);
         }
+        checkGeneric(source, definition);
         if (contents !== undefined) results.push(featureStudio(files, source, contents, defaultVersion));
         for (const [name, text] of exportsOf(definition)) {
             const exported = join(dirname(source), name);
@@ -142,6 +148,22 @@ export async function generate(files: Files, codeDir: string, defaultVersion: st
         }
     }
     return results;
+}
+
+const MOST_GAPS_SHOWN = 20;
+
+/** Refuses a definition whose Generic vendor doesn't make everything its others do. */
+function checkGeneric(source: string, definition: Definition): void {
+    const problems = configuredStudios(definition).flatMap((studio) => studio.genericProblems());
+    if (!problems.length) return;
+    const more = problems.length - MOST_GAPS_SHOWN;
+    throw new GenerateError(
+        [
+            `${basename(source)}: Generic must offer everything any vendor makes.`,
+            ...problems.slice(0, MOST_GAPS_SHOWN),
+            ...(more > 0 ? [`and ${more} more`] : [])
+        ].join("\n  ")
+    );
 }
 
 function exportsOf(definition: Definition): [string, string][] {

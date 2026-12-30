@@ -11,13 +11,16 @@ import { assetsModule } from "../src/cli/gen-assets.ts";
 import {
     BUTTONS,
     ICON_VALUES,
+    Node,
     PARAMETER_ICONS,
+    Parser,
     renderFeature,
     type RenderInfo,
     SPRITE_ICONS,
     UiError
 } from "../src/cli/ui.ts";
 import { findChromium, screenshot } from "../src/cli/ui-node.ts";
+import { scan } from "../src/lsp/scanner.ts";
 import { MemoryFiles } from "../src/util/files.ts";
 
 const FEATURE = `FeatureScript 1;
@@ -173,11 +176,11 @@ describe("fs ui", () => {
             // A horizontal enum, without the hidden value
             "Edge",
             "Point",
-            // Each level of the lookup table, at its default
+            // Each level of the lookup table, at its default: with none named, the first in key order, as Onshape picks
             "Vendor",
-            "WCP",
+            "REV",
             "Size",
-            "1/2 in.",
+            "3/8 in.",
             // The branch for edges, without the hidden parameter
             "Edges",
             // From the predicate in another file, with its argument; the flip button joins its row
@@ -264,6 +267,12 @@ export const widget = defineFeature(function(context is Context, id is Id, defin
         expect(page).toContain("<div class='os-param-group-collapsible-contents ng-hide'>");
     });
 
+    it("the ternary is left-associative, as in Onshape", () => {
+        const names = (node: Node): unknown => (node.kind === "name" ? node.args[0] : node.args.map(names));
+        expect(names(new Parser(scan("a ? b : c ? d : e").tokens).expression())).toEqual([["a", "b", "c"], "d", "e"]);
+        expect(names(new Parser(scan("a ? b ? c : d : e").tokens).expression())).toEqual(["a", ["b", "c", "d"], "e"]);
+    });
+
     it("groups inside false conditions keep their headers", () => {
         const files = repo(DRIVEN_GROUP_FEATURE);
         let [page] = render(files);
@@ -272,6 +281,28 @@ export const widget = defineFeature(function(context is Context, id is Id, defin
         expect(page).toContain("ng-hide");
         [page] = render(files, ["hasExtra=true"]);
         expect(texts(page).slice(1)).toEqual(["Extra", "Extra depth", "1 in"]);
+    });
+
+    it("a driven group's header comes before its else branch", () => {
+        // An off group's header is where its driving parameter is declared, then what the else shows
+        const files = repo(
+            DRIVEN_GROUP_FEATURE.replace(
+                `            }
+        }
+    }`,
+                `            }
+        }
+        else
+        {
+            annotation { "Name" : "Plain" }
+            definition.plain is boolean;
+        }
+    }`
+            )
+        );
+        const [page, warnings] = render(files);
+        expect(warnings).toEqual([]);
+        expect(texts(page).slice(1)).toEqual(["Extra", "Plain"]);
     });
 
     it("groups hidden with their driving parameters", () => {
@@ -403,7 +434,8 @@ export const widget = defineFeature(function(context is Context, id is Id, defin
     it("assets.ts is generated from the files it embeds", () => {
         const assets = fileURLToPath(new URL("../src/cli/assets.ts", import.meta.url));
         expect(existsSync(assets)).toBe(true);
-        expect(readFileSync(assets, "utf-8"), "run npx tsx fs/src/cli/gen-assets.ts").toBe(assetsModule());
+        // A Windows checkout writes it with CRLF
+        expect(readFileSync(assets, "utf-8").replace(/\r\n/g, "\n"), "run npx tsx fs/src/cli/gen-assets.ts").toBe(assetsModule());
     });
 
     it("html for the preview", () => {
@@ -425,7 +457,7 @@ export const widget = defineFeature(function(context is Context, id is Id, defin
         expect(tips).toEqual({
             // The feature's defaults map gives placement's default
             placement: { name: "Placement", default: "Edge", hints: "HORIZONTAL_ENUM" },
-            size: { name: "Size", default: "WCP &gt; 1/2 in." },
+            size: { name: "Size", default: "REV &gt; 3/8 in." },
             depth: { name: "Depth", default: "1 in" },
             flip: { name: "Flip", default: "false", hints: "OPPOSITE_DIRECTION" },
             hasSecond: { name: "Second", default: "true" }

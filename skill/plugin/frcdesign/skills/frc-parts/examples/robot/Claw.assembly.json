@@ -1,0 +1,633 @@
+{
+    "format": 1,
+    "name": "Claw",
+    "units": "in",
+    "kind": "mechanism",
+    "parts": {
+        "Left Plate": {
+            "shape": "plate",
+            "thickness": 0.25,
+            "material": "polycarbonate",
+            "outline": {
+                "wall": 0.3,
+                "links": [
+                    ["tube", "motor", "gears"],
+                    ["gears", "stop"],
+                    ["gears#1", [19.6, 3.2, 0.55]],
+                    [[19.6, 3.2, 0.55], "back"],
+                    ["gears#2", [19.6, 9.16, 0.55]],
+                    [[19.6, 9.16, 0.55], "front"]
+                ]
+            },
+            "corner": 1,
+            "holes": {
+                "tube": {
+                    "at": [
+                        [11.4, 3.3],
+                        [13.4, 3.3]
+                    ],
+                    "diameter": 0.201
+                },
+                "gears": {
+                    "at": [
+                        [16.3834, 4.18],
+                        [16.3834, 8.18]
+                    ],
+                    "diameter": 1.125
+                },
+                "back": {
+                    "at": [20.9, 3.18],
+                    "diameter": 1.125,
+                    "wall": 0.16
+                },
+                "front": {
+                    "at": [20.9, 9.18],
+                    "diameter": 1.125,
+                    "wall": 0.16
+                },
+                "stop": {
+                    "at": [17.95, 6.18],
+                    "diameter": 0.266,
+                    "wall": 0.14
+                }
+            },
+            "motors": {
+                "motor": {
+                    "motor": "KRAKEN_X44",
+                    "at": [14.25, 5.2805],
+                    "bore": 0.95,
+                    "screws": [90, 180, 240]
+                }
+            },
+            "zAxis": [1, 0, 0],
+            "xAxis": [0, 1, 0],
+            "at": [-1.3125, 0, 0]
+        },
+        "Right Plate": {
+            "shape": "plate",
+            "thickness": 0.25,
+            "material": "polycarbonate",
+            "outline": {
+                "wall": 0.3,
+                "links": [
+                    ["tube", "sensor", "gears"],
+                    ["gears", "stop"],
+                    ["gears#1", [19.6, 3.2, 0.55]],
+                    [[19.6, 3.2, 0.55], "back"],
+                    ["gears#2", [19.6, 9.16, 0.55]],
+                    [[19.6, 9.16, 0.55], "front"]
+                ]
+            },
+            "corner": 1,
+            "holes": {
+                "tube": {
+                    "at": [
+                        [11.4, 3.3],
+                        [13.4, 3.3]
+                    ],
+                    "diameter": 0.201
+                },
+                "gears": {
+                    "at": [
+                        [16.3834, 4.18],
+                        [16.3834, 8.18]
+                    ],
+                    "diameter": 1.125
+                },
+                "back": {
+                    "at": [20.9, 3.18],
+                    "diameter": 1.125,
+                    "wall": 0.16
+                },
+                "front": {
+                    "at": [20.9, 9.18],
+                    "diameter": 1.125,
+                    "wall": 0.16
+                },
+                "stop": {
+                    "at": [17.95, 6.18],
+                    "diameter": 0.266,
+                    "wall": 0.14
+                },
+                "sensor": {
+                    "at": [
+                        [14.2, 5.75],
+                        [14.2, 6.65]
+                    ],
+                    "diameter": 0.201
+                }
+            },
+            "zAxis": [1, 0, 0],
+            "xAxis": [0, 1, 0],
+            "at": [1.0625, 0, 0]
+        },
+        "Shaft Bearings": {
+            "partNumber": "WCP-0783",
+            "on": [
+                "Left Plate.gears",
+                "Left Plate.back",
+                "Left Plate.front",
+                "Right Plate.gears.back",
+                "Right Plate.back.back",
+                "Right Plate.front.back"
+            ]
+        },
+        "Back Gear Shaft": {
+            "shape": "shaft",
+            "stock": "WCP-0914",
+            "length": 2.625,
+            "bore": 0.159,
+            "boreDepth": 0.75,
+            "tap": "#10-32",
+            "at": [-1.3125, 16.3834, 4.18],
+            "zAxis": [1, 0, 0],
+            "xAxis": [0, 1, 0]
+        },
+        "Back Gear": {
+            "part": "gears/gear",
+            "choices": {
+                "vendor": "WCP",
+                "pitch": "DP_20",
+                "bore": "HEX_1_2",
+                "teeth": "T80_ALUMINUM"
+            },
+            "on": "Back Gear Shaft",
+            "at": [0, 0, 0.7125],
+            "fixedTo": ["Back Gear Shaft"]
+        },
+        "Back Drive Pulley": {
+            "part": "pulleys/pulley",
+            "choices": {
+                "vendor": "WCP",
+                "belt": "HTD_5MM",
+                "bore": "HEX_1_2",
+                "teeth": "T18_ALUMINUM",
+                "width": "MM_9"
+            },
+            "on": "Back Gear Shaft",
+            "at": [0, 0, 1.3125],
+            "fixedTo": ["Back Gear Shaft"]
+        },
+        "Back Gear Spacer": {
+            "shape": "shaft",
+            "profile": "round",
+            "across": 0.75,
+            "bore": 0.64,
+            "length": 0.143,
+            "material": "PLA",
+            "on": "Back Gear Shaft",
+            "at": [0, 0, 0.3175],
+            "fixedTo": ["Back Gear Shaft"]
+        },
+        "Back Drive Spacer": {
+            "shape": "shaft",
+            "profile": "round",
+            "across": 0.75,
+            "bore": 0.64,
+            "length": 0.711,
+            "material": "PLA",
+            "on": "Back Gear Shaft",
+            "at": [0, 0, 1.5965],
+            "fixedTo": ["Back Gear Shaft"]
+        },
+        "Front Gear Shaft": {
+            "shape": "shaft",
+            "stock": "WCP-0914",
+            "length": 2.625,
+            "bore": 0.159,
+            "boreDepth": 0.75,
+            "tap": "#10-32",
+            "at": [-1.3125, 16.3834, 8.18],
+            "zAxis": [1, 0, 0],
+            "xAxis": [0, 1, 0]
+        },
+        "Front Gear": {
+            "part": "gears/gear",
+            "choices": {
+                "vendor": "WCP",
+                "pitch": "DP_20",
+                "bore": "HEX_1_2",
+                "teeth": "T80_ALUMINUM"
+            },
+            "on": "Front Gear Shaft",
+            "at": [0, 0, 0.7125],
+            "fixedTo": ["Front Gear Shaft"]
+        },
+        "Front Drive Pulley": {
+            "part": "pulleys/pulley",
+            "choices": {
+                "vendor": "WCP",
+                "belt": "HTD_5MM",
+                "bore": "HEX_1_2",
+                "teeth": "T18_ALUMINUM",
+                "width": "MM_9"
+            },
+            "on": "Front Gear Shaft",
+            "at": [0, 0, 1.3125],
+            "fixedTo": ["Front Gear Shaft"]
+        },
+        "Front Gear Spacer": {
+            "shape": "shaft",
+            "profile": "round",
+            "across": 0.75,
+            "bore": 0.64,
+            "length": 0.143,
+            "material": "PLA",
+            "on": "Front Gear Shaft",
+            "at": [0, 0, 0.3175],
+            "fixedTo": ["Front Gear Shaft"]
+        },
+        "Front Drive Spacer": {
+            "shape": "shaft",
+            "profile": "round",
+            "across": 0.75,
+            "bore": 0.64,
+            "length": 0.711,
+            "material": "PLA",
+            "on": "Front Gear Shaft",
+            "at": [0, 0, 1.5965],
+            "fixedTo": ["Front Gear Shaft"]
+        },
+        "Back Roller Shaft": {
+            "shape": "shaft",
+            "stock": "WCP-0914",
+            "length": 2.625,
+            "bore": 0.159,
+            "boreDepth": 0.75,
+            "tap": "#10-32",
+            "at": [-1.3125, 20.9, 3.18],
+            "zAxis": [1, 0, 0],
+            "xAxis": [0, 1, 0]
+        },
+        "Back Roller Pulley": {
+            "part": "pulleys/pulley",
+            "choices": {
+                "vendor": "WCP",
+                "belt": "HTD_5MM",
+                "bore": "HEX_1_2",
+                "teeth": "T18_ALUMINUM",
+                "width": "MM_9"
+            },
+            "on": "Back Roller Shaft",
+            "at": [0, 0, 1.3125],
+            "fixedTo": ["Back Roller Shaft"]
+        },
+        "Back Left Roller Spacer": {
+            "shape": "shaft",
+            "profile": "round",
+            "across": 0.75,
+            "bore": 0.64,
+            "length": 0.202,
+            "material": "PLA",
+            "on": "Back Roller Shaft",
+            "at": [0, 0, 0.3175],
+            "fixedTo": ["Back Roller Shaft"]
+        },
+        "Back Right Roller Spacer": {
+            "shape": "shaft",
+            "profile": "round",
+            "across": 0.75,
+            "bore": 0.64,
+            "length": 0.202,
+            "material": "PLA",
+            "on": "Back Roller Shaft",
+            "at": [0, 0, 2.1055],
+            "fixedTo": ["Back Roller Shaft"]
+        },
+        "Back Left Wheel": {
+            "part": "wheels/wheel",
+            "choices": {
+                "vendor": "WCP",
+                "wheelType": "FLEX",
+                "bore": "HEX_1_2",
+                "size": "D2_W0_5",
+                "durometer": "A45"
+            },
+            "on": "Back Roller Shaft",
+            "at": [0, 0, 0.7725],
+            "fixedTo": ["Back Roller Shaft"]
+        },
+        "Back Right Wheel": {
+            "part": "wheels/wheel",
+            "choices": {
+                "vendor": "WCP",
+                "wheelType": "FLEX",
+                "bore": "HEX_1_2",
+                "size": "D2_W0_5",
+                "durometer": "A45"
+            },
+            "on": "Back Roller Shaft",
+            "at": [0, 0, 1.8525],
+            "fixedTo": ["Back Roller Shaft"]
+        },
+        "Front Roller Shaft": {
+            "shape": "shaft",
+            "stock": "WCP-0914",
+            "length": 2.625,
+            "bore": 0.159,
+            "boreDepth": 0.75,
+            "tap": "#10-32",
+            "at": [-1.3125, 20.9, 9.18],
+            "zAxis": [1, 0, 0],
+            "xAxis": [0, 1, 0]
+        },
+        "Front Roller Pulley": {
+            "part": "pulleys/pulley",
+            "choices": {
+                "vendor": "WCP",
+                "belt": "HTD_5MM",
+                "bore": "HEX_1_2",
+                "teeth": "T18_ALUMINUM",
+                "width": "MM_9"
+            },
+            "on": "Front Roller Shaft",
+            "at": [0, 0, 1.3125],
+            "fixedTo": ["Front Roller Shaft"]
+        },
+        "Front Left Roller Spacer": {
+            "shape": "shaft",
+            "profile": "round",
+            "across": 0.75,
+            "bore": 0.64,
+            "length": 0.202,
+            "material": "PLA",
+            "on": "Front Roller Shaft",
+            "at": [0, 0, 0.3175],
+            "fixedTo": ["Front Roller Shaft"]
+        },
+        "Front Right Roller Spacer": {
+            "shape": "shaft",
+            "profile": "round",
+            "across": 0.75,
+            "bore": 0.64,
+            "length": 0.202,
+            "material": "PLA",
+            "on": "Front Roller Shaft",
+            "at": [0, 0, 2.1055],
+            "fixedTo": ["Front Roller Shaft"]
+        },
+        "Front Left Wheel": {
+            "part": "wheels/wheel",
+            "choices": {
+                "vendor": "WCP",
+                "wheelType": "FLEX",
+                "bore": "HEX_1_2",
+                "size": "D2_W0_5",
+                "durometer": "A45"
+            },
+            "on": "Front Roller Shaft",
+            "at": [0, 0, 0.7725],
+            "fixedTo": ["Front Roller Shaft"]
+        },
+        "Front Right Wheel": {
+            "part": "wheels/wheel",
+            "choices": {
+                "vendor": "WCP",
+                "wheelType": "FLEX",
+                "bore": "HEX_1_2",
+                "size": "D2_W0_5",
+                "durometer": "A45"
+            },
+            "on": "Front Roller Shaft",
+            "at": [0, 0, 1.8525],
+            "fixedTo": ["Front Roller Shaft"]
+        },
+        "Shaft Washers": {
+            "part": "fasteners/washer",
+            "choices": {
+                "vendor": "GENERIC",
+                "size": "NO_10_32",
+                "type": "OD_3_4_X_0_062",
+                "finish": "BLACK"
+            },
+            "on": [
+                "Back Gear Shaft.start",
+                "Back Gear Shaft.end",
+                "Front Gear Shaft.start",
+                "Front Gear Shaft.end",
+                "Back Roller Shaft.start",
+                "Back Roller Shaft.end",
+                "Front Roller Shaft.start",
+                "Front Roller Shaft.end"
+            ]
+        },
+        "Shaft Screws": {
+            "part": "fasteners/screw",
+            "choices": {
+                "vendor": "GENERIC",
+                "size": "NO_10_32",
+                "head": "BUTTON",
+                "finish": "BLACK",
+                "length": "IN_0_5"
+            },
+            "on": "Shaft Washers.top"
+        },
+        "Stop": {
+            "shape": "shaft",
+            "profile": "round",
+            "across": 0.58,
+            "bore": 0.266,
+            "length": 2.125,
+            "material": "aluminum",
+            "at": [-1.0625, 17.95, 6.18],
+            "zAxis": [1, 0, 0],
+            "xAxis": [0, 1, 0]
+        },
+        "Stop Screw": {
+            "part": "fasteners/screw",
+            "choices": {
+                "vendor": "GENERIC",
+                "size": "QUARTER_20",
+                "head": "SOCKET",
+                "finish": "BLACK",
+                "length": "IN_3",
+                "fullyThreaded": "false"
+            },
+            "on": "Right Plate.stop"
+        },
+        "Stop Nut": {
+            "part": "fasteners/nut",
+            "choices": {
+                "vendor": "GENERIC",
+                "size": "QUARTER_20",
+                "type": "NYLOCK"
+            },
+            "on": "Left Plate.stop.back"
+        },
+        "Claw Motor": {
+            "part": "blockMotors/blockMotor",
+            "choices": {
+                "motor": "KRAKEN_X44",
+                "powerpoleBoard": "false",
+                "spacer": "false",
+                "hasPinion": "false",
+                "pinionOffset": "0 in",
+                "pinionTeeth": "12",
+                "pinionLength": "0.75 in"
+            },
+            "on": "Left Plate.motor.back",
+            "flip": true
+        },
+        "Claw Motor Screws": {
+            "part": "fasteners/screw",
+            "choices": {
+                "vendor": "GENERIC",
+                "size": "NO_10_32",
+                "head": "BUTTON",
+                "finish": "BLACK",
+                "length": "IN_0_5"
+            },
+            "on": "Left Plate.motorScrews"
+        },
+        "Motor Pinion": {
+            "part": "gears/gear",
+            "choices": {
+                "vendor": "WCP",
+                "pitch": "DP_20",
+                "bore": "SPLINE_XS",
+                "teeth": "T16_STEEL_WIDE"
+            },
+            "on": "Claw Motor",
+            "at": [0, 0, 0.7125],
+            "fixedTo": ["Claw Motor"]
+        },
+        "Sensor Mount": {
+            "shape": "plate",
+            "category": "print",
+            "material": "PETG",
+            "color": "#4dd188",
+            "thickness": 1.4,
+            "corner": 0.06,
+            "at": [0, 0, 5.5],
+            "outline": [
+                [1.3125, 13.8],
+                [1.5625, 13.8],
+                [1.5625, 15],
+                [2.8125, 15],
+                [2.8125, 15.25],
+                [1.3125, 15.25]
+            ],
+            "drilled": {
+                "plate": {
+                    "at": [
+                        [1.5625, 14.2, 0.25],
+                        [1.5625, 14.2, 1.15]
+                    ],
+                    "zAxis": [1, 0, 0],
+                    "depth": 0.25,
+                    "diameter": 0.201
+                },
+                "sensor": {
+                    "at": [
+                        [2.1125, 15.25, 0.18],
+                        [2.1125, 15.25, 1.18]
+                    ],
+                    "zAxis": [0, 1, 0],
+                    "depth": 0.25,
+                    "diameter": 0.129
+                }
+            }
+        },
+        "Claw Sensor": {
+            "partNumber": "WCP-1699",
+            "at": [2.1125, 15.25, 6.18],
+            "zAxis": [0, 1, 0],
+            "xAxis": [0, 0, 1],
+            "connectors": {
+                "mounts": {
+                    "at": [
+                        [-0.5, 0, 0.6],
+                        [0.5, 0, 0.6]
+                    ]
+                }
+            }
+        },
+        "Sensor Screws": {
+            "part": "fasteners/screw",
+            "choices": {
+                "vendor": "GENERIC",
+                "size": "NO_4_40",
+                "head": "SOCKET",
+                "finish": "BLACK",
+                "length": "IN_1",
+                "fullyThreaded": "false"
+            },
+            "on": "Claw Sensor.mounts"
+        },
+        "Sensor Nuts": {
+            "part": "fasteners/nut",
+            "choices": {
+                "vendor": "GENERIC",
+                "size": "NO_4_40",
+                "type": "NYLOCK"
+            },
+            "on": "Sensor Mount.sensor.back"
+        },
+        "Mount Screws": {
+            "part": "fasteners/screw",
+            "choices": {
+                "vendor": "GENERIC",
+                "size": "NO_10_32",
+                "head": "BUTTON",
+                "finish": "BLACK",
+                "length": "IN_0_75"
+            },
+            "on": "Sensor Mount.plate"
+        },
+        "Mount Nuts": {
+            "part": "fasteners/nut",
+            "choices": {
+                "vendor": "GENERIC",
+                "size": "NO_10_32",
+                "type": "NYLOCK"
+            },
+            "on": "Right Plate.sensor.back"
+        },
+        "Coral": {
+            "shape": "shaft",
+            "profile": "round",
+            "across": 4.5,
+            "bore": 4,
+            "length": 11.875,
+            "material": "pvc",
+            "gamePiece": true,
+            "at": [-5.9375, 20.5, 6.18],
+            "zAxis": [1, 0, 0],
+            "xAxis": [0, 1, 0]
+        }
+    },
+    "runs": {
+        "Back Belt": {
+            "type": "belt",
+            "around": ["Back Drive Pulley", "Back Roller Pulley"],
+            "teeth": 65,
+            "width": 0.354,
+            "buy": {
+                "name": "65t x 9mm Wide Timing Belt (HTD 5mm)",
+                "vendor": "West Coast Products",
+                "partNumber": "WCP-0618",
+                "url": "https://wcproducts.com/products/wcp-0618"
+            }
+        },
+        "Front Belt": {
+            "type": "belt",
+            "around": ["Front Drive Pulley", "Front Roller Pulley"],
+            "teeth": 65,
+            "width": 0.354,
+            "buy": {
+                "name": "65t x 9mm Wide Timing Belt (HTD 5mm)",
+                "vendor": "West Coast Products",
+                "partNumber": "WCP-0618",
+                "url": "https://wcproducts.com/products/wcp-0618"
+            }
+        }
+    },
+    "accept": [
+        {
+            "check": "tool-access",
+            "parts": ["Claw Motor Screws", "Right Plate"],
+            "why": "They go in before the right plate",
+            "state": "48659d04"
+        }
+    ]
+}
