@@ -1,3 +1,4 @@
+import { isCable } from "./cables.ts";
 import type { AssemblyFile } from "./file.ts";
 import type { Assembly, Part } from "./load.ts";
 import { eachFile, partsNamed } from "./names.ts";
@@ -83,7 +84,10 @@ export function checkElectronics(
         parts.map((part) => [part, new Set()])
     );
     for (const { file: each, folder } of eachFile(assembly)) {
-        for (const wire of each.wires ?? []) {
+        const cables = Object.values(each.cables ?? {}).map(({ from, to }) =>
+            [from, to].map((reference) => reference.replace(/[.#].*$/, ""))
+        );
+        for (const wire of [...(each.wires ?? []), ...cables]) {
             const ends = wire.map((name) =>
                 partsNamed(assembly, folder + name)
             );
@@ -287,6 +291,7 @@ export function checkWireRoom(
                     (each) =>
                         each.part !== part &&
                         !each.part.model.fastener &&
+                        !isCable(each.part) &&
                         near(area, each) &&
                         overlaps(body, each.placed)
                 );

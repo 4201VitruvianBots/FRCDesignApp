@@ -108,6 +108,61 @@
                     "diameter": 0.19
                 }
             },
+            "ties": {
+                "batteryTies": {
+                    "at": [
+                        [12.2, 3.5, -90],
+                        [12.2, 0.5, -90],
+                        [8.6, 3.5, -90]
+                    ],
+                    "across": 0.6,
+                    "diameter": 0.19
+                },
+                "powerTies": {
+                    "at": [
+                        [-4.4, -10.4, 20],
+                        [2.26, -8.2, 90],
+                        [-4.4, -8.6, 25],
+                        [2.85, -8.2, 90],
+                        [5.0, -10.4, 165],
+                        [4.03, -8.2, 90],
+                        [5.2, -8.9, 155],
+                        [3.44, -7.2, 90],
+                        [-10.8, 4.6, -70],
+                        [-3, 1.4, 0],
+                        [2.29, 0.4, -90],
+                        [-8.9, 4.6, -66],
+                        [-3, 1.9, 0],
+                        [2.88, 0.4, -90],
+                        [11.0, 4.6, -110],
+                        [7.72, 0.6, -90],
+                        [9.3, 4.6, -114],
+                        [7.13, 0.6, -90],
+                        [4.62, -7.0, -90],
+                        [-5, -7.9, 180],
+                        [8.9, -7.2, -90],
+                        [-1, -6.6, 180],
+                        [8.62, -7.0, -90],
+                        [10.8, 1.6, 180],
+                        [6.54, 0.4, -90],
+                        [-10.8, 1.6, 0],
+                        [3.47, 0.6, -90],
+                        [0.5, -9.4, 0],
+                        [5.33, -7.6, 90]
+                    ],
+                    "across": 0.3,
+                    "diameter": 0.19
+                },
+                "canTies": {
+                    "at": [
+                        [-9.5, -2.4, 0],
+                        [-5.5, -0.9, 0],
+                        [6, -4.75, 0]
+                    ],
+                    "across": 0.15,
+                    "diameter": 0.19
+                }
+            },
             "cutouts": [
                 {
                     "outline": [
@@ -413,5 +468,57 @@
         ["Power Distribution Hub", "SystemCore"],
         ["Power Distribution Hub", "Robot Radio"],
         ["Power Distribution Hub", "Pigeon"]
-    ]
+    ],
+    "cables": {
+        "Battery Positive": {
+            "wire": "battery",
+            "from": "Battery.positive",
+            "to": "Main Breaker.stud2"
+        },
+        "Hub Positive": {
+            "wire": "battery",
+            "from": "Main Breaker.stud1",
+            "to": "Power Distribution Hub.batteryPositive",
+            "through": ["Belly Pan.batteryTies#1", "Belly Pan.batteryTies#2"]
+        },
+        "Battery Negative": {
+            "wire": "battery",
+            "from": "Battery.negative",
+            "to": "Power Distribution Hub.batteryNegative",
+            "through": ["Belly Pan.batteryTies#3"]
+        },
+        "Controller Power": {
+            "wire": "power",
+            "gauge": 18,
+            "from": "Power Distribution Hub.channel14",
+            "to": "SystemCore.power",
+            "through": ["Belly Pan.powerTies#19", "Belly Pan.powerTies#20"]
+        },
+        "Radio Power": {
+            "wire": "power",
+            "gauge": 18,
+            "from": "Power Distribution Hub.channel22",
+            "to": "Robot Radio.power",
+            "through": ["Belly Pan.powerTies#21", "Belly Pan.powerTies#22"]
+        },
+        "Pigeon Power": {
+            "wire": "power",
+            "gauge": 22,
+            "from": "Power Distribution Hub.channel21",
+            "to": "Pigeon.wires",
+            "through": ["Belly Pan.powerTies#23"]
+        },
+        "Pigeon CAN": {
+            "wire": "can",
+            "from": "SystemCore.can0",
+            "to": "Pigeon.wires",
+            "through": ["Belly Pan.canTies#1", "Belly Pan.canTies#2"]
+        },
+        "Hub CAN": {
+            "wire": "can",
+            "from": "Pigeon.wires",
+            "to": "Power Distribution Hub.can",
+            "through": ["Belly Pan.canTies#3"]
+        }
+    }
 }

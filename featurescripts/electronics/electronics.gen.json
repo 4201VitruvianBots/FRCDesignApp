@@ -175,7 +175,36 @@
       "vendor": "ANDYMARK",
       "partNumber": "am-6000",
       "role": "robot-controller",
-      "terminals": null,
+      "terminals": [
+        {
+          "id": "power",
+          "name": "PWR/BRIDGE: power, and a CAN bus"
+        },
+        {
+          "id": "can0",
+          "name": "CAN bus S0"
+        },
+        {
+          "id": "can1",
+          "name": "CAN bus S1"
+        },
+        {
+          "id": "can2",
+          "name": "CAN bus S2"
+        },
+        {
+          "id": "can3",
+          "name": "CAN bus S3"
+        },
+        {
+          "id": "can4",
+          "name": "CAN bus S4"
+        },
+        {
+          "id": "ethernet",
+          "name": "Ethernet"
+        }
+      ],
       "wireRoom": null,
       "beam": null
     },
@@ -193,6 +222,106 @@
         {
           "id": "batteryNegative",
           "name": "Battery -, from the battery"
+        },
+        {
+          "id": "can",
+          "name": "CAN"
+        },
+        {
+          "id": "channel0",
+          "name": "Channel 0"
+        },
+        {
+          "id": "channel1",
+          "name": "Channel 1"
+        },
+        {
+          "id": "channel2",
+          "name": "Channel 2"
+        },
+        {
+          "id": "channel3",
+          "name": "Channel 3"
+        },
+        {
+          "id": "channel4",
+          "name": "Channel 4"
+        },
+        {
+          "id": "channel5",
+          "name": "Channel 5"
+        },
+        {
+          "id": "channel6",
+          "name": "Channel 6"
+        },
+        {
+          "id": "channel7",
+          "name": "Channel 7"
+        },
+        {
+          "id": "channel8",
+          "name": "Channel 8"
+        },
+        {
+          "id": "channel9",
+          "name": "Channel 9"
+        },
+        {
+          "id": "channel19",
+          "name": "Channel 19"
+        },
+        {
+          "id": "channel18",
+          "name": "Channel 18"
+        },
+        {
+          "id": "channel17",
+          "name": "Channel 17"
+        },
+        {
+          "id": "channel16",
+          "name": "Channel 16"
+        },
+        {
+          "id": "channel15",
+          "name": "Channel 15"
+        },
+        {
+          "id": "channel14",
+          "name": "Channel 14"
+        },
+        {
+          "id": "channel13",
+          "name": "Channel 13"
+        },
+        {
+          "id": "channel12",
+          "name": "Channel 12"
+        },
+        {
+          "id": "channel11",
+          "name": "Channel 11"
+        },
+        {
+          "id": "channel10",
+          "name": "Channel 10"
+        },
+        {
+          "id": "channel23",
+          "name": "Channel 23"
+        },
+        {
+          "id": "channel22",
+          "name": "Channel 22"
+        },
+        {
+          "id": "channel21",
+          "name": "Channel 21"
+        },
+        {
+          "id": "channel20",
+          "name": "Channel 20"
         }
       ],
       "wireRoom": [

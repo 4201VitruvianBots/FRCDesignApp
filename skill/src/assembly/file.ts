@@ -15,6 +15,9 @@ export type RunEntry = Run & z.infer<z.ZodObject<typeof place>>;
 export type EnergyChain = NonNullable<AssemblyFile["energyChains"]>[string];
 /** An energy chain as a part of its own, which goes where its ends are. */
 export type EnergyChainEntry = EnergyChain & z.infer<z.ZodObject<typeof place>>;
+export type Cable = NonNullable<AssemblyFile["cables"]>[string];
+/** A routed wire as a part of its own, which goes where its route takes it. */
+export type CableEntry = Cable & z.infer<z.ZodObject<typeof place>>;
 
 const positive = z.number().positive();
 const point2 = z.tuple([z.number(), z.number()]);
@@ -219,6 +222,25 @@ const plate = z.strictObject({
                 screws: z.array(z.number()).min(2),
                 /** How far it's turned on the plate, in degrees. */
                 turn: z.number().optional()
+            })
+        )
+        .optional(),
+    /**
+     * Zip ties' pairs of holes, each tie a connector by the name: between its holes, on the plate's face its wires are
+     * on, with its Z out of that face and its X along the wire. Lightening leaves a tab around each hole, so a tie has something to hold on to.
+     */
+    ties: z
+        .record(
+            word,
+            z.strictObject({
+                /** Each tie's middle, and which way its wire runs, in degrees from X: `[x, y, degrees]`. */
+                at: z.array(z.tuple([z.number(), z.number(), z.number()])).min(1),
+                /** How wide what it holds is, between its holes. */
+                across: positive,
+                /** Its holes'. */
+                diameter: positive,
+                /** Whether its wires are under the plate, rather than on top. */
+                under: z.boolean().optional()
             })
         )
         .optional(),
@@ -654,6 +676,18 @@ const energyChain = z.strictObject({
     buy
 });
 
+const cable = z.strictObject({
+    /** What it is, which sets its size, colors and how tight it bends: Robot wire's. */
+    wire: z.enum(["power", "battery", "can", "ethernet"]),
+    /** In AWG. Each wire but Ethernet has its own: 12 for power, 6 for the battery's, 22 for CAN. */
+    gauge: z.int().optional(),
+    /** The connectors it leaves and reaches, as `Part.connector`: it runs out along the first's Z, and in against the last's. */
+    from: z.string(),
+    to: z.string(),
+    /** The zip ties it goes through, in order, as connectors: it lies on each one's Z side, along its X either way. */
+    through: z.array(z.string()).optional()
+});
+
 const linkage = z.strictObject({
     /** Two connectors that share an axis, such as those of a four bar's last pivot. */
     joins: z.tuple([z.string(), z.string()]),
@@ -704,6 +738,8 @@ const assemblyFile = z.strictObject({
     linkages: z.record(name, linkage).optional(),
     /** What's wired to what: each list is parts wired one to the next. */
     wires: z.array(z.array(z.string()).min(2)).optional(),
+    /** Each wire drawn where it runs, by Robot wire's router. Its ends are wired to each other, as `wires` are. */
+    cables: z.record(name, cable).optional(),
     /** Findings to leave out, each with why. */
     accept: z
         .array(

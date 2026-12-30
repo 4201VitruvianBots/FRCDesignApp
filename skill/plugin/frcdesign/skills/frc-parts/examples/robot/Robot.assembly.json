@@ -96,10 +96,6 @@
     "wires": [
         [
             "Drivetrain/Electronics/Power Distribution Hub",
-            "Intake/Pivot Gearbox/Pivot Motor"
-        ],
-        [
-            "Drivetrain/Electronics/Power Distribution Hub",
             "Intake/Roller Frame/Roller Motor"
         ],
         [
@@ -109,14 +105,6 @@
         [
             "Drivetrain/Electronics/Power Distribution Hub",
             "Intake/Roller Frame/Centering/Coral Sensor"
-        ],
-        [
-            "Drivetrain/Electronics/Power Distribution Hub",
-            "Elevator/Stages/Base Stage/Right Motor"
-        ],
-        [
-            "Drivetrain/Electronics/Power Distribution Hub",
-            "Elevator/Stages/Base Stage/Left Motor"
         ],
         [
             "Drivetrain/Electronics/Power Distribution Hub",
@@ -135,6 +123,50 @@
             "Elevator/Signal Light/Robot Signal Light"
         ]
     ],
+    "cables": {
+        "Elevator Left Power": {
+            "wire": "power",
+            "from": "Elevator/Stages/Base Stage/Left Motor.power",
+            "to": "Drivetrain/Electronics/Power Distribution Hub.channel2",
+            "through": [
+                "Drivetrain/Electronics/Belly Pan.powerTies#24",
+                "Drivetrain/Electronics/Belly Pan.powerTies#25"
+            ]
+        },
+        "Elevator Right Power": {
+            "wire": "power",
+            "from": "Elevator/Stages/Base Stage/Right Motor.power",
+            "to": "Drivetrain/Electronics/Power Distribution Hub.channel7",
+            "through": [
+                "Drivetrain/Electronics/Belly Pan.powerTies#26",
+                "Drivetrain/Electronics/Belly Pan.powerTies#27"
+            ]
+        },
+        "Intake Pivot Power": {
+            "wire": "power",
+            "from": "Intake/Pivot Gearbox/Pivot Motor.power",
+            "to": "Drivetrain/Electronics/Power Distribution Hub.channel15",
+            "through": [
+                "Drivetrain/Electronics/Belly Pan.powerTies#28",
+                "Drivetrain/Electronics/Belly Pan.powerTies#29"
+            ]
+        },
+        "Mechanism CAN 1": {
+            "wire": "can",
+            "from": "Drivetrain/Electronics/SystemCore.can2",
+            "to": "Intake/Pivot Gearbox/Pivot Motor.can"
+        },
+        "Mechanism CAN 2": {
+            "wire": "can",
+            "from": "Intake/Pivot Gearbox/Pivot Motor.can",
+            "to": "Elevator/Stages/Base Stage/Right Motor.can"
+        },
+        "Mechanism CAN 3": {
+            "wire": "can",
+            "from": "Elevator/Stages/Base Stage/Right Motor.can",
+            "to": "Elevator/Stages/Base Stage/Left Motor.can"
+        }
+    },
     "accept": [
         {
             "check": "balance",

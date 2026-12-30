@@ -214,7 +214,8 @@ const GUIDE_FOR: Partial<Record<CheckId, GuideId>> = {
     "loose-plug": "tubes",
     "tube-plug": "tubes",
     "upright-electronics": "electronics",
-    "wire-room": "electronics"
+    "wire-room": "electronics",
+    "wire-route": "electronics"
 };
 
 export function guideFor(check: CheckId): GuideId | undefined {

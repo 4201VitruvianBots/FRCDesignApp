@@ -1,4 +1,4 @@
-import { type MotorFace, withMotors } from "./mounts.ts";
+import { type MotorFace, tieConnectors, withMotors, withTies } from "./mounts.ts";
 import { acrossThread } from "./clearance.ts";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -24,6 +24,7 @@ import {
 import {
     type AssemblyFile,
     parseAssembly,
+    type CableEntry,
     type EnergyChainEntry,
     type PartEntry,
     type RunEntry,
@@ -39,6 +40,7 @@ import {
     WORLD
 } from "./frames.ts";
 import { type Geometry, geometryOf } from "./geometry.ts";
+import { CABLE_PLACE, cableParts } from "./cables.ts";
 import { energyChainParts, isLink } from "./energy-chains.ts";
 import {
     framesOf,
@@ -122,7 +124,7 @@ export interface Entry {
     id: string;
     /** The assembly it's in, `/` last, or nothing for the file itself. */
     folder: string;
-    entry: PartEntry | RunEntry | EnergyChainEntry;
+    entry: PartEntry | RunEntry | EnergyChainEntry | CableEntry;
     units: Units;
     /** None for an assembly, which is only a place. */
     model?: Model;
@@ -316,6 +318,16 @@ export class Loader {
                 `${apart.id}'s connectors are ${length(apart.gap, file.units)} apart at the start`
             );
         }
+        const cables = cableParts(
+            { file, assemblies },
+            heldBy,
+            mechanism.start,
+            this.operations,
+            (key, make) => this.kept(key, make),
+            this.isDrawn
+        );
+        parts.push(...cables);
+        places.push(...cables.map(() => CABLE_PLACE));
         checkRanges(file, motion);
         const framesAt = (position: Position) =>
             places.map((place, i) => {
@@ -390,12 +402,19 @@ export class Loader {
             const entry =
                 "shape" in written && written.shape === "plate"
                     ? explained(id, () =>
-                          withMotors(written, units, (motor) =>
-                              this.motorFace(id, motor)
+                          withTies(
+                              withMotors(written, units, (motor) =>
+                                  this.motorFace(id, motor)
+                              )
                           )
                       )
                     : written;
-            const own = ownConnectors(entry, units);
+            const own = new Map([
+                ...ownConnectors(entry, units),
+                ...("shape" in entry && entry.shape === "plate"
+                    ? tieConnectors(entry, units)
+                    : [])
+            ]);
             const made: Entry = { id, folder, entry, units, connectors: own };
             entries.set(id, made);
             if ("assembly" in entry) {

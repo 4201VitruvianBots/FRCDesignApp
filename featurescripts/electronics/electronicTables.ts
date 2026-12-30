@@ -40,7 +40,7 @@ export interface Device {
     mass: number;
     /** What it does in a robot, for FRCDesign's assembly checks. */
     role?: "battery" | "main-breaker" | "power-distribution" | "robot-controller" | "radio" | "signal-light" | "motor-controller" | "sensor" | "imu";
-    /** Where its power wires go, each with a mate connector its wire leaves along. */
+    /** Where its wires go, each with a mate connector its wire leaves along. */
     terminals?: Terminal[];
     /** The boxes its wires need clear to bend in, from one corner to the other, in its millimeters. */
     wireRoom?: { name: string; from: Point; to: Point }[];
@@ -121,6 +121,27 @@ function breakBeam(light: 3 | 5, partNumber: string, rangeMm: number, tip: numbe
     });
 }
 
+/**
+ * The Power Distribution Hub's channels, each a pair of lever terminals, + above -, its wire leaving sideways. From
+ * above with the battery terminals nearest, 0 to 9 run up the right (+X) from the battery end, 10 to 19 back down the
+ * left, and the small 20 to 23 run down toward its CAN.
+ */
+function hubChannels(): Terminal[] {
+    const channel = (number: number, x: number, y: number, z: number, out: number): Terminal => ({
+        id: `channel${number}`,
+        name: `Channel ${number}`,
+        at: [x, y, z],
+        out: [out, 0, 0]
+    });
+    // Each side's levers: two blocks of ten, 7.5 mm apart, from REV's STEP file
+    const big = [-54.21, 23.79].flatMap((start) => [0, 1, 2, 3, 4].map((pair) => start + 3.55 + 15 * pair + 3.75));
+    return [
+        ...big.map((y, i) => channel(i, 45.1, y, 22, 1)),
+        ...big.map((y, i) => channel(19 - i, -45.1, y + 0.7, 22, -1)),
+        ...[0, 1, 2, 3].map((pair) => channel(23 - pair, -49.5, -86.4 + 1.45 + 7 * pair + 1.75, 18, -1))
+    ];
+}
+
 /** Every device, the most used of each kind first. */
 /** FRCDesignLib's Control System. */
 export const CONTROL_DEVICES: Device[] = [
@@ -139,8 +160,13 @@ export const CONTROL_DEVICES: Device[] = [
         color: "BLACK",
         // Limelight's alpha specification
         mass: 0.215,
-        // TODO: which of its connectors takes power: its STEP file doesn't say
-        role: "robot-controller"
+        role: "robot-controller",
+        // Its connectors face up. Its label names them: power comes in on the 2x2 PWR/BRIDGE, which carries a CAN bus too
+        terminals: [
+            { id: "power", name: "PWR/BRIDGE: power, and a CAN bus", at: [-38.2, 26, 24], out: [0, 0, 1] },
+            ...[0, 1, 2, 3, 4].map((bus): Terminal => ({ id: `can${bus}`, name: `CAN bus S${bus}`, at: [-4.9 + 13.69 * bus, 28.5, 24], out: [0, 0, 1] })),
+            { id: "ethernet", name: "Ethernet", at: [58.7, 6.3, 28.6], out: [0, 0, 1] }
+        ]
     },
     {
         id: "POWER_DISTRIBUTION_HUB",
@@ -160,7 +186,9 @@ export const CONTROL_DEVICES: Device[] = [
         // REV's drawing labels them, + on the left with the input toward the reader
         terminals: [
             { id: "batteryPositive", name: "Battery +, from the main breaker", at: [20, -112, 20], out: [0, -1, 0] },
-            { id: "batteryNegative", name: "Battery -, from the battery", at: [33, -112, 20], out: [0, -1, 0] }
+            { id: "batteryNegative", name: "Battery -, from the battery", at: [33, -112, 20], out: [0, -1, 0] },
+            { id: "can", name: "CAN", at: [-20.4, -108, 20], out: [0, -1, 0] },
+            ...hubChannels()
         ],
         wireRoom: [
             { name: "battery", from: [13, -115 - HEAVY_BEND, 8], to: [40, -115, 36] },

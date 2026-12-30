@@ -215,12 +215,122 @@
             "Back Right Module"
         ]
     },
-    "wires": [
-        ["Electronics/Power Distribution Hub", "Front Left Module"],
-        ["Electronics/Power Distribution Hub", "Front Right Module"],
-        ["Electronics/Power Distribution Hub", "Back Left Module"],
-        ["Electronics/Power Distribution Hub", "Back Right Module"]
-    ],
+    "cables": {
+        "Front Left Drive Power": {
+            "wire": "power",
+            "from": "Front Left Module.drivePower",
+            "to": "Electronics/Power Distribution Hub.channel10",
+            "through": [
+                "Electronics/Belly Pan.powerTies#1",
+                "Electronics/Belly Pan.powerTies#2"
+            ]
+        },
+        "Front Left Steer Power": {
+            "wire": "power",
+            "from": "Front Left Module.steerPower",
+            "to": "Electronics/Power Distribution Hub.channel11",
+            "through": [
+                "Electronics/Belly Pan.powerTies#3",
+                "Electronics/Belly Pan.powerTies#4"
+            ]
+        },
+        "Front Right Drive Power": {
+            "wire": "power",
+            "from": "Front Right Module.drivePower",
+            "to": "Electronics/Power Distribution Hub.channel13",
+            "through": [
+                "Electronics/Belly Pan.powerTies#5",
+                "Electronics/Belly Pan.powerTies#6"
+            ]
+        },
+        "Front Right Steer Power": {
+            "wire": "power",
+            "from": "Front Right Module.steerPower",
+            "to": "Electronics/Power Distribution Hub.channel12",
+            "through": [
+                "Electronics/Belly Pan.powerTies#7",
+                "Electronics/Belly Pan.powerTies#8"
+            ]
+        },
+        "Back Left Drive Power": {
+            "wire": "power",
+            "from": "Back Left Module.drivePower",
+            "to": "Electronics/Power Distribution Hub.channel9",
+            "through": [
+                "Electronics/Belly Pan.powerTies#9",
+                "Electronics/Belly Pan.powerTies#10",
+                "Electronics/Belly Pan.powerTies#11"
+            ]
+        },
+        "Back Left Steer Power": {
+            "wire": "power",
+            "from": "Back Left Module.steerPower",
+            "to": "Electronics/Power Distribution Hub.channel8",
+            "through": [
+                "Electronics/Belly Pan.powerTies#12",
+                "Electronics/Belly Pan.powerTies#13",
+                "Electronics/Belly Pan.powerTies#14"
+            ]
+        },
+        "Back Right Drive Power": {
+            "wire": "power",
+            "from": "Back Right Module.drivePower",
+            "to": "Electronics/Power Distribution Hub.channel0",
+            "through": [
+                "Electronics/Belly Pan.powerTies#15",
+                "Electronics/Belly Pan.powerTies#16"
+            ]
+        },
+        "Back Right Steer Power": {
+            "wire": "power",
+            "from": "Back Right Module.steerPower",
+            "to": "Electronics/Power Distribution Hub.channel1",
+            "through": [
+                "Electronics/Belly Pan.powerTies#17",
+                "Electronics/Belly Pan.powerTies#18"
+            ]
+        },
+        "Drivetrain CAN 1": {
+            "wire": "can",
+            "from": "Electronics/SystemCore.can1",
+            "to": "Front Left Module.driveCan"
+        },
+        "Drivetrain CAN 2": {
+            "wire": "can",
+            "from": "Front Left Module.driveCan",
+            "to": "Front Left Module.steerCan"
+        },
+        "Drivetrain CAN 3": {
+            "wire": "can",
+            "from": "Front Left Module.steerCan",
+            "to": "Front Right Module.driveCan"
+        },
+        "Drivetrain CAN 4": {
+            "wire": "can",
+            "from": "Front Right Module.driveCan",
+            "to": "Front Right Module.steerCan"
+        },
+        "Drivetrain CAN 5": {
+            "wire": "can",
+            "from": "Front Right Module.steerCan",
+            "to": "Back Right Module.driveCan"
+        },
+        "Drivetrain CAN 6": {
+            "wire": "can",
+            "from": "Back Right Module.driveCan",
+            "to": "Back Right Module.steerCan"
+        },
+        "Drivetrain CAN 7": {
+            "wire": "can",
+            "from": "Back Right Module.steerCan",
+            "to": "Back Left Module.driveCan"
+        },
+        "Drivetrain CAN 8": {
+            "wire": "can",
+            "from": "Back Left Module.driveCan",
+            "to": "Back Left Module.steerCan"
+        }
+    },
     "accept": [
         {
             "check": "mass",

@@ -33,6 +33,7 @@ import {
     isLink,
     type LinkPart
 } from "./energy-chains.ts";
+import { type CablePart, checkCables, isCable } from "./cables.ts";
 import { checkElectronics, checkWireRoom, isBattery } from "./electronics.ts";
 import { isMockup, isSpringStrip, modificationOf } from "./category.ts";
 import type { Fastened } from "./fastened.ts";
@@ -172,6 +173,7 @@ export function check(whole: Assembly): Report {
     checkJackshafts(assembly, worlds, file.units, findings);
     checkElectronics(assembly, worlds, joints, findings);
     checkWireRoom(assembly, worlds, findings);
+    checkCables(assembly, findings);
     const outside = checkOutside(assembly, worlds, fastened, findings);
     checkMechanisms(assembly, findings);
     checkShop(assembly, findings);
@@ -206,6 +208,7 @@ export function check(whole: Assembly): Report {
         }
     }
     settleLinks(worlds, settled);
+    settleCables(worlds, settled);
     // Its race turns to meet a hex shaft's flats, so only its size matters
     for (const [bearing, shaft] of turning) {
         const { origin, z } = bearing.at;
@@ -292,6 +295,18 @@ function settleLinks(worlds: readonly World[], settled: Pairs): void {
         for (const world of worlds) {
             if (isPartOf(world.part, from)) settled.add(links[0], world);
             if (isPartOf(world.part, to)) settled.add(links.at(-1)!, world);
+        }
+    }
+}
+
+/** A wire meets what it's on at its ends and ties, and lies against other wires as it crosses them. */
+function settleCables(worlds: readonly World[], settled: Pairs): void {
+    const cables = worlds.filter(({ part }) => isCable(part));
+    for (const one of cables) {
+        const { from, to, through } = (one.part as CablePart).cable;
+        for (const world of worlds) {
+            const isOn = isCable(world.part) || [from, to, ...through].some((id) => isPartOf(world.part, id));
+            if (isOn && world !== one) settled.add(one, world);
         }
     }
 }

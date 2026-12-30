@@ -16,6 +16,8 @@ import(path : "released/gear/gearCommon.fs", version : "");
 import(path : "released/nutStrip/robotNutStrip.fs", version : "");
 import(path : "released/printAdapter/robotPrintAdapter.fs", version : "");
 import(path : "released/shaft/robotShaft.fs", version : "");
+import(path : "wiring/wireRoute.fs", version : "");
+import(path : "wiring/wiring.fs", version : "");
 export import(path : "released/belt/robotBeltTables.gen.fs", version : "");
 export import(path : "released/frame/frameTables.gen.fs", version : "");
 export import(path : "released/nutStrip/nutStripTables.gen.fs", version : "");

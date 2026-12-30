@@ -73,6 +73,7 @@ export const CHECK_IDS = [
     "uneven-edge",
     "upright-electronics",
     "wire-room",
+    "wire-route",
     "wiring"
 ] as const;
 export type CheckId = (typeof CHECK_IDS)[number];

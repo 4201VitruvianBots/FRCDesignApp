@@ -1,6 +1,7 @@
 import { PartsError } from "../library.ts";
 import { clearanceFor } from "./clearance.ts";
 import type { PartEntry, Units } from "./file.ts";
+import { type Frame, frame, type Vec3 } from "./frames.ts";
 import { MM_IN } from "./shapes.ts";
 
 type Plate = Extract<PartEntry, { shape: "plate" }>;
@@ -102,4 +103,50 @@ function turned([x, y]: Point, degrees: number): Point {
     const angle = (degrees * Math.PI) / 180;
     const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
     return [x * cos - y * sin, x * sin + y * cos];
+}
+
+/** What its zip ties' holes are called. */
+export const tieHolesOf = (ties: string) => `${ties}Holes`;
+
+/** A plate with a pair of holes for each of its zip ties, one each side of its wire. */
+export function withTies(plate: Plate): Plate {
+    const { ties, holes = {} } = plate;
+    if (!ties) return plate;
+    const added: NonNullable<Plate["holes"]> = { ...holes };
+    for (const [name, { at, across, diameter }] of Object.entries(ties)) {
+        for (const each of [name, tieHolesOf(name)]) {
+            if (!Object.hasOwn(holes, each)) continue;
+            throw new PartsError(`${each} is both a hole and a zip tie's`);
+        }
+        const half = (across + diameter) / 2;
+        added[tieHolesOf(name)] = {
+            at: at.flatMap(([x, y, degrees]): Point[] => {
+                const angle = (degrees * Math.PI) / 180;
+                const [dx, dy] = [-Math.sin(angle) * half, Math.cos(angle) * half];
+                return [
+                    [x + dx, y + dy],
+                    [x - dx, y - dy]
+                ];
+            }),
+            diameter
+        };
+    }
+    return { ...plate, holes: added };
+}
+
+/** Each zip tie's connector, in millimeters: between its holes on the face its wires are on, its X along them. */
+export function tieConnectors(plate: Plate, units: Units): Map<string, Frame[]> {
+    const mm = MM_IN[units];
+    return new Map(
+        Object.entries(plate.ties ?? {}).map(([name, { at, under }]) => [
+            name,
+            at.map(([x, y, degrees]) => {
+                const angle = (degrees * Math.PI) / 180;
+                const along: Vec3 = [Math.cos(angle), Math.sin(angle), 0];
+                return under
+                    ? frame([x * mm, y * mm, 0], [0, 0, -1], along)
+                    : frame([x * mm, y * mm, plate.thickness * mm], [0, 0, 1], along);
+            })
+        ])
+    );
 }
