@@ -1,0 +1,41 @@
+Generated from customPulley.fs by `fs gen` -- DO NOT EDIT
+
+Custom pulley
+=============
+A 3D printed timing pulley.
+FeatureScript by Alex Kempen.
+
+Dialog
+    Unit system: Inch | Metric
+    Belt type: 2mm GT2 | 3mm GT2 | 3mm HTD | 5mm HTD | RT25
+    Teeth
+    Belt width: 6 mm | 9 mm | 15 mm | 18 mm | 1/2 in. | Custom
+    Width
+        "Between the flanges."
+    Profile offset
+        "How far the teeth are offset outward."
+    Flanges
+    Flange size: Small | Medium | Large | Custom
+    Flange height
+        "Past the belt's pitch line."
+    Flange width
+    Flange angle
+        "How far the flanges' inner faces lean away from the belt."
+    Bore
+    Bore type: 1/2 in. hex | 3/8 in. hex | SplineXS | SplineXL | MAXSpline | Round | Custom hex
+    Bore diameter
+    Hex width
+        "Across the hex's flats."
+    Fit: Free | Close | None | Custom
+    Clearance
+    Entrance chamfer
+    Chamfer distance
+    Front boss
+    Front boss wall
+        "Around the bore."
+    Front boss height
+    Back boss
+    Back boss wall
+        "Around the bore."
+    Back boss height
+    Color

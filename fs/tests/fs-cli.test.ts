@@ -11,6 +11,7 @@ import { FrcDesign, find } from "../src/cli/cots.ts";
 import { main, onshapeRemote, terminal } from "../src/cli/main.ts";
 import { OnshapeRemote, RemoteImage, type Remote, Version, folderPaths } from "../src/cli/remote.ts";
 import { releaseSources } from "../src/cli/parts.ts";
+import { InvalidRecordError, parseReleaseRecord } from "../src/cli/release-record.ts";
 import { State, contentHash, toPathImports } from "../src/cli/state.ts";
 import { StdMetadata } from "../src/cli/std.ts";
 import { ReleasedVersion, formatVersion, nextVersion, parseSemVersion } from "../src/cli/versions.ts";
@@ -20,9 +21,15 @@ import { KeyApi } from "../src/onshape-api/api.ts";
 import { InstancePath, STD_PATH, urlToInstancePath } from "../src/onshape-api/paths.ts";
 import { nodeFiles } from "../src/util/node-files.ts";
 import { Captured, tempRepo } from "./cli-helpers.ts";
-import { FakeOnshape } from "./fake-onshape.ts";
+import { FakeOnshape, VERSION_CREATED_AT } from "./fake-onshape.ts";
 
 const regenerated: string[] = [];
+// Drawing an example needs std, which these repos don't have
+vi.mock("../src/cli/examples.ts", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../src/cli/examples.ts")>()),
+    exampleThumbnails: async () => ({ small: "c21hbGw=", large: "bGFyZ2U=" })
+}));
+
 vi.mock("../src/lsp/tools/update-stdlib.ts", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     regenerate: (stdDir: string) => {
@@ -138,6 +145,11 @@ function releasedIds(): string[] {
     return JSON.parse(read(`${repo}/fs-studios.json`)).released;
 }
 
+/** A release record fs wrote. */
+function record(app: string, kind: string, name: string): unknown {
+    return JSON.parse(read(`${repo}/.fs-releases/${app}/${kind}/${name}.json`));
+}
+
 function versionNames(document: string): string[] {
     return (onshape.versionsByDocument.get(document) ?? []).map((version) => version.name);
 }
@@ -174,52 +186,12 @@ describe("syncing", () => {
         expect(onshape.code("new.fs")).toBe("new");
     });
 
-    it("a branch's push leaves onshape changes alone", async () => {
-        const elementId = onshape.add("frame.fs", "a");
-        expect(await run(onshape, "pull")).toBe(0);
-        branched();
-        onshape.edit(elementId, "edited in onshape");
-
-        // Unchanged on the branch, so it isn't downloaded to see what changed
-        const pulls = onshape.pulls;
-        expect(await run(onshape, "push")).toBe(0);
-        expect(onshape.pulls).toBe(pulls);
-        expect(onshape.code("frame.fs")).toBe("edited in onshape");
-
-        capsys.readouterr();
-        await run(onshape, "status");
-        expect(capsys.readouterr().out).toContain(Status.REMOTE_CHANGES);
-        expect(await run(onshape, "pull")).toBe(0);
-        expect(read(local("frame.fs"))).toBe("edited in onshape");
-    });
-
     it("push force overwrites onshape changes", async () => {
         const elementId = onshape.add("frame.fs", "a");
         await run(onshape, "pull");
         onshape.edit(elementId, "edited in onshape");
         expect(await run(onshape, "push", "--force")).toBe(0);
         expect(onshape.code("frame.fs")).toBe("a");
-    });
-
-    it("a branch's push doesn't download studios whose imports onshape updated", async () => {
-        const utils = onshape.add("utils.fs", "utils");
-        const frame = onshape.add("frame.fs", `import(path : "${utils}", version : "${OLD}");\nframe\n`);
-        expect(await run(onshape, "pull")).toBe(0);
-        branched();
-        // Onshape updates the versions of imports between pushes, changing the microversions of the studios importing them
-        onshape.edit(frame, `import(path : "${utils}", version : "${NEW}");\nframe\n`);
-        writeText(local("utils.fs"), "utils2");
-
-        onshape.calls.clear();
-        expect(await run(onshape, "push")).toBe(0);
-        expect(onshape.calls.has("pull")).toBe(false);
-        expect(onshape.code("utils.fs")).toBe("utils2");
-
-        // Imports are compared by path, ignoring versions
-        expect(read(local("frame.fs"))).toBe('import(path : "utils.fs", version : "");\nframe\n');
-        capsys.readouterr();
-        await run(onshape, "status");
-        expect(capsys.readouterr().out).toContain("everything in sync");
     });
 
     it("conflicts require force", async () => {
@@ -842,7 +814,6 @@ function releasedFrame(): Promise<string> {
 
 const PART_FRONTEND = "abcdef0123456789abcdef01";
 const OTHER_FRONTEND = "bcdef0123456789abcdef012";
-const LIBRARY = "fedcba9876543210fedcba98";
 const OTHER_BACKEND = "0123456789abcdef01234567";
 const ENTERPRISE_DOCUMENT = "89abcdef0123456789abcdef";
 
@@ -858,8 +829,11 @@ function withOtherBackends(): void {
     );
 }
 
-function withLibrary(): void {
-    appendConfig(`\n[documents.library]\nrole = "library"\nurl = "https://cad.onshape.com/documents/${LIBRARY}"\n`);
+/** The files a release before release records wrote, which the next deletes. */
+function oldPartFiles(): void {
+    for (const name of ["parts.render.json", "parts.parts.json"]) {
+        void onshape.putFile(new InstancePath(PART_FRONTEND, "lw"), name, bytes("{}"), "application/json");
+    }
 }
 
 function writes(): number {
@@ -1027,7 +1001,6 @@ describe("pushing to another backend", () => {
         // A document reached as the backend is shares its remote; one with keys of its own, or on another domain, gets
         // its own, made once
         withOtherBackends();
-        withLibrary();
         const loaded = loadConfig(nodeFiles, process.cwd());
         const made: string[] = [];
         const connect = (document: { name: string }): Remote => {
@@ -1036,7 +1009,7 @@ describe("pushing to another backend", () => {
         };
         const backendRemote = {} as Remote;
         const workspace = new Workspace(loaded, State.load(loaded.statePath, loaded.studiosPath), backendRemote, true, connect);
-        expect(workspace.remoteFor(loaded.findDocument("library", Role.LIBRARY))).toBe(backendRemote);
+        expect(workspace.remoteFor(loaded.findDocument("frontend", Role.FRONTEND))).toBe(backendRemote);
         const enterprise = loaded.findDocument("enterprise", Role.BACKEND);
         expect(workspace.remoteFor(enterprise)).toBe(workspace.remoteFor(enterprise));
         expect(workspace.remoteFor(enterprise)).not.toBe(backendRemote);
@@ -1066,19 +1039,18 @@ describe("pushing to another backend", () => {
         expect(await run(onshape, "push", "robotFrame", "--to", "public")).toBe(2);
         expect(capsys.readouterr().err).toContain("No document named public");
         withOtherBackends();
-        withLibrary();
         expect(await run(onshape, "push", "--to", "public")).toBe(2);
         expect(capsys.readouterr().err).toContain("Name the FeatureScripts");
-        expect(await run(onshape, "push", "robotFrame", "--to", "library")).toBe(2);
-        expect(capsys.readouterr().err).toContain("library is a library document, not a backend document");
+        expect(await run(onshape, "push", "robotFrame", "--to", "frontend")).toBe(2);
+        expect(capsys.readouterr().err).toContain("frontend is a frontend document, not a backend document");
         expect(writes()).toBe(0);
     });
 
     it.each([
         ['documents.other = { role = "backend", url = "https://cad.onshape.com/documents/back/w/xw" }\n', "the same document"],
         ['documents.other = { role = "branch", url = "https://cad.onshape.com/documents/o" }\n', "role must be"],
-        ['documents.other = { role = "library", url = "https://cad.onshape.com/documents/o/v/v" }\n', "url must be its url"],
-        ['documents.other = { role = "library", url = "https://cad.onshape.com/documents/o", key = "K" }\n', "unknown keys: key"],
+        ['documents.other = { role = "frontend", url = "https://cad.onshape.com/documents/o/v/v" }\n', "url must be its url"],
+        ['documents.other = { role = "frontend", url = "https://cad.onshape.com/documents/o", key = "K" }\n', "unknown keys: key"],
         ['frontend = "backend"\n', "backend is a backend document, not a frontend document"],
         ['backend = "nowhere"\n', "backend must name a backend document"]
     ])("documents are checked (%s)", async (documents, error) => {
@@ -1119,7 +1091,9 @@ export const STUDIOS = {
         inputs: [new Input({ id: "size", name: "Size", parameter: "size", options: [new Option({ id: "A", name: "A", value: "A" })], enumName: "Size" })]
     })
 };
-export const EXPORTS = { "parts.gen.json": '{"studios": {"screw": {"feature": "partScrew", "mateConnector": "mc", "location": null}}}\\n' };
+export const EXPORTS = {
+    "parts.gen.json": '{"studios": {"screw": {"name": "Screw", "feature": "partScrew", "mateConnector": "mc", "location": null, "records": [{"values": {"size": "A"}, "name": "A"}]}}, "sizes": [{"id": "A"}]}\\n'
+};
 `;
 const PART_MAKER = "FeatureScript 1;\nexport const partScrew = defineFeature(function(context, id, definition) {});\n";
 
@@ -1176,8 +1150,7 @@ describe("part sets", () => {
         expect([...onshape.partStudiosOf(...target).keys()]).toEqual(["Screw (TEST)"]);
         expect(capsys.readouterr().out).toContain(`https://frcdesign.onshape.com/documents/${ENTERPRISE_DOCUMENT}/w/${"2".repeat(24)}/e/`);
         expect(onshape.studios()).toEqual(backend);
-        withLibrary();
-        expect(await run(onshape, "build", "parts", "--to", "library", "-y")).toBe(2);
+        expect(await run(onshape, "build", "parts", "--to", "parts-frontend", "-y")).toBe(2);
         expect(capsys.readouterr().err).toContain("not a backend document");
     });
 
@@ -1206,6 +1179,63 @@ describe("part sets", () => {
         expect(JSON.parse(read(local("Parts/otherTables.studios.json"))).documentId).toBe(OTHER_FRONTEND);
     });
 
+    /** Moves the part set to another frontend, as fs.toml would. */
+    const moveParts = () =>
+        fs.writeFileSync(
+            `${repo}/fs.toml`,
+            read(`${repo}/fs.toml`).replace('frontend = "parts-frontend"', 'frontend = "moved-frontend"') +
+                `\n[documents.moved-frontend]\nrole = "frontend"\nurl = "https://cad.onshape.com/documents/${OTHER_FRONTEND}"\n`
+        );
+    const tabNames = async (document: string) =>
+        (await onshape.frontendTabs(new InstancePath(document, "lw"))).map(({ name }) => name).sort();
+
+    it("a part set that moves takes tabs no version holds out of its old frontend", async () => {
+        await partSet();
+        await run(onshape, "release", "parts", "--minor", "-y");
+        onshape.addPartStudio("Made by hand", [], PART_FRONTEND, "lw");
+        moveParts();
+        capsys.readouterr();
+
+        expect(await run(onshape, "release", "parts", "--minor", "-y")).toBe(0);
+        expect(capsys.readouterr().out).toContain("Delete the tabs it no longer uses");
+        expect(await tabNames(PART_FRONTEND)).toEqual(["Made by hand"]);
+        expect(await tabNames(OTHER_FRONTEND)).toEqual(["Screw", "partMaker.fs"]);
+        expect([...onshape.partStudiosOf("back", "bw").keys()]).toEqual(["Screw (Parts)"]);
+    });
+
+    it("a part set that moves deprecates the tabs its old frontend's versions hold", async () => {
+        await partSet();
+        await run(onshape, "release", "parts", "--minor", "--hard", "-y");
+        moveParts();
+
+        expect(await run(onshape, "release", "parts", "--minor", "-y")).toBe(0);
+        expect(await tabNames(PART_FRONTEND)).toEqual(["DEPRECATED Screw", "DEPRECATED partMaker.fs"]);
+        expect(capsys.readouterr().out).toContain("Version the frontend document (parts-frontend)");
+    });
+
+    it("a release removes the tabs of a studio its set dropped, but not one another set took", async () => {
+        await twoPartSets();
+        const both = PART_TABLES.replace("export const STUDIOS = {", "const OLD = {").replace(
+            "export const EXPORTS",
+            'export const STUDIOS = { ...OLD, washer: OLD.screw.replace({ name: "washer" }), nut: OLD.screw.replace({ name: "nut" }) };\nexport const EXPORTS'
+        );
+        const manifest = '"screw": {"name": "Screw"';
+        const entry = (name: string) => both.slice(both.indexOf(manifest), both.indexOf('}, "sizes"')).replaceAll('"screw"', `"${name}"`);
+        write("Parts/partTables.ts", both.replace(manifest, `${entry("washer")}, ${entry("nut")}, ${manifest}`));
+        expect(await run(onshape, "release", "parts", "--minor", "-y")).toBe(0);
+        expect(await tabNames(PART_FRONTEND)).toEqual(["Nut", "Screw", "Washer", "partMaker.fs"]);
+
+        const recorded = JSON.parse(read(local("Parts/partTables.studios.json")));
+        write(
+            "Parts/otherTables.studios.json",
+            JSON.stringify({ documentId: PART_FRONTEND, elements: { nut: recorded.elements.nut } })
+        );
+        write("Parts/partTables.ts", PART_TABLES);
+        expect(await run(onshape, "release", "parts", "--minor", "-y")).toBe(0);
+        expect(await tabNames(PART_FRONTEND)).toEqual(["Nut", "Screw", "partMaker.fs"]);
+        expect([...onshape.partStudiosOf("back", "bw").keys()]).toEqual(["Screw (Parts)"]);
+    });
+
     it("a part set is built only once pushed", async () => {
         await partSet();
         write("Parts/partMaker.fs", PART_MAKER + "// edited\n");
@@ -1231,6 +1261,14 @@ describe("part sets", () => {
         expect(onshape.calls.has("pull")).toBe(false);
     });
 
+    it("a part set release waits for its new frontend tab to list", async () => {
+        await partSet();
+        onshape.listingLag = 2;
+
+        expect(await run(onshape, "release", "parts", "--minor", "-y")).toBe(0);
+        expect([...onshape.partStudiosOf(PART_FRONTEND, "lw").keys()]).toEqual(["Screw"]);
+    });
+
     it("a part set release pushes its featurescript over onshape", async () => {
         await partSet();
         write("Parts/partMaker.fs", PART_MAKER + "// edited\n");
@@ -1241,7 +1279,11 @@ describe("part sets", () => {
     });
 
     it("a part set is released into its frontend document", async () => {
+        gitRepo();
         const elementId = await partSet();
+        commitAll("Parts");
+        const head = gitOutput(repo, "rev-parse", "HEAD").trim();
+        oldPartFiles();
 
         expect(await run(onshape, "release", "parts", "--minor", "-y")).toBe(0);
 
@@ -1251,34 +1293,62 @@ describe("part sets", () => {
         expect(backendVersion.name).toBe("Parts - v0.1.0");
         const frontendStudio = [...onshape.studios(PART_FRONTEND, "lw")].find(([, studio]) => studio.name === "partMaker.fs")![0];
         expect(onshape.code("partMaker.fs", PART_FRONTEND, "lw")).toContain(`"back/${backendVersion.id}/${elementId}"`);
-        // Built from the frontend document's own studio as pushed, not the backend's
+        // First in the backend, named for the set, so its version holds them; then in the frontend, from the frontend
+        // document's own studio as pushed
         expect(onshape.builds).toEqual([
+            ["back", "screw", elementId, onshape.studios().get(elementId)!.mv],
             [PART_FRONTEND, "screw", frontendStudio, onshape.studios(PART_FRONTEND, "lw").get(frontendStudio)!.mv]
         ]);
+        const backendScrew = onshape.partStudiosOf("back", "bw").get("Screw (Parts)")!;
+        expect(onshape.partStudiosOf("back", backendVersion.id).get("Screw (Parts)")).toBe(backendScrew);
         // The frontend is left for its owner to version
         expect(onshape.versionsByDocument.has(PART_FRONTEND)).toBe(false);
+        const screw = onshape.partStudiosOf(PART_FRONTEND, "lw").get("Screw")!;
         expect(JSON.parse(read(local("Parts/partTables.studios.json")))).toEqual({
             documentId: PART_FRONTEND,
-            elements: { screw: onshape.partStudiosOf(PART_FRONTEND, "lw").get("Screw") }
+            elements: { screw },
+            backend: { documentId: "back", elements: { screw: backendScrew } }
         });
         const out = capsys.readouterr().out;
-        expect(out).toContain("  3. Build Screw in the frontend document (parts-frontend), and write its manifest there");
+        expect(out).toContain("  1. Build Screw (Parts) in the backend document");
+        expect(out).toContain(
+            "  4. Build Screw in the frontend document (parts-frontend), and delete its old manifest and render source there"
+        );
+        expect(out).toContain("  6. Write its release record to .fs-releases/");
         expect(out).not.toContain("Create version Parts - v0.1.0 in the frontend document");
         expect(onshape.versionsByDocument.has("front")).toBe(false);
-        // Its render source, then its manifest beside its Part Studios, naming each by its tab there, its folder in the
-        // parts cache and its source
-        const files = [...onshape.filesOf(PART_FRONTEND, "lw").values()];
-        expect(files.map(([each]) => each)).toEqual(["parts.render.json", "parts.parts.json"]);
-        expect(JSON.parse(text(files[0]![1])).release).toBe("parts/v0.1.0");
-        const [, data] = files[1]!;
-        const screw = onshape.partStudiosOf(PART_FRONTEND, "lw").get("Screw");
-        expect(JSON.parse(text(data))).toEqual({
-            studios: { screw: { feature: "partScrew", mateConnector: "mc", elementId: screw } },
+        // The app reads the record alone, so the files it read before are deleted
+        expect([...onshape.filesOf(PART_FRONTEND, "lw").values()]).toEqual([]);
+        const records = [{ values: { size: "A" }, name: "A" }];
+        // Staging's record, inserting from the backend's version
+        expect(record("staging", "parts", "parts")).toEqual({
+            schemaVersion: 1,
+            commit: head,
+            releasedAt: VERSION_CREATED_AT,
+            kind: "parts",
+            track: "released",
+            version: "0.1.0",
+            source: { documentId: "back", versionId: backendVersion.id },
+            set: "parts",
             partFiles: "parts/v0.1.0",
-            renderSource: "parts.render.json"
+            frontend: PART_FRONTEND,
+            studios: {
+                screw: {
+                    name: "Screw",
+                    feature: "partScrew",
+                    mateConnector: "mc",
+                    frontendElementId: screw,
+                    elementId: backendScrew,
+                    microversionId: onshape.partStudioMvs.get(backendScrew),
+                    featureId: "F" + backendScrew,
+                    configuration: onshape.configurations.get(backendScrew),
+                    records
+                }
+            },
+            catalog: { sizes: [{ id: "A" }] },
+            renderSource: { release: "parts/v0.1.0", codeDir: "featurescripts", stdDir: "fs/std", files: {}, studios: {} }
         });
-        // Indented, to read in Onshape
-        expect(text(data).startsWith('{\n    "studios": {\n')).toBe(true);
+        expect(fs.existsSync(`${repo}/.fs-releases/production`)).toBe(false);
 
         // The next is numbered from the backend's versions
         expect(await run(onshape, "release", "parts", "--minor", "-y")).toBe(0);
@@ -1296,12 +1366,6 @@ describe("part sets", () => {
         expect(await run(onshape, "release", "parts", "--patch", "-y")).toBe(0);
         expect(Object.fromEntries(onshape.partStudiosOf(PART_FRONTEND, "lw"))).toEqual({ Screw: screw });
         expect(capsys.readouterr().out).toContain("Bolt is built in the tab named Screw: FRCDesignApp shows Bolt");
-
-        // Found through the manifest released there, where nothing is recorded
-        fs.unlinkSync(local("Parts/partTables.studios.json"));
-        expect(await run(onshape, "release", "parts", "--patch", "-y")).toBe(0);
-        expect(Object.fromEntries(onshape.partStudiosOf(PART_FRONTEND, "lw"))).toEqual({ Screw: screw });
-        expect(JSON.parse(read(local("Parts/partTables.studios.json"))).elements).toEqual({ screw });
     });
 
     it("a hard part set release versions its frontend", async () => {
@@ -1333,36 +1397,11 @@ describe("part sets", () => {
         expect(versionNames(OTHER_FRONTEND)).toEqual(["Others - v0.1.0"]);
     });
 
-    it("a part set is released to a library to try it", async () => {
-        await partSet();
-        withLibrary();
-
-        expect(await run(onshape, "release", "parts", "--to", "library", "-y")).toBe(0);
-        // Versioned, but not as a release
-        expect(versionNames("back")).toEqual(["Parts test - no branch"]);
-        expect(versionNames(LIBRARY)).toEqual(["Parts test - no branch"]);
-        expect([...onshape.partStudiosOf(LIBRARY, "lw").keys()]).toEqual(["Screw"]);
-        const files = [...onshape.filesOf(LIBRARY, "lw").values()];
-        expect(files.map(([name]) => name)).toEqual(["parts.render.json", "parts.parts.json"]);
-        expect(JSON.parse(text(files[1]![1])).partFiles).toBe("test/parts/Parts-test-no-branch");
-        // Nothing recorded, released, or in the frontend
-        expect(fs.existsSync(local("Parts/partTables.studios.json"))).toBe(false);
-        expect(onshape.versionsByDocument.has(PART_FRONTEND)).toBe(false);
-        expect(capsys.readouterr().out).not.toContain("Record where");
-
-        expect(await run(onshape, "release", "parts", "--to", "library", "--minor", "-y")).toBe(2);
-        expect(capsys.readouterr().err).toContain("takes no --major, --minor, or --patch");
-        expect(await run(onshape, "release", "parts", "--to", "parts-frontend", "-y")).toBe(2);
-        expect(capsys.readouterr().err).toContain("parts-frontend is a frontend document, not a library document");
-    });
-
-    it("a part set without a frontend is released only to a library", async () => {
+    it("a part set without a frontend isn't released", async () => {
         await partSet(false);
-        withLibrary();
         expect(await run(onshape, "release", "parts", "--minor", "-y")).toBe(2);
         expect(capsys.readouterr().err).toContain("has no frontend document yet");
         expect(onshape.versionsByDocument.size).toBe(0);
-        expect(await run(onshape, "release", "parts", "--to", "library", "-y")).toBe(0);
     });
 
     it("a part set release stops at a part studio that fails to regenerate", async () => {
@@ -1370,8 +1409,9 @@ describe("part sets", () => {
         onshape.buildStatus = "ERROR";
 
         expect(await run(onshape, "release", "parts", "--minor", "-y")).not.toBe(0);
-        expect(capsys.readouterr().err).toContain("Screw's partScrew fails to regenerate in its default configuration");
-        expect(onshape.versionsByDocument.has(PART_FRONTEND)).toBe(false);
+        // In the backend, before it's versioned
+        expect(capsys.readouterr().err).toContain("Screw (Parts)'s partScrew fails to regenerate in its default configuration");
+        expect(onshape.versionsByDocument.size).toBe(0);
         expect(fs.existsSync(local("Parts/partTables.studios.json"))).toBe(false);
     });
 
@@ -1383,31 +1423,6 @@ describe("part sets", () => {
         expect(writes()).toBe(0);
     });
 
-    it("a featurescript is released to a library to try it", async () => {
-        const elementId = await appFrame();
-        withLibrary();
-        onshape.versionsByDocument.set("back", [new Version("1", "Robot frame - v1.2.0")]);
-
-        expect(await run(onshape, "release", "robotFrame", "--to", "library", "-y")).toBe(0);
-        // Not numbered: named for the branch, which `fs release` doesn't take for a release
-        expect(versionNames("back")).toEqual(["Robot frame - v1.2.0", "Robot frame test - no branch"]);
-        expect(versionNames(LIBRARY)).toEqual(["Robot frame test - no branch"]);
-        expect(onshape.code("robotFrame.fs", LIBRARY, "lw")).toContain("Robot frame test - no branch");
-        // FRCDesignApp's side, as the frontend's, with the last release's version
-        expect([...onshape.partStudiosOf(LIBRARY, "lw").keys()]).toEqual(["Robot frame"]);
-        const files = new Map([...onshape.filesOf(LIBRARY, "lw").values()]);
-        expect(files.get("Robot frame icon.svg")).toEqual(ICON_SVG);
-        const entries = JSON.parse(text(files.get("featurescripts.json")!)).features;
-        expect(entries.length).toBe(1);
-        expect(entries[0].version).toBe("1.2.0+test");
-        // Nothing in the frontend, marked released, or numbered
-        expect(onshape.versionsByDocument.has("front")).toBe(false);
-        expect(onshape.names("front", "fw")).toEqual([]);
-        expect(releasedIds()).not.toContain(elementId);
-        // Always versioned, so --hard changes nothing
-        expect(await run(onshape, "release", "robotFrame", "--to", "library", "--hard", "-y")).toBe(0);
-        expect(versionNames(LIBRARY).length).toBe(2);
-    });
 });
 
 describe("publishing", () => {
@@ -2067,61 +2082,47 @@ function commitAll(message: string): void {
 }
 
 describe("branches", () => {
-    it("every branch pushes to the main workspace, recording the branch", async () => {
+    it("a branch refuses to write the backend", async () => {
         onshape.add("frame.fs", "1");
         expect(await run(onshape, "pull")).toBe(0);
         branched();
         writeText(local("frame.fs"), "2");
-        expect(await run(onshape, "push")).toBe(0);
-        expect(onshape.code("frame.fs")).toBe("2");
-        expect(onshape.raw("frame.fs")).toMatch(/\n\/\/ Pushed by fs from feature: [0-9a-f]{64}$/);
-
-        // Its own last push is overwritten without asking
-        writeText(local("frame.fs"), "3");
-        expect(await run(onshape, "push")).toBe(0);
-        expect(onshape.code("frame.fs")).toBe("3");
-
-        // Another branch finds it last pushed from this one
-        git(repo, "checkout", "-q", "main");
-        git(repo, "checkout", "-qb", "other");
-        writeText(local("frame.fs"), "4");
-        capsys.readouterr();
-        expect(await run(onshape, "push")).toBe(1);
-        expect(capsys.readouterr().out).toContain("frame.fs (last pushed from branch feature)");
-        expect(onshape.code("frame.fs")).toBe("3");
+        for (const command of [["push"], ["push", "--to", "backend"], ["build", "fasteners"]]) {
+            capsys.readouterr();
+            expect(await run(onshape, ...command)).toBe(2);
+            expect(capsys.readouterr().err).toContain("Only main write the backend, and this is feature");
+        }
+        expect(onshape.code("frame.fs")).toBe("1");
     });
 
-    it("a branch pushes only what it changed", async () => {
+    it("a branch pushes what it changed to FS_DOCUMENT, leaving the backend", async () => {
         onshape.add("frame.fs", "f");
-        const plate = onshape.add("plate.fs", "p");
+        onshape.add("plate.fs", "p");
         expect(await run(onshape, "pull")).toBe(0);
         branched();
-        onshape.edit(plate, "edited in onshape");
         writeText(local("frame.fs"), "f2");
-        onshape.calls.clear();
+        vi.stubEnv("FS_DOCUMENT", `https://cad.onshape.com/documents/${OTHER_BACKEND}/w/${"1".repeat(24)}`);
         capsys.readouterr();
         expect(await run(onshape, "push")).toBe(0);
-        // plate.fs isn't the branch's, so it isn't downloaded or overwritten
-        expect(onshape.calls.get("pull")).toBe(0);
-        expect(onshape.code("plate.fs")).toBe("edited in onshape");
-        expect(onshape.code("frame.fs")).toBe("f2");
-        await run(onshape, "status");
-        expect(capsys.readouterr().out).toMatch(/plate\.fs\s+changed in Onshape/);
+        expect(capsys.readouterr().out).toContain("Writing FS_DOCUMENT");
+        expect(onshape.code("frame.fs", OTHER_BACKEND, "1".repeat(24))).toBe("f2");
+        expect(onshape.code("frame.fs")).toBe("f");
+        const names = [...onshape.studios(OTHER_BACKEND, "1".repeat(24)).values()].map((studio) => studio.name);
+        expect(names).toEqual(["frame.fs"]);
+
+        vi.stubEnv("FS_DOCUMENT", "not a document");
+        expect(await run(onshape, "push")).toBe(2);
+        expect(capsys.readouterr().err).toContain("isn't an Onshape document's url or id");
     });
 
     it("releasing to a frontend runs only on main", async () => {
         await appFrame();
         branched("feature", true);
-        withLibrary();
         for (const command of [["publish"], ["releases", "--run"], ["deprecate", "robotFrame"], ["release", "robotFrame", "--minor"]]) {
             expect(await run(onshape, ...command, command[0] !== "releases" ? "-y" : "--dry-run")).toBe(2);
             expect(capsys.readouterr().err).toContain("runs only on main");
         }
         expect(onshape.versionsByDocument.size).toBe(0);
-        // A library's release runs on any branch, named for it
-        expect(await run(onshape, "release", "robotFrame", "--to", "library", "-y")).toBe(0);
-        const commit = gitOutput(repo, "rev-parse", "HEAD").trim().slice(0, 7);
-        expect(versionNames(LIBRARY)).toEqual([`Robot frame test - feature ${commit}`]);
     });
 
     it("with a publish branch releases are soft and only it publishes", async () => {
@@ -2216,6 +2217,28 @@ describe("release files", () => {
         expect(onshape.versionsByDocument.has("front")).toBe(false);
     });
 
+    it("releases a renamed feature by its file's name, to the frontend studio documents have", async () => {
+        onshape.add("robotFrame.fs", "frame", { folders: ["Robot"], features: ["robotFrame"] });
+        branched("main", true);
+        await run(onshape, "pull");
+        commitAll("Frame");
+        withOrigin();
+        expect(await run(onshape, "release", "robotFrame", "--minor", "-y")).toBe(0);
+        const frontend = [...onshape.studios("front", "fw").keys()];
+
+        fs.renameSync(local("Robot/robotFrame.fs"), local("Robot/robotChassis.fs"));
+        fs.mkdirSync(`${repo}/releases`);
+        writeText(`${repo}/releases/chassis.toml`, 'name = "robotChassis"\nbump = "major"\n');
+        expect(await run(onshape, "push", "--force", "--yes")).toBe(0);
+        commitAll("Rename it");
+        git(repo, "push", "-q", "--force", "origin", "main");
+
+        expect(await run(onshape, "releases", "--run")).toBe(0);
+        expect(versionNames("back").at(-1)).toBe("Robot frame - v1.0.0");
+        expect([...onshape.studios("front", "fw").keys()]).toEqual(frontend);
+        expect(onshape.code("robotFrame.fs", "front", "fw")).toContain("Robot frame - v1.0.0");
+    });
+
     it("run releases makes each release once", async () => {
         const elementId = onshape.add("robotFrame.fs", "frame", { folders: ["Robot"], features: ["robotFrame"] });
         branched("main", true);
@@ -2228,7 +2251,9 @@ describe("release files", () => {
 
         expect(await run(onshape, "releases", "--run")).toBe(0);
         const released = onshape.versionsByDocument.get("back")!.at(-1)!;
-        expect([released.name, released.description]).toEqual(["Robot frame - v0.1.0", `First [releases/frame.toml ${asked}]`]);
+        expect(released.name).toBe("Robot frame - v0.1.0");
+        // Naming the commit it was released at, before the marker that ends it
+        expect(released.description).toMatch(new RegExp(`^First \\[commit [0-9a-f]{40}\\] \\[releases/frame\\.toml ${asked}\\]$`));
         expect(onshape.studios("back", released.id).has(elementId)).toBe(true);
         expect(fs.existsSync(`${repo}/releases/frame.toml`)).toBe(false);
         expect(gitOutput(repo, "log", "-1", "--format=%s")).toBe("Release robotFrame (releases/frame.toml)\n");
@@ -2269,46 +2294,32 @@ async function appFrame(): Promise<string> {
     return elementId;
 }
 
-async function manifest(): Promise<Record<string, any>> {
-    const data = await onshape.readFile(new InstancePath("front", "fw"), "featurescripts.json");
-    return data ? JSON.parse(text(data)) : {};
+/** What the frontend's files are named. */
+function frontendFiles(): string[] {
+    return [...onshape.filesOf("front", "fw").values()].map(([name]) => name);
+}
+
+/** The files a release before release records wrote, which the next deletes. */
+function oldFeatureFiles(...names: string[]): void {
+    for (const name of names) void onshape.putFile(new InstancePath("front", "fw"), name, bytes("{}"), "application/json");
 }
 
 describe("frcdesignapp's side of a release", () => {
-    it("release writes the app its entry, icon and an empty example", async () => {
+    it("release makes an empty example and deletes the files the app read before records", async () => {
         await appFrame();
+        oldFeatureFiles("featurescripts.json", "Robot frame icon.svg", "Robot grid icon.svg");
         expect(await run(onshape, "release", "robotFrame", "--minor", "-y")).toBe(0);
 
         expect(capsys.readouterr().out).toContain(
             "Create an empty example Part Studio, Robot frame, in the frontend document (frontend)"
         );
         expect([...onshape.partStudiosOf("front", "fw").keys()]).toEqual(["Robot frame"]);
-        const studios = [...onshape.studios("front", "fw").keys()];
-        expect(studios.length).toBe(1);
-        const files = onshape.filesOf("front", "fw");
-        const iconId = [...files].find(([, [name]]) => name === "Robot frame icon.svg")![0];
-        expect(files.get(iconId)![1]).toEqual(ICON_SVG);
-        expect(await manifest()).toEqual({
-            schemaVersion: 1,
-            features: [
-                {
-                    studioElementId: studios[0],
-                    featureType: "robotFrame",
-                    name: "Robot frame",
-                    description: "Add tube.\nOr channel.",
-                    version: "0.1.0",
-                    iconElementId: iconId,
-                    autoAssembly: false,
-                    simplification: false,
-                    sourceUrl: "https://github.com/robot-education/robot-code/blob/main/featurescripts/released/frame/robotFrame.fs"
-                }
-            ]
-        });
+        // Another feature's icon waits for its own release
+        expect(frontendFiles()).toEqual(["Robot grid icon.svg"]);
 
-        // The next release keeps the example it made, and replaces its entry
+        // The next release keeps the example it made
         expect(await run(onshape, "release", "robotFrame", "--patch", "-y", "--hard")).toBe(0);
         expect([...onshape.partStudiosOf("front", "fw").keys()]).toEqual(["Robot frame"]);
-        expect((await manifest()).features.map((feature: { version: string }) => feature.version)).toEqual(["0.1.1"]);
         expect(versionNames("front")).toEqual(["Robot frame - v0.1.1"]);
     });
 
@@ -2322,6 +2333,7 @@ describe("frcdesignapp's side of a release", () => {
     });
 
     it("an icon another studio exports is found", async () => {
+        gitRepo();
         // Like RobotIcon, which robotFeature.fs exports for features without an icon of their own
         const icon = onshape.addImage("robotIcon.svg", ICON_SVG);
         const core = onshape.add(
@@ -2334,14 +2346,13 @@ describe("frcdesignapp's side of a release", () => {
             "export const robotGrid = defineFeature();\n";
         onshape.add("robotGrid.fs", code, { features: ["Robot grid"] });
         await run(onshape, "pull");
+        commitAll("Grid");
         expect(await run(onshape, "release", "robotGrid", "--minor", "-y")).toBe(0);
-        const files = onshape.filesOf("front", "fw");
-        const entries = (await manifest()).features;
-        expect(entries.length).toBe(1);
-        expect(files.get(entries[0].iconElementId)).toEqual(["Robot grid icon.svg", ICON_SVG]);
+        expect(record("staging", "featurescripts", "robotGrid")).toMatchObject({ icon: text(ICON_SVG) });
     });
 
     it("a feature without an icon gets the default icon", async () => {
+        gitRepo();
         appendConfig('default_icon = "core/robotIcon.svg"\n');
         write("core/robotIcon.svg", text(ICON_SVG));
         onshape.add(
@@ -2350,28 +2361,33 @@ describe("frcdesignapp's side of a release", () => {
             { features: ["Robot grid"] }
         );
         await run(onshape, "pull");
+        commitAll("Grid");
         expect(await run(onshape, "release", "robotGrid", "--minor", "-y")).toBe(0);
-        const entries = (await manifest()).features;
-        expect(entries.length).toBe(1);
-        expect(onshape.filesOf("front", "fw").get(entries[0].iconElementId)).toEqual(["Robot grid icon.svg", ICON_SVG]);
+        expect(record("staging", "featurescripts", "robotGrid")).toMatchObject({ icon: text(ICON_SVG) });
     });
 
-    it("deprecate takes the feature out of the app", async () => {
+    it("deprecate takes the feature's tabs out of the app's way", async () => {
         await appFrame();
         expect(await run(onshape, "release", "robotFrame", "--minor", "-y")).toBe(0);
         // In a folder of its own, so the frame's example isn't its too
-        const other = onshape.add("robotTube.fs", "", { folders: ["Tubes"], document: "front", instance: "fw" });
-        const files = onshape.filesOf("front", "fw");
-        const entries = (await manifest()).features;
-        entries.push({ ...entries[0], studioElementId: other, name: "Robot tube" });
-        const manifestId = [...files].find(([, [name]]) => name === "featurescripts.json")![0];
-        files.set(manifestId, ["featurescripts.json", bytes(JSON.stringify({ schemaVersion: 1, features: entries }))]);
+        onshape.add("robotTube.fs", "", { folders: ["Tubes"], document: "front", instance: "fw" });
+        oldFeatureFiles("Robot frame icon.svg");
 
         expect(await run(onshape, "deprecate", "robotFrame", "-y", "--keep-backend")).toBe(0);
 
-        expect((await manifest()).features.map((feature: { name: string }) => feature.name)).toEqual(["Robot tube"]);
         expect([...onshape.partStudiosOf("front", "fw").keys()]).toEqual(["DEPRECATED Robot frame"]);
-        expect([...files.values()].map(([name]) => name)).toContain("DEPRECATED Robot frame icon.svg");
+        expect(frontendFiles()).toEqual([]);
+    });
+
+    it("deprecate keeps an example another feature shares", async () => {
+        await appFrame();
+        expect(await run(onshape, "release", "robotFrame", "--minor", "-y")).toBe(0);
+        // At the top level beside the frame, before its example, so the example is its too
+        onshape.add("robotTube.fs", "", { document: "front", instance: "fw" });
+
+        expect(await run(onshape, "deprecate", "robotFrame", "-y", "--keep-backend")).toBe(0);
+
+        expect([...onshape.partStudiosOf("front", "fw").keys()]).toEqual(["Robot frame"]);
     });
 
     it("held features are refused by release and release files and skipped by publish", async () => {
@@ -2401,5 +2417,363 @@ describe("frcdesignapp's side of a release", () => {
         capsys.readouterr();
         expect(await run(onshape, "releases")).toBe(2);
         expect(capsys.readouterr().err).toContain("[held] maps each name held back from release to why");
+    });
+});
+
+describe("release records", () => {
+    /** Each post the apps were sent: its url, token and record. */
+    let posts: { url: string; token: string; record: Record<string, unknown> }[];
+    /** What the next post answers. */
+    let answer: () => Response;
+
+    beforeEach(() => {
+        appendConfig('apps.staging = "https://staging.test"\napps.production = "https://app.test"\n');
+        vi.stubEnv("RELEASE_TOKEN_STAGING", "staging-token");
+        vi.stubEnv("RELEASE_TOKEN_PRODUCTION", "production-token");
+        posts = [];
+        answer = () => Response.json({ placing: 0 });
+        vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+            posts.push({
+                url: String(url),
+                token: new Headers(init?.headers).get("Authorization") ?? "",
+                record: JSON.parse(String(init?.body))
+            });
+            return answer();
+        });
+    });
+
+    const postedTo = (url: string) => posts.filter((each) => each.url === url).map((each) => each.record);
+
+    it("a featurescript's release writes staging's record, publishing production's, and post makes them again", async () => {
+        gitRepo();
+        const elementId = await appFrame();
+        commitAll("Frame");
+        const head = gitOutput(repo, "rev-parse", "HEAD").trim();
+        expect(await run(onshape, "release", "robotFrame", "--minor", "-y")).toBe(0);
+        const [backendVersion] = onshape.versionsByDocument.get("back")!;
+        const frontendStudio = [...onshape.studios("front", "fw").keys()][0]!;
+        const described = {
+            schemaVersion: 1,
+            commit: head,
+            releasedAt: VERSION_CREATED_AT,
+            kind: "featurescript",
+            track: "released",
+            version: "0.1.0",
+            featureType: "robotFrame",
+            name: "Robot frame",
+            description: "Add tube.\nOr channel.",
+            sourceUrl: "https://github.com/robot-education/robot-code/blob/main/featurescripts/released/frame/robotFrame.fs",
+            autoAssembly: false,
+            simplification: false,
+            frontendElementId: frontendStudio,
+            icon: "<svg/>"
+        };
+        // The empty example the release made, as the frontend workspace holds it
+        const [exampleId] = onshape.partStudiosOf("front", "fw").values();
+        const base64 = (text: string) => Buffer.from(text).toString("base64");
+        const example = {
+            workspaceId: "fw",
+            elementId: exampleId,
+            microversionId: onshape.partStudioMvs.get(exampleId!) ?? `m${exampleId}`
+        };
+        const soft = record("staging", "featurescripts", "robotFrame");
+        expect(soft).toEqual({
+            ...described,
+            source: { documentId: "back", versionId: backendVersion!.id },
+            elementId,
+            microversionId: onshape.studios("back", backendVersion!.id).get(elementId)!.mv,
+            example
+        });
+        expect(fs.existsSync(`${repo}/.fs-releases/production`)).toBe(false);
+        expect(posts).toEqual([{ url: "https://staging.test/api/releases", token: "Bearer staging-token", record: soft }]);
+
+        onshape.model();
+        expect(await run(onshape, "publish", "-y")).toBe(0);
+        const [frontendVersion] = onshape.versionsByDocument.get("front")!;
+        const thumbnails = { small: base64(`${exampleId} 70x40`), large: base64(`${exampleId} 300x300`) };
+        const staging = record("staging", "featurescripts", "robotFrame");
+        expect(staging).toEqual({ ...(soft as object), example: { ...example, thumbnails } });
+        const production = record("production", "featurescripts", "robotFrame");
+        expect(production).toEqual({
+            ...described,
+            source: { documentId: "front", versionId: frontendVersion!.id },
+            elementId: frontendStudio,
+            microversionId: onshape.studios("front", frontendVersion!.id).get(frontendStudio)!.mv,
+            example: { ...example, thumbnails }
+        });
+        // Staging's again, for an example modeled since
+        expect(posts.slice(1)).toEqual([
+            { url: "https://staging.test/api/releases", token: "Bearer staging-token", record: staging },
+            { url: "https://app.test/api/releases", token: "Bearer production-token", record: production }
+        ]);
+
+        // From the versions alone, a thumbnail Onshape won't render at the version taken from the workspace
+        fs.rmSync(`${repo}/.fs-releases`, { recursive: true });
+        onshape.unrenderable.add(frontendVersion!.id);
+        posts = [];
+        expect(await run(onshape, "post", "robotFrame", "--to", "staging")).toBe(0);
+        expect(await run(onshape, "post", "featurescripts/released/frame/robotFrame.fs", "--to", "production")).toBe(0);
+        expect(record("staging", "featurescripts", "robotFrame")).toEqual(staging);
+        expect(record("production", "featurescripts", "robotFrame")).toEqual(production);
+        expect(postedTo("https://staging.test/api/releases")).toEqual([staging]);
+        expect(postedTo("https://app.test/api/releases")).toEqual([production]);
+
+        posts = [];
+        expect(await run(onshape, "post", "--all", "--to", "production")).toBe(0);
+        expect(postedTo("https://app.test/api/releases")).toEqual([production]);
+    });
+
+    it("a first release's record names the empty example it made, before Onshape lists it or has its thumbnail", async () => {
+        gitRepo();
+        await appFrame();
+        commitAll("Frame");
+        onshape.unrenderable.add("fw");
+        onshape.listingLag = 2;
+        capsys.readouterr();
+        expect(await run(onshape, "release", "robotFrame", "--minor", "-y")).toBe(0);
+        const { err } = capsys.readouterr();
+        expect(err).not.toContain("Failed to send");
+        const [exampleId] = onshape.partStudiosOf("front", "fw").values();
+        const [first] = postedTo("https://staging.test/api/releases");
+        expect(first).toMatchObject({ version: "0.1.0", example: { workspaceId: "fw", elementId: exampleId } });
+        expect(first).not.toHaveProperty("example.thumbnails");
+
+        // Posted again once listed, still with no thumbnail
+        onshape.unlisted.clear();
+        posts = [];
+        expect(await run(onshape, "post", "robotFrame", "--to", "staging")).toBe(0);
+        expect(capsys.readouterr().out).toContain("Robot frame's release record goes without its example's thumbnail");
+        expect(postedTo("https://staging.test/api/releases")).toEqual([first]);
+
+        // Modeled since, publishing sends staging its thumbnails
+        onshape.unrenderable.clear();
+        onshape.model();
+        posts = [];
+        expect(await run(onshape, "publish", "-y")).toBe(0);
+        expect(postedTo("https://staging.test/api/releases")).toEqual([
+            expect.objectContaining({ example: expect.objectContaining({ thumbnails: expect.anything() }) })
+        ]);
+    });
+
+    it("draws an example in code, needing no Part Studio to release or publish", async () => {
+        gitRepo();
+        await appFrame();
+        write("released/frame/robotFrame.example.local.fs", "FeatureScript 1;\n");
+        commitAll("Frame");
+        expect(await run(onshape, "release", "robotFrame", "--minor", "-y")).toBe(0);
+        expect(capsys.readouterr().out).toContain("Draw its example, featurescripts/released/frame/robotFrame.example.local.fs");
+        expect([...onshape.partStudiosOf("front", "fw").keys()]).toEqual([]);
+
+        expect(await run(onshape, "publish", "-y")).toBe(0);
+        expect(versionNames("front")).toEqual(["Robot frame - v0.1.0"]);
+        const drawnExample = { small: "c21hbGw=", large: "bGFyZ2U=" };
+        const [production] = postedTo("https://app.test/api/releases");
+        expect(production).toMatchObject({ drawnExample });
+        expect(production).not.toHaveProperty("example");
+    });
+
+    it("a failed post leaves the release done, and says how to send it again", async () => {
+        gitRepo();
+        await appFrame();
+        commitAll("Frame");
+        answer = () => Response.json({ message: "Unrecognized release token" }, { status: 403 });
+        capsys.readouterr();
+        expect(await run(onshape, "release", "robotFrame", "--minor", "-y")).toBe(0);
+        const { err } = capsys.readouterr();
+        expect(err).toContain("https://staging.test/api/releases answered 403: Unrecognized release token");
+        expect(err).toContain("Run `fs post robotFrame --to staging` to send it again.");
+        expect(record("staging", "featurescripts", "robotFrame")).toMatchObject({ version: "0.1.0" });
+
+        expect(await run(onshape, "post", "robotFrame", "--to", "staging")).toBe(1);
+        expect(capsys.readouterr().err).toContain("answered 403");
+
+        vi.stubEnv("RELEASE_TOKEN_STAGING", "");
+        answer = () => Response.json({ placing: 0 });
+        expect(await run(onshape, "post", "robotFrame", "--to", "staging")).toBe(1);
+        expect(capsys.readouterr().err).toContain("RELEASE_TOKEN_STAGING is unset.");
+        expect(posts).toHaveLength(2);
+    });
+
+    it("post --all skips a release whose Feature Studio the frontend no longer has", async () => {
+        gitRepo();
+        await appFrame();
+        commitAll("Frame");
+        expect(await run(onshape, "release", "robotFrame", "--minor", "-y")).toBe(0);
+        const [frontendStudio] = onshape.studios("front", "fw").values();
+        // Renamed since, as a renamed feature's tab is
+        frontendStudio!.name = "robotChassis.fs";
+        posts = [];
+        capsys.readouterr();
+
+        expect(await run(onshape, "post", "--all", "--to", "staging")).toBe(0);
+
+        const { out } = capsys.readouterr();
+        expect(out).toContain("Skipped Robot frame - v0.1.0: The ");
+        expect(out).toContain(" document has no robotFrame.fs.");
+        expect(out).toContain("Posted 0 releases to staging; skipped 1 the frontend no longer has.");
+        expect(posts).toEqual([]);
+    });
+
+    it("post --all skips a hard release whose Feature Studio the frontend's workspace no longer has", async () => {
+        gitRepo();
+        await appFrame();
+        commitAll("Frame");
+        expect(await run(onshape, "release", "robotFrame", "--minor", "-y")).toBe(0);
+        expect(await run(onshape, "release", "robotFrame", "--patch", "-y", "--hard")).toBe(0);
+        const front = onshape.studios("front", "fw");
+        const [elementId] = [...front].find(([, studio]) => studio.name === "robotFrame.fs")!;
+        // Deleted from the workspace; the frontend's version still holds it
+        front.delete(elementId);
+        posts = [];
+        capsys.readouterr();
+
+        expect(await run(onshape, "post", "--all", "--to", "production")).toBe(0);
+
+        const { out } = capsys.readouterr();
+        expect(out).toContain("Skipped Robot frame - v0.1.1: The ");
+        expect(out).toContain("Posted 0 releases to production; skipped 1 the frontend no longer has.");
+        expect(posts).toEqual([]);
+    });
+
+    it("post names one release, or --all", async () => {
+        await releasedFrame();
+        capsys.readouterr();
+        expect(await run(onshape, "post", "--to", "staging")).toBe(2);
+        expect(capsys.readouterr().err).toContain("Name a FeatureScript or part set to post, or pass --all.");
+        expect(await run(onshape, "post", "robotFrame", "--all", "--to", "staging")).toBe(2);
+    });
+
+    it("a hard release writes both apps' records", async () => {
+        gitRepo();
+        await appFrame();
+        commitAll("Frame");
+        expect(await run(onshape, "release", "robotFrame", "--minor", "-y")).toBe(0);
+        expect(await run(onshape, "release", "robotFrame", "--patch", "-y", "--hard")).toBe(0);
+        const [frontendVersion] = onshape.versionsByDocument.get("front")!;
+        expect(record("staging", "featurescripts", "robotFrame")).toMatchObject({ version: "0.1.1", source: { documentId: "back" } });
+        expect(record("production", "featurescripts", "robotFrame")).toMatchObject({
+            version: "0.1.1",
+            source: { documentId: "front", versionId: frontendVersion!.id }
+        });
+    });
+
+    it("deprecating writes a record taking the feature out", async () => {
+        gitRepo();
+        const elementId = await deprecatableFrame();
+        commitAll("Frame");
+        expect(await run(onshape, "deprecate", "robotFrame", "-y")).toBe(0);
+        const version = onshape.versionsByDocument.get("back")!.at(-1)!;
+        const taken = { name: "DEPRECATED Robot frame", version: "0.1.0", deprecated: true };
+        expect(record("staging", "featurescripts", "robotFrame")).toMatchObject({
+            ...taken,
+            source: { documentId: "back", versionId: version.id },
+            elementId
+        });
+
+        // Its file and backend tab are gone by now, but the version holds them
+        expect(await run(onshape, "publish", "-y")).toBe(0);
+        expect(record("production", "featurescripts", "robotFrame")).toMatchObject({
+            ...taken,
+            source: { documentId: "front", versionId: onshape.versionsByDocument.get("front")!.at(-1)!.id }
+        });
+    });
+
+    it("a part set's records point at the backend's version, then the frontend's, and post makes them again", async () => {
+        gitRepo();
+        await partSet();
+        commitAll("Parts");
+        expect(await run(onshape, "release", "parts", "--minor", "-y")).toBe(0);
+        const staging = record("staging", "parts", "parts");
+
+        expect(await run(onshape, "publish", "parts", "-y")).toBe(0);
+        const [frontendVersion] = onshape.versionsByDocument.get(PART_FRONTEND)!;
+        const screw = onshape.partStudiosOf(PART_FRONTEND, "lw").get("Screw")!;
+        const production = record("production", "parts", "parts");
+        expect(production).toMatchObject({
+            version: "0.1.0",
+            source: { documentId: PART_FRONTEND, versionId: frontendVersion!.id },
+            studios: {
+                screw: {
+                    frontendElementId: screw,
+                    elementId: screw,
+                    microversionId: onshape.partStudioMvs.get(screw),
+                    featureId: "F" + screw,
+                    configuration: onshape.configurations.get(screw)
+                }
+            }
+        });
+
+        expect(postedTo("https://staging.test/api/releases")).toEqual([staging]);
+        expect(postedTo("https://app.test/api/releases")).toEqual([production]);
+
+        fs.rmSync(`${repo}/.fs-releases`, { recursive: true });
+        expect(await run(onshape, "post", "parts", "--to", "staging")).toBe(0);
+        expect(await run(onshape, "post", "parts", "--to", "production")).toBe(0);
+        expect(record("staging", "parts", "parts")).toEqual(staging);
+        expect(record("production", "parts", "parts")).toEqual(production);
+
+        posts = [];
+        expect(await run(onshape, "post", "--all", "--to", "staging")).toBe(0);
+        expect(await run(onshape, "post", "--all", "--to", "production")).toBe(0);
+        expect(postedTo("https://staging.test/api/releases")).toEqual([staging]);
+        expect(postedTo("https://app.test/api/releases")).toEqual([production]);
+
+        // Built from the checkout, so only at the commit it was released at
+        const released = (staging as { commit: string }).commit;
+        commitAll("Later");
+        capsys.readouterr();
+        expect(await run(onshape, "post", "parts", "--to", "staging")).toBe(2);
+        expect(capsys.readouterr().err).toContain(`Parts - v0.1.0 was released at ${released}, but HEAD is `);
+        posts = [];
+        expect(await run(onshape, "post", "--all", "--to", "staging")).toBe(1);
+        expect(capsys.readouterr().out).toContain(
+            "Posted 0 releases to staging; 1 left to post from the commit each was released at.\n" +
+                "Post those from their commits, then check this one out again:\n" +
+                `  git checkout ${released}\n` +
+                "  npm run fs -- post parts --to staging\n"
+        );
+        expect(posts).toEqual([]);
+        git(repo, "checkout", "-q", released);
+        expect(await run(onshape, "post", "parts", "--to", "staging")).toBe(0);
+        expect(record("staging", "parts", "parts")).toEqual(staging);
+    });
+
+    it("post names an app, and a release it has", async () => {
+        await releasedFrame();
+        capsys.readouterr();
+        expect(await run(onshape, "post", "robotFrame", "--to", "prod")).toBe(2);
+        expect(capsys.readouterr().err).toContain("Name the app with --to: staging or production, not prod.");
+        expect(await run(onshape, "post", "robotFrame")).toBe(2);
+        expect(await run(onshape, "post", "robotFrame", "--to", "staging")).toBe(2);
+        expect(capsys.readouterr().err).toContain("robotFrame has no release for staging to post.");
+    });
+
+    it("the app parses records as fs writes them, and refuses others", () => {
+        const branch = {
+            schemaVersion: 1,
+            commit: "1a2b3c4",
+            releasedAt: "2026-11-30T12:00:00Z",
+            kind: "featurescript",
+            track: "branch",
+            version: { branch: "my-branch", commit: "1a2b3c4" },
+            source: { documentId: "d", versionId: "v" },
+            featureType: "robotFrame",
+            name: "Robot frame",
+            description: "",
+            autoAssembly: false,
+            simplification: false,
+            frontendElementId: "f",
+            elementId: "e",
+            microversionId: "m"
+        };
+        expect(parseReleaseRecord({ ...branch, unknown: 1 })).toEqual(branch);
+        expect(() => parseReleaseRecord({ ...branch, version: "1.0.0" })).toThrow(InvalidRecordError);
+        expect(() => parseReleaseRecord({ ...branch, deprecated: false })).toThrow(InvalidRecordError);
+        expect(() => parseReleaseRecord({ ...branch, kind: "parts" })).toThrow(/set/);
+        expect(() => parseReleaseRecord({ ...branch, commit: undefined })).toThrow(/commit/);
+        expect(() => parseReleaseRecord({ ...branch, releasedAt: "yesterday" })).toThrow(/releasedAt/);
+        expect(() => parseReleaseRecord({ ...branch, schemaVersion: 2 })).toThrow(
+            "Release record schema version 2; this app reads version 1."
+        );
     });
 });

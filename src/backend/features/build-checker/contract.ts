@@ -7,6 +7,7 @@ import { Vendor } from "../library/vendors";
 export interface GroupBuildStatus {
     buildIssues: BuildIssue[];
     sortAlphabetically: boolean;
+    showFolders: boolean;
     insertableOrder: string[];
     /** When Onshape cut the version this group is pinned to (epoch ms). */
     versionCreatedAt?: number;
@@ -34,6 +35,10 @@ export interface InsertableBuildStatus extends IndexingSettings {
     fastenDisabled: boolean;
     /** A Part Studio `fs` generates, which indexes every configuration itself. */
     isGenerated: boolean;
+    /** The FeatureScript an admin suggested for it; undefined for none. */
+    suggestedFeatureScriptId?: string;
+    /** The insertable an admin replaced it with; undefined for none. */
+    replacedById?: string;
     vendors: Vendor[];
     /** Empty for an element without configurations. */
     parameters: ConfigurationParameter[];

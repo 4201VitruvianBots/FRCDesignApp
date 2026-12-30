@@ -5,11 +5,13 @@ import { CardTitle, ItemRow } from "../../../components/item-row";
 import { IconSize } from "../../../lib/style-constants";
 import { RequireSignIn } from "../../auth/components/require-access";
 import { openFeatureScriptMenu } from "../open-featurescript-menu";
+import { AutoAssemblyBadge } from "./auto-assembly-badge";
 import { FeatureScriptAddButton } from "./featurescript-add-button";
-import { FeatureScriptFavoriteButton } from "./featurescript-favorite-button";
+import { FeatureScriptSaveButton } from "./featurescript-save-button";
 import { FeatureScriptIcon } from "./featurescript-icon";
 import { FeatureScriptMenuItems } from "./featurescript-menu-items";
 import { FeatureScriptStatus } from "./featurescript-status";
+import { ProgramBadges } from "./program-badges";
 
 interface FeatureScriptCardProps {
     feature: FeatureScriptOut;
@@ -30,7 +32,13 @@ export function FeatureScriptCard(props: FeatureScriptCardProps): ReactNode {
                             size={IconSize.CONTROL}
                         />
                     }
-                    badge={<FeatureScriptStatus feature={feature} />}
+                    badge={
+                        <>
+                            <ProgramBadges featureType={feature.featureType} />
+                            {feature.autoAssembly && <AutoAssemblyBadge />}
+                            <FeatureScriptStatus feature={feature} />
+                        </>
+                    }
                 />
             }
             menuItems={<FeatureScriptMenuItems feature={feature} />}
@@ -38,7 +46,7 @@ export function FeatureScriptCard(props: FeatureScriptCardProps): ReactNode {
                 <Group gap={4} wrap="nowrap">
                     <FeatureScriptAddButton feature={feature} />
                     <RequireSignIn>
-                        <FeatureScriptFavoriteButton feature={feature} />
+                        <FeatureScriptSaveButton feature={feature} />
                     </RequireSignIn>
                 </Group>
             }

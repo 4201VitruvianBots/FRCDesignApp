@@ -1,15 +1,16 @@
-import { Button, Divider, Select, Stack } from "@mantine/core";
+import { Button, Divider, Stack } from "@mantine/core";
 import {
+    ArrowCounterClockwiseIcon,
     ArrowLeftIcon,
     ChatCircleTextIcon,
+    FolderSimpleIcon,
+    LinkIcon,
     SignOutIcon
 } from "@phosphor-icons/react";
 import { useIsDashboard } from "../../dashboard/dashboard-nav";
-import {
-    SETTING_CONTROL_WIDTH,
-    StatusColor
-} from "../../../lib/style-constants";
-import { ReactNode, useId, useState } from "react";
+import { ASTER_URL, useIsAster } from "../../aster/navigation";
+import { StatusColor } from "../../../lib/style-constants";
+import { ReactNode, useState } from "react";
 import {
     AccessLevel,
     hasEditorAccess,
@@ -18,6 +19,7 @@ import {
 import { LibraryId } from "@backend/features/library/library-id";
 import { type AppTab, getTabPath } from "../../../lib/app-tab";
 import { InputRow } from "../../../components/input-row";
+import { SettingSelect } from "../../../components/setting-select";
 import { OpenUrlButton } from "../../../components/open-url-button";
 import { AppSection, AppSections } from "../../../components/app-section";
 import { useEveryLibraryAccess } from "../../auth/access-level";
@@ -38,9 +40,16 @@ import {
 } from "../../../lib/onshape-params";
 import {
     setEmulatedElementType,
-    useDemoDocument,
     useOnshapeEmulation
 } from "../../../lib/onshape-emulation";
+import { EnvironmentKind } from "@backend/features/environments/environment";
+import { useEnvironmentInfo } from "../../environments/queries";
+import { FeatureScriptDocumentSetting } from "../../environments/components/featurescript-document-setting";
+import { addEmulatedLinks } from "../../version-manager/queries";
+import { useAddEmulatedFolderGroupMutation } from "../../library/queries";
+import { useNavigate } from "@tanstack/react-router";
+import { showSplashScreenAgain } from "../../../components/splash-screen-again";
+import { showErrorToast, showSuccessToast } from "../../../lib/notifications";
 import { ElementType } from "@backend/lib/onshape/element-type";
 import { SETUP_URL } from "../../../lib/url";
 import { useAppModal } from "../../../components/open-app-modal";
@@ -59,8 +68,7 @@ import {
 } from "../../library/components/version-approval";
 import { RefreshAdminTeamButton } from "../../admin-team/components/refresh-admin-team-button";
 import { AdminTeamSetting } from "../../admin-team/components/admin-team-setting";
-import { FeatureScriptsReloadButton } from "../../featurescripts/components/featurescripts-reload-button";
-import { FeatureScriptsLoadCallout } from "../../featurescripts/components/featurescripts-load-callout";
+import { RefreshFirstTeamsButton } from "../../teams/components/team-panel";
 
 /** The usage dashboard, served standalone and needing no sign-in. */
 const DASHBOARD_URL = "/dashboard";
@@ -70,48 +78,13 @@ function capitalize(value: string) {
     return value[0].toUpperCase() + value.slice(1).toLowerCase();
 }
 
-interface SettingSelectProps<T extends string> {
-    label: string;
-    value: T;
-    /** In the order given. */
-    options: T[];
-    optionLabel: (option: T) => string;
-    onSelect: (value: T) => void;
-}
-
-/** A setting chosen from a short list of named values. */
-function SettingSelect<T extends string>(props: SettingSelectProps<T>) {
-    const { label, value, options, optionLabel, onSelect } = props;
-    const id = useId();
-
-    return (
-        <InputRow label={label} htmlFor={id}>
-            <Select
-                id={id}
-                w={SETTING_CONTROL_WIDTH}
-                data={options.map((option) => ({
-                    value: option,
-                    label: optionLabel(option)
-                }))}
-                value={value}
-                allowDeselect={false}
-                checkIconPosition="right"
-                onChange={(selected) => {
-                    if (selected !== null) {
-                        onSelect(selected);
-                    }
-                }}
-            />
-        </InputRow>
-    );
-}
-
 export function SettingsMenuContent(): ReactNode {
     const { maxAccessLevel } = useHighestAccess();
 
     return (
         <>
             <UserSettings />
+            <TestingSection />
             {/* Unlike all other checks, this one uses maxAccessLevel so you can
                 still switch back up from user to admin. */}
             {hasEditorAccess(maxAccessLevel) && (
@@ -128,6 +101,7 @@ function UserSettings(): ReactNode {
     const libraryId = useLibraryId();
     const isConnected = useIsConnectedToOnshape();
     const isDashboard = useIsDashboard();
+    const isAster = useIsAster();
     const modal = useAppModal();
 
     return (
@@ -166,6 +140,14 @@ function UserSettings(): ReactNode {
                     />
                 </InputRow>
             )}
+            {!isAster && (
+                <InputRow label={m.asterTitle()}>
+                    <OpenUrlButton
+                        text={m.settingsOpenAster()}
+                        url={ASTER_URL}
+                    />
+                </InputRow>
+            )}
             {/* Only worth offering to somebody who is not already running the
                 app, which inside Onshape's panel they are. */}
             {!isConnected && (
@@ -191,47 +173,169 @@ function UserSettings(): ReactNode {
                     </InputRow>
                 </RequireSignIn>
             )}
-            <DemoDocumentSelect />
         </Stack>
     );
 }
 
-/** For anyone signed in to a pull request's Preview outside Onshape. */
-function DemoDocumentSelect(): ReactNode {
-    const demo = useDemoDocument();
-    const isLaunched = useIsLaunchedFromOnshape();
-    const elementType = useOnshapeEmulation((state) => state.elementType);
-    if (!demo || isLaunched) return null;
+const EMULATION_OFF = "off";
+
+type EmulationOption = ElementType | typeof EMULATION_OFF;
+
+function emulationLabel(option: EmulationOption): string {
+    switch (option) {
+        case EMULATION_OFF:
+            return m.testingEmulateOnshapeOff();
+        case ElementType.PART_STUDIO:
+            return m.testingEmulateOnshapePartStudio();
+        case ElementType.ASSEMBLY:
+            return m.testingEmulateOnshapeAssembly();
+    }
+}
+
+const TESTING_SECTION_IDS = [SectionId.TESTING];
+
+/** Everywhere but production, for anyone: what helps try the app out. */
+function TestingSection(): ReactNode {
+    const info = useEnvironmentInfo();
+    const opened = useOpenedSections(TESTING_SECTION_IDS);
+    if (!info?.emulatesOnshape) return null;
     return (
-        <RequireSignIn>
-            <SettingSelect<EmulationOption>
-                label={m.demoDocument()}
-                value={elementType ?? EMULATION_OFF}
-                options={[
-                    EMULATION_OFF,
-                    ElementType.PART_STUDIO,
-                    ElementType.ASSEMBLY
-                ]}
-                optionLabel={demoLabel}
-                onSelect={(option) =>
-                    setEmulatedElementType(
-                        option === EMULATION_OFF ? undefined : option
-                    )
+        <>
+            <Divider my="md" />
+            <AppSections
+                compact
+                opened={opened}
+                onChange={(next) =>
+                    setOpenedSections(TESTING_SECTION_IDS, next)
                 }
-            />
-        </RequireSignIn>
+            >
+                <AppSection
+                    value={SectionId.TESTING}
+                    name={m.settingsTesting()}
+                >
+                    <TestingSettings kind={info.kind} />
+                </AppSection>
+            </AppSections>
+        </>
     );
 }
 
-function demoLabel(option: EmulationOption): string {
-    switch (option) {
-        case EMULATION_OFF:
-            return m.demoDocumentOff();
-        case ElementType.PART_STUDIO:
-            return m.demoDocumentPartStudio();
-        case ElementType.ASSEMBLY:
-            return m.demoDocumentAssembly();
-    }
+interface TestingSettingsProps {
+    kind: EnvironmentKind;
+}
+
+function TestingSettings(props: TestingSettingsProps): ReactNode {
+    const isLaunched = useIsLaunchedFromOnshape();
+    const emulated = useOnshapeEmulation((state) => state.elementType);
+    const modal = useAppModal();
+    const [linking, setLinking] = useState(false);
+    // Staging keeps the setting, and a Preview saves it there.
+    const hasFeatureScriptDocument =
+        props.kind === EnvironmentKind.STAGING ||
+        props.kind === EnvironmentKind.PREVIEW;
+
+    const addLinks = async () => {
+        setLinking(true);
+        try {
+            await addEmulatedLinks();
+            showSuccessToast(m.testingLinksAdded());
+        } catch (error) {
+            console.error("Add links failed", error);
+            showErrorToast(m.testingAddLinksFailed());
+        } finally {
+            setLinking(false);
+        }
+    };
+
+    return (
+        <Stack gap="sm">
+            {/* A real launch always wins over the emulated one. */}
+            {!isLaunched && <OnshapeEmulationSelect />}
+            {!isLaunched && emulated !== undefined && (
+                <InputRow label={m.testingVersionManagerLinks()}>
+                    <Button
+                        leftSection={<LinkIcon />}
+                        loading={linking}
+                        onClick={() => void addLinks()}
+                    >
+                        {m.testingAddLinks()}
+                    </Button>
+                </InputRow>
+            )}
+            {(props.kind === EnvironmentKind.PREVIEW ||
+                props.kind === EnvironmentKind.DEVELOPMENT) && (
+                <FolderGroupRow />
+            )}
+            <InputRow label={m.testingSplashScreen()}>
+                <Button
+                    leftSection={<ArrowCounterClockwiseIcon />}
+                    onClick={() => {
+                        modal.close();
+                        showSplashScreenAgain();
+                    }}
+                >
+                    {m.testingShowAgain()}
+                </Button>
+            </InputRow>
+            {hasFeatureScriptDocument && <FeatureScriptDocumentSetting />}
+        </Stack>
+    );
+}
+
+/** Opens the group it adds, in the library shown or the default one. */
+function FolderGroupRow(): ReactNode {
+    const libraryId = useLibraryId();
+    const navigate = useNavigate();
+    const modal = useAppModal();
+    const mutation = useAddEmulatedFolderGroupMutation();
+
+    const add = () =>
+        mutation.mutate(undefined, {
+            onSuccess: ({ groupId }) => {
+                modal.close();
+                void navigate({
+                    to: "/app/library/$libraryId/groups/$groupId",
+                    params: { libraryId, groupId }
+                });
+            },
+            onError: (error) => {
+                console.error("Add group failed", error);
+                showErrorToast(m.testingAddFolderGroupFailed());
+            }
+        });
+
+    return (
+        <InputRow label={m.testingFolderGroup()}>
+            <Button
+                leftSection={<FolderSimpleIcon />}
+                loading={mutation.isPending}
+                onClick={add}
+            >
+                {m.testingAddFolderGroup()}
+            </Button>
+        </InputRow>
+    );
+}
+
+function OnshapeEmulationSelect(): ReactNode {
+    const elementType = useOnshapeEmulation((state) => state.elementType);
+    return (
+        <SettingSelect<EmulationOption>
+            label={m.testingEmulateOnshape()}
+            value={elementType ?? EMULATION_OFF}
+            options={[
+                EMULATION_OFF,
+                ElementType.PART_STUDIO,
+                ElementType.ASSEMBLY
+            ]}
+            optionLabel={emulationLabel}
+            onSelect={(option) =>
+                setEmulatedElementType(
+                    option === EMULATION_OFF ? undefined : option
+                )
+            }
+        />
+    );
 }
 
 /** Without Onshape's launch params, which keep the app embedded. */
@@ -261,7 +365,6 @@ function OpenAppButton(props: OpenAppButtonProps): ReactNode {
 const TESTBENCH_URL = "/testbench";
 
 const ADMIN_SECTION_IDS = [SectionId.ADMIN_SETTINGS];
-
 function AdminSettingsSection(): ReactNode {
     const opened = useOpenedSections(ADMIN_SECTION_IDS);
     return (
@@ -332,8 +435,6 @@ function useAdminScopes(): AdminScope[] {
 function AdminSettings(): ReactNode {
     const scopes = useAdminScopes();
     const shownLibraryId = useShownLibraryId();
-    const isLaunched = useIsLaunchedFromOnshape();
-    const demo = useDemoDocument();
     // Opens on the library shown, and on the app's own from any other tab.
     const [chosen, setChosen] = useState<AdminScope>(
         shownLibraryId ?? APP_SCOPE
@@ -344,10 +445,8 @@ function AdminSettings(): ReactNode {
         <Stack gap="sm">
             {/* Always show the access level select so admins can change access level if needed */}
             <AccessLevelSelect />
-            {!isLaunched && !demo && <OnshapeEmulationSelect />}
             {scope !== undefined && (
                 <>
-                    <Divider />
                     <SettingSelect
                         label={m.settingsAdminScope()}
                         value={scope}
@@ -372,9 +471,8 @@ function AdminSettings(): ReactNode {
 function AppAdminSettings(): ReactNode {
     return (
         <>
-            <FeatureScriptsLoadCallout />
-            <InputRow label={m.settingsFeatureScripts()}>
-                <FeatureScriptsReloadButton />
+            <InputRow label={m.teamFirstTeams()}>
+                <RefreshFirstTeamsButton />
             </InputRow>
             <InputRow label={m.settingsWebhooks()}>
                 <OpenUrlButton
@@ -413,44 +511,6 @@ function LibraryAdminSettings(): ReactNode {
                 </InputRow>
             </RequireAccessLevel>
         </>
-    );
-}
-
-const EMULATION_OFF = "off";
-
-type EmulationOption = ElementType | typeof EMULATION_OFF;
-
-function emulationLabel(option: EmulationOption): string {
-    switch (option) {
-        case EMULATION_OFF:
-            return m.settingsEmulateOnshapeOff();
-        case ElementType.PART_STUDIO:
-            return m.settingsEmulateOnshapePartStudio();
-        case ElementType.ASSEMBLY:
-            return m.settingsEmulateOnshapeAssembly();
-    }
-}
-
-/** Standalone only: a real launch always wins over the emulated one. */
-function OnshapeEmulationSelect(): ReactNode {
-    const elementType = useOnshapeEmulation((state) => state.elementType);
-
-    return (
-        <SettingSelect<EmulationOption>
-            label={m.settingsEmulateOnshape()}
-            value={elementType ?? EMULATION_OFF}
-            options={[
-                EMULATION_OFF,
-                ElementType.PART_STUDIO,
-                ElementType.ASSEMBLY
-            ]}
-            optionLabel={emulationLabel}
-            onSelect={(option) =>
-                setEmulatedElementType(
-                    option === EMULATION_OFF ? undefined : option
-                )
-            }
-        />
     );
 }
 

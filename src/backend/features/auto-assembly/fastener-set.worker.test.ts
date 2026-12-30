@@ -6,40 +6,75 @@ import {
     resetDb,
     seedGroup,
     seedInsertable,
-    TEST_GROUP_ID,
     TEST_LIBRARY_ID
 } from "../../../__test_utils__";
 import { FASTENER_SET } from "../../../__test_utils__/fastener-set";
 import { FASTENERS_MANIFEST } from "../../../__test_utils__/fasteners-manifest";
-import { releasedCatalog } from "../generated-parts/manifest";
-import { generatedFeatures, saveGeneratedSet } from "../generated-parts/store";
 import { getFastenerSet } from "./fastener-set";
-import { FastenerKind } from "./studios";
+import { FastenerKind, hasRivets, STACK_KINDS, studioOf } from "./studios";
 import { MateLocation } from "../library/insertables/fasten";
+import { releasedStudioFeatures, storePartSet } from "../releases/store";
+import {
+    partSetRecord,
+    releasedStudio
+} from "../../../__test_utils__/release-fixtures";
 
 const db = getDb(env.DB);
 
-async function storeCatalog() {
-    await saveGeneratedSet(db, {
-        libraryId: TEST_LIBRARY_ID,
-        set: "fasteners",
-        groupId: TEST_GROUP_ID,
-        // Each studio's tab, as the group's insertables name them
-        ...releasedCatalog({
-            ...FASTENERS_MANIFEST,
-            studios: Object.fromEntries(
-                Object.entries(FASTENERS_MANIFEST.studios).map(
-                    ([key, studio]) => [
-                        key,
-                        { ...studio, elementId: `${key}Studio`, records: [] }
-                    ]
-                )
-            )
-        })
-    });
+/** The rivet studio, as a release with rivets has it. */
+const RIVET_STUDIO: ReleasedStudioFields = {
+    feature: "fastenerRivet",
+    mateConnector: "mateConnector"
+};
+
+interface ReleasedStudioFields {
+    feature: string;
+    mateConnector: string;
+    topMateConnector?: string;
 }
 
-/** Each kind's tab, loaded as its generated studio, with its parameters. */
+/** The fasteners' release, each studio's tab as the group's insertables name it; with rivets unless told not. */
+async function storeCatalog(withRivets = true) {
+    const catalog = {
+        ...Object.fromEntries(
+            Object.entries(FASTENERS_MANIFEST).filter(
+                ([key]) => key !== "studios" && key !== "source"
+            )
+        ),
+        ...(withRivets && {
+            rivetSizes: FASTENER_SET.catalog.rivetSizes,
+            rivetHeads: FASTENER_SET.catalog.rivetHeads,
+            rivets: FASTENER_SET.catalog.rivets
+        })
+    };
+    const released: Record<string, ReleasedStudioFields> = {
+        ...FASTENERS_MANIFEST.studios,
+        ...(withRivets && { rivet: RIVET_STUDIO })
+    };
+    await storePartSet(
+        db,
+        env.PARTS,
+        partSetRecord({
+            catalog,
+            studios: Object.fromEntries(
+                Object.entries(released).map(([key, studio]) => [
+                    key,
+                    releasedStudio({
+                        elementId: `${key}Studio`,
+                        feature: studio.feature,
+                        mateConnector: studio.mateConnector,
+                        ...(studio.topMateConnector !== undefined && {
+                            topMateConnector: studio.topMateConnector
+                        }),
+                        records: []
+                    })
+                ])
+            )
+        })
+    );
+}
+
+/** Each kind's tab, placed as its studio, with its parameters. */
 async function storeStudios(kinds = Object.values(FastenerKind)) {
     for (const kind of kinds) {
         const id = await seedInsertable(db, {
@@ -47,7 +82,8 @@ async function storeStudios(kinds = Object.values(FastenerKind)) {
             elementId: `${kind}Studio`,
             documentId: "lib",
             versionId: "libv",
-            isGenerated: true,
+            partSet: "fasteners",
+            studioKey: kind,
             fastenInfo: {
                 // As a load names what the studio's feature made
                 mateConnectorId: `${kind}-feature.mateConnector`,
@@ -57,7 +93,7 @@ async function storeStudios(kinds = Object.values(FastenerKind)) {
         });
         await db.insert(configurations).values({
             insertableId: id,
-            parameters: FASTENER_SET.studios[kind].parameters
+            parameters: studioOf(FASTENER_SET, kind).parameters
         });
     }
 }
@@ -68,7 +104,7 @@ beforeEach(async () => {
 });
 
 describe("getFastenerSet", () => {
-    it("reads the catalog a load stored and each kind's loaded studio", async () => {
+    it("reads the released catalog and each kind's placed studio", async () => {
         await storeCatalog();
         await storeStudios();
         const studios = Object.fromEntries(
@@ -94,7 +130,7 @@ describe("getFastenerSet", () => {
         });
     });
 
-    it("is undefined until a load has stored the catalog and every studio", async () => {
+    it("is undefined until a release is stored and every studio placed", async () => {
         expect(await getFastenerSet(db, TEST_LIBRARY_ID)).toBeUndefined();
         await storeStudios();
         expect(await getFastenerSet(db, TEST_LIBRARY_ID)).toBeUndefined();
@@ -105,17 +141,30 @@ describe("getFastenerSet", () => {
         expect(await getFastenerSet(db, TEST_LIBRARY_ID)).toBeUndefined();
     });
 
+    it("loads a release without rivets, with no rivet studio", async () => {
+        await storeCatalog(false);
+        await storeStudios(STACK_KINDS);
+        const set = await getFastenerSet(db, TEST_LIBRARY_ID);
+        expect(set?.studios[FastenerKind.RIVET]).toBeUndefined();
+        expect(set && hasRivets(set)).toBe(false);
+    });
+
     it("names every stored set's features, with the id each gives its mate connector", async () => {
-        expect(await generatedFeatures(db)).toEqual([]);
+        expect(await releasedStudioFeatures(db)).toEqual([]);
         await storeCatalog();
         expect(
-            (await generatedFeatures(db)).sort((a, b) =>
+            (await releasedStudioFeatures(db)).sort((a, b) =>
                 a.type.localeCompare(b.type)
             )
         ).toEqual([
             {
                 elementId: "nutStudio",
                 type: "fastenerNut",
+                mateConnector: "mateConnector"
+            },
+            {
+                elementId: "rivetStudio",
+                type: "fastenerRivet",
                 mateConnector: "mateConnector"
             },
             {

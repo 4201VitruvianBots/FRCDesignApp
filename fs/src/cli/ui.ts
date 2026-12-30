@@ -15,7 +15,7 @@ import { scan, type Token } from "../lsp/scanner.ts";
 import type { Files } from "../util/files.ts";
 import { join } from "../util/path.ts";
 import { formatG, PyMap, pyEquals, pyRepr, pyStr, truthy } from "../util/py-values.ts";
-import { capitalize, htmlEscape, strip } from "../util/text.ts";
+import { capitalize, compareStrings, htmlEscape, strip } from "../util/text.ts";
 import { DIALOG_CSS, ICONS_SVG, ONSHAPE_ICONS, PAGE_CSS } from "./assets.ts";
 import { SetBy, type SetByLoader } from "./set-by.ts";
 import { evaluatorSetBy } from "./set-by-eval.ts";
@@ -167,14 +167,15 @@ export class Parser {
 
     // Expressions
 
+    // The ternary is left-associative, as in Onshape: `a ? b : c ? d : e` is `(a ? b : c) ? d : e`
     expression(): Node {
-        const condition = this.binary(0);
-        if (this.accept("?")) {
+        let expression = this.binary(0);
+        while (this.accept("?")) {
             const then = this.expression();
             this.expect(":");
-            return new Node("ternary", [condition, then, this.expression()]);
+            expression = new Node("ternary", [expression, then, this.binary(0)]);
         }
-        return condition;
+        return expression;
     }
 
     binary(level: number): Node {
@@ -881,6 +882,8 @@ export class Parameter {
      * setting does nothing
      */
     defaultSetting = "";
+    /** A number's bounds, by unit, which hold its default */
+    bounds: unknown = undefined;
 
     constructor(
         public name: string,
@@ -1035,11 +1038,12 @@ export class DialogBuilder {
                 condition = true;
             }
             const branch = (truthy(condition) ? node.args[1] : node.args[2]) as Node | null;
-            if (branch !== null) this.walk(branch, scope, items, new PyMap());
             if (!truthy(condition)) {
-                // Onshape still shows the header of a group driven by a parameter which is off (but shown)
+                // Onshape still shows the header of a group driven by a parameter which is off (but shown), where the
+                // group is: before what an else branch shows
                 items.push(...this.drivingGroups(node.args[1], scope));
             }
+            if (branch !== null) this.walk(branch, scope, items, new PyMap());
         } else if (kind === "declare") {
             const [name, value] = node.args as [string, Node | null];
             scope.set(name, this.evaluator.value(value, scope));
@@ -1205,6 +1209,7 @@ export class DialogBuilder {
             parameter.value = override !== undefined ? override : annotation.get("Default", "");
         } else if (["length", "angle", "integer", "real"].includes(typeName)) {
             parameter.kind = typeName as ParameterKind;
+            parameter.bounds = bounds;
             parameter.default = formatBounds(typeName, bounds);
             parameter.value = override || parameter.default;
         }
@@ -1254,12 +1259,17 @@ export function lookupLevels(table: PyMap, choices: string[]): Level[] {
                     `The lookup table has no ${pyRepr(choices[index])} at level ${index + 1}; choose one of ${pyRepr(entries.keys())}.`
                 );
             }
-            choice = entries.keys()[0];
+            choice = firstKey(entries.keys());
         }
         levels.push([pyStr(node.get("displayName", node.get("name", ""))), pyStr(choice), entries.keys().map((entry) => pyStr(entry))]);
         node = entries.get(choice);
     }
     return levels;
+}
+
+/** Onshape's default for a level which names none: the first in key order, as FeatureScript maps are sorted. */
+export function firstKey(keys: readonly unknown[]): unknown {
+    return [...keys].sort((a, b) => compareStrings(pyStr(a), pyStr(b)))[0];
 }
 
 /**
@@ -1786,7 +1796,6 @@ export class Renderer {
      * one.
      */
     array(array: Parameter): string {
-        const itemName = pyStr(array.annotation.get("Item name", "item"));
         const template = array.annotation.get("Item label template");
         const entries = array.items.map((children, index) => {
             // As the dialog shows them: an enum by its name
@@ -1794,23 +1803,31 @@ export class Renderer {
             for (const child of children) {
                 if (child instanceof Parameter) {
                     const shown = child.enum !== null ? (child.enum.values.get(child.value as string) ?? child.value) : child.value;
-                    values.set(child.name, text(shown));
+                    values.set(child.name, shown === undefined || shown === null ? "" : text(shown));
                 }
             }
-            let label = `${capitalize(itemName)} ${index + 1}`;
-            if (typeof template === "string") {
-                label = template.replace(/#(\w+)/g, (whole, name: string) => values.get(name) ?? whole);
-            }
-            return (
-                `<li class='os-param-array-item' data-parent-parameter-id='${attribute(array.name)}'>` +
-                "<div class='os-param-selection-list-entry'>" +
-                "<node-expander class='os-param-array-item-expander hidden-on-init visible' data-toggle>" +
-                `<div class='os-center-content'>${sprite("collapsed", ' class="os-svg-icon expanded"')}</div></node-expander>` +
-                `<span class='os-param-query-list-entry-text os-param-array-item-title'>${htmlEscape(label)}</span>` +
-                `<span class='os-param-selection-list-entry-delete' data-remove='${attribute(array.key)}' data-index='${index}'>&times;</span></div>` +
-                `<div class='os-param-array-item-contents'><os-parameter-list-view>${this.items(children)}</os-parameter-list-view></div></li>`
-            );
+            const label =
+                typeof template === "string" ? template.replace(/#(\w+)/g, (whole, name: string) => values.get(name) ?? whole).trim() : "";
+            return this.arrayItem(array, index, label || `${itemName(array)} ${index + 1}`, this.items(children));
         });
+        return this.arrayList(array, entries.join(""), array.count + 1);
+    }
+
+    /** An array's item, under a header with its label. */
+    arrayItem(array: Parameter, index: number | string, label: string, contents: string): string {
+        return (
+            `<li class='os-param-array-item' data-parent-parameter-id='${attribute(array.name)}'>` +
+            "<div class='os-param-selection-list-entry'>" +
+            "<node-expander class='os-param-array-item-expander hidden-on-init visible' data-toggle>" +
+            `<div class='os-center-content'>${sprite("collapsed", ' class="os-svg-icon expanded"')}</div></node-expander>` +
+            `<span class='os-param-query-list-entry-text os-param-array-item-title'>${htmlEscape(label)}</span>` +
+            `<span class='os-param-selection-list-entry-delete' data-remove='${attribute(array.key)}' data-index='${index}'>&times;</span></div>` +
+            `<div class='os-param-array-item-contents'><os-parameter-list-view>${contents}</os-parameter-list-view></div></li>`
+        );
+    }
+
+    /** An array's items under its label, and a button which adds one, making it `next` long. */
+    arrayList(array: Parameter, entries: string, next: number | string): string {
         return (
             "<os-array-parameter data-parameter-type='os-array-parameter'>" +
             `<div class='os-param-array os-param-container os-param-query-list-resize os-param-selection-list' data-parameter-id='${attribute(array.name)}'>` +
@@ -1819,11 +1836,16 @@ export class Renderer {
             `<label class='os-param-query-list-label os-grow os-param-query-list-small-label'>${htmlEscape(array.label)}</label>` +
             `<button class='os-param-query-list-reorder-button'>${sprite("reorder-items-button", " class=os-svg-icon")}</button>` +
             `<button class='os-param-array-clear-button'${setting(array.key, 0)}><small>CLEAR</small></button></div>` +
-            `<ul class='os-param-list-container'>${entries.join("")}</ul>` +
-            `<button class='btn btn-secondary os-param-button os-param-array-add-button os-no-shrink'${setting(array.key, array.count + 1)}>` +
-            `Add ${htmlEscape(itemName)}</button></div></div></os-array-parameter>`
+            `<ul class='os-param-list-container'>${entries}</ul>` +
+            `<button class='btn btn-secondary os-param-button os-param-array-add-button os-no-shrink'${setting(array.key, next)}>` +
+            `Add ${htmlEscape(pyStr(array.annotation.get("Item name", "item")))}</button></div></div></os-array-parameter>`
         );
     }
+}
+
+/** What an array calls an item with no label of its own, before its number. */
+export function itemName(array: Parameter): string {
+    return capitalize(pyStr(array.annotation.get("Item name", "item")));
 }
 
 // Rendering a feature

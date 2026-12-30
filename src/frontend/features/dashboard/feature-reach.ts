@@ -195,7 +195,7 @@ export function evenTicks(buckets: string[], max: number): string[] {
 }
 
 /** Recorded for its own sake, and not charted. */
-const UNCHARTED: readonly AppFeature[] = [AppFeature.DEFAULT_CONFIGURATION];
+const UNCHARTED: readonly AppFeature[] = [AppFeature.SAVED_CONFIGURATION];
 
 /** Nudged features first, in the order their nudges shipped, so the ones being pushed lead. */
 export function featureOrder(): AppFeature[] {
@@ -304,8 +304,8 @@ export function featureLabel(feature: AppFeature): string {
     switch (feature) {
         case AppFeature.SEARCH:
             return m.dashboardFeatureSearch();
-        case AppFeature.FAVORITES:
-            return m.dashboardFeatureFavorites();
+        case AppFeature.SAVED:
+            return m.dashboardFeatureSaved();
         case AppFeature.RECENTS:
             return m.dashboardFeatureRecents();
         case AppFeature.QUICK_INSERT:
@@ -320,15 +320,23 @@ export function featureLabel(feature: AppFeature): string {
             return m.dashboardFeatureInsertLocation();
         case AppFeature.DOWNLOAD:
             return m.dashboardFeatureDownload();
-        case AppFeature.DEFAULT_CONFIGURATION:
-            return m.dashboardFeatureDefaultConfiguration();
+        case AppFeature.SAVED_CONFIGURATION:
+            return m.dashboardFeatureSavedConfiguration();
         case AppFeature.VERSION_MANAGER:
             return m.dashboardFeatureVersionManager();
         case AppFeature.FEATURESCRIPTS:
             return m.dashboardFeatureFeatureScripts();
         case AppFeature.MASS_ANALYSIS:
             return m.dashboardFeatureMassAnalysis();
+        case AppFeature.FRCSHAPER:
+            return m.dashboardFeatureFrcShaper();
         case AppFeature.REPORT:
             return m.dashboardFeatureReport();
+        case AppFeature.TEAM_FAVORITES:
+            return m.dashboardFeatureTeamFavorites();
+        case AppFeature.TEAM_RECENTS:
+            return m.dashboardFeatureTeamRecents();
+        case AppFeature.ASTER:
+            return m.dashboardFeatureAster();
     }
 }

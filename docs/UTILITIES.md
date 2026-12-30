@@ -3,7 +3,9 @@
 A utility is a top-level page that is not a library: FeatureScripts, the
 Version Manager, Auto Assembly and Mass Analysis. Each is one value of
 `UtilityTab` in `src/frontend/lib/app-tab.ts`, and each is wired into the same
-places. This guide walks through them in order. Copy Mass Analysis where in
+places. This guide walks through them in order. FRCShaper is a
+`UtilityTab` too, but a link out filed under Partners: it skips the zero
+states and feedback topic ([frcshaper.md](./architecture/frcshaper.md)). Copy Mass Analysis where in
 doubt: it is the newest and the smallest.
 
 `tsc` finds most of the places for you. Every list of utilities is an
@@ -37,7 +39,7 @@ compile. The steps below cover the places a `switch` doesn't reach.
 
 `useAppPages` in `src/frontend/components/app-navbar.tsx` lists every page the
 picker offers. Add the utility under Utilities, and add its `useIs<Feature>`
-check to `PagePicker`'s `current`.
+check to `useCurrentTab`.
 
 List it everywhere, standalone included. A page that cannot run without
 Onshape says so itself (step 5), so the picker never hides a page.
@@ -50,7 +52,6 @@ user picks a page to start in.
 - Add the tab to `UTILITIES`, in the page picker's order.
 - Add a case to `describeUtility`: one short line saying what it does, as a
   message `splashScreen<Feature>Description`.
-- Add the card's row to `docs/strings/library.md`.
 - Add its name to the "offers every utility" case in
   `src/frontend/components/splash-screen.test.tsx`.
 
@@ -75,7 +76,8 @@ place, never a blank page or an error. Check each of these, in this order:
    first step, as `VersionManagerZeroState` does.
 
 Each notice takes the same icon: the utility's own, as an `AppIcon` at
-`IconSize.PAGE` in `PrimaryColor.FILLED`. Declare it once as `PAGE_ICON` at the
+`IconSize.PAGE`. A notice's icon takes the library's color unless it sets one
+(`EmptyState` in `src/frontend/theme.ts`). Declare it once as `PAGE_ICON` at the
 top of the route file. A loading or failed read uses `PageLoading` and
 `PageError`, with the feature's `FeedbackTopic` if it has one.
 
@@ -125,17 +127,12 @@ steps are:
   `src/frontend/features/dashboard/feature-reach-section.tsx`).
 - Add a `RELEASES` entry in `src/frontend/features/dashboard/nudges.ts` once it
   reaches production, so the graph marks the day it shipped.
-- Cover the new event in the analytics tests, and list it under Recording in
-  [analytics.md](./architecture/analytics.md).
+- Cover the new event in the analytics tests.
 
 ## 8. Write it down
 
-- Give the feature its own document in `docs/architecture/`, in the shape
-  [the index](./architecture/README.md) sets out, and a row in that index. Its
-  **Finding the page** flow says where the picker and splash screen list it,
-  and what each zero state shows.
-- Give it a strings file in `docs/strings/`, and a row in
-  [its index](./strings/README.md). List the zero states' notices with the
-  state that shows each.
+- If the feature has invariants or decisions the code can't show, give it a
+  document in `docs/architecture/` and a row in
+  [the index](./architecture/README.md).
 - Run `npm run check:docs`, which fails on a path a document names that does
   not exist.

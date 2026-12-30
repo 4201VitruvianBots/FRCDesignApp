@@ -1,6 +1,6 @@
 import { HttpStatus } from "http-status-ts";
-import { refuseReadOnlyWrite } from "./read-only";
 import {
+    createSearchParams,
     toQueryString,
     type QueryOptions,
     type PostOptions
@@ -62,9 +62,19 @@ export interface RateLimitDetail {
     remaining?: string;
 }
 
-/** Ids as `:id`, so the same endpoint groups together in Workers Logs. */
+/** A document, workspace, version, microversion or element, and its id. */
+const PATH_ID = /\/([dwvme])\/[^/]+/g;
+
+/** Words, and a thumbnail's size; any other segment of a path is an id. */
+const PATH_WORD = /^(?:[a-z]*|\d+x\d+)$/;
+
+/** Ids as `:id`, so the same endpoint groups together, and nothing kept of a call names a document. */
 export function endpointOf(path: string): string {
-    return path.replace(/[0-9a-f]{24}/g, ":id");
+    return path
+        .replace(PATH_ID, "/$1/:id")
+        .split("/")
+        .map((segment) => (PATH_WORD.test(segment) ? segment : ":id"))
+        .join("/");
 }
 
 function describeLimit(detail: RateLimitDetail): string {
@@ -94,6 +104,88 @@ export class OnshapeRateLimitError extends OnshapeApiError {
             HttpStatus.TOO_MANY_REQUESTS
         );
         this.name = "OnshapeRateLimitError";
+    }
+}
+
+/** A call as `OnshapeApi` makes it, for an emulator to answer. */
+export interface OnshapeCall {
+    method: string;
+    path: string;
+    query: URLSearchParams;
+    body?: unknown;
+}
+
+/** Answers calls in Onshape's place: `EmulatedOnshape` (`emulated/emulated-onshape.ts`). */
+export interface OnshapeEmulator {
+    /** Undefined for a call it leaves to Onshape. */
+    answer(call: OnshapeCall): Response | undefined;
+}
+
+let emulator: OnshapeEmulator | undefined;
+
+/** Set once, by the Worker's entry, outside production; unset, every call goes to Onshape. */
+export function setOnshapeEmulator(value: OnshapeEmulator | undefined): void {
+    emulator = value;
+}
+
+function answerEmulated(
+    method: string,
+    path: string,
+    options: QueryOptions | undefined,
+    body: unknown
+): Response | undefined {
+    return emulator?.answer({
+        method,
+        path,
+        query: createSearchParams(options?.query),
+        body
+    });
+}
+
+/** One HTTP request Onshape was sent; a call retried after a 401 is two. */
+export interface OnshapeRequest {
+    method: string;
+    /** Ids as `:id`; see {@link endpointOf}. */
+    endpoint: string;
+    /** The response's status, or `timeout` or `failed` when none came. */
+    status: string;
+    /** Until Onshape's response began. */
+    durationMs: number;
+}
+
+type OnshapeObserver = (request: OnshapeRequest) => void;
+
+let observer: OnshapeObserver | undefined;
+
+/** Set once, by the Worker's entry: told of every request that reaches Onshape. It must not throw. */
+export function setOnshapeObserver(value: OnshapeObserver | undefined): void {
+    observer = value;
+}
+
+/** What `AbortSignal.timeout` aborts with; a caller's own signal aborts as `AbortError`. */
+function isTimeout(error: unknown): boolean {
+    return error instanceof Error && error.name === "TimeoutError";
+}
+
+/** The one place a request leaves for Onshape. */
+async function fetchOnshape(url: string, init: RequestInit): Promise<Response> {
+    const startedAt = Date.now();
+    const observe = (status: string) =>
+        observer?.({
+            method: init.method ?? "GET",
+            endpoint: endpointOf(
+                new URL(url).pathname.replace(/^\/api\/v\d+/, "")
+            ),
+            status,
+            durationMs: Date.now() - startedAt
+        });
+    try {
+        const response = await fetch(url, init);
+        observe(String(response.status));
+        return response;
+    } catch (error) {
+        observe(isTimeout(error) ? "timeout" : "failed");
+        throw error;
     }
 }
 
@@ -159,7 +251,8 @@ export abstract class OnshapeApi {
         path: string,
         options?: SendOptions
     ): Promise<Response> {
-        refuseReadOnlyWrite(method, path);
+        const emulated = answerEmulated(method, path, options, options?.body);
+        if (emulated) return emulated;
         return this._request(method, onshapeUrl(path, options), {
             body:
                 options?.body !== undefined
@@ -175,26 +268,9 @@ export abstract class OnshapeApi {
         options?: QueryOptions,
         body?: unknown
     ): Promise<Response> {
-        refuseReadOnlyWrite(method, path);
-        const url = `${this._baseUrl}${path}?${toQueryString(options?.query)}`;
-        const timeoutMs = options?.timeoutMs ?? REQUEST_TIMEOUT_MS;
-        const headers = options?.accept
-            ? new Headers({ Accept: options.accept })
-            : undefined;
-        let res: Response;
-        try {
-            res = await this._request(method, url, {
-                body: body !== undefined ? JSON.stringify(body) : undefined,
-                signal: options?.signal ?? AbortSignal.timeout(timeoutMs),
-                headers
-            });
-        } catch (error) {
-            // What `AbortSignal.timeout` aborts with; a caller's own signal aborts as `AbortError`.
-            if (error instanceof Error && error.name === "TimeoutError") {
-                throw new OnshapeTimeoutError(timeoutMs);
-            }
-            throw error;
-        }
+        const res =
+            answerEmulated(method, path, options, body) ??
+            (await this._fetch(method, path, options, body));
 
         if (!res.ok) {
             const text = await res.text();
@@ -226,6 +302,31 @@ export abstract class OnshapeApi {
         }
         return res;
     }
+
+    private async _fetch(
+        method: string,
+        path: string,
+        options?: QueryOptions,
+        body?: unknown
+    ): Promise<Response> {
+        const url = `${this._baseUrl}${path}?${toQueryString(options?.query)}`;
+        const timeoutMs = options?.timeoutMs ?? REQUEST_TIMEOUT_MS;
+        const headers = options?.accept
+            ? new Headers({ Accept: options.accept })
+            : undefined;
+        try {
+            return await this._request(method, url, {
+                body: body !== undefined ? JSON.stringify(body) : undefined,
+                signal: options?.signal ?? AbortSignal.timeout(timeoutMs),
+                headers
+            });
+        } catch (error) {
+            if (isTimeout(error)) {
+                throw new OnshapeTimeoutError(timeoutMs);
+            }
+            throw error;
+        }
+    }
 }
 
 export class OAuthApi extends OnshapeApi {
@@ -243,14 +344,14 @@ export class OAuthApi extends OnshapeApi {
         url: string,
         init: RequestInit
     ): Promise<Response> {
-        const res = await fetch(url, {
+        const res = await fetchOnshape(url, {
             ...init,
             method,
             headers: this._makeHeaders(init.headers)
         });
         if (res.status === HttpStatus.UNAUTHORIZED) {
             this._accessToken = await this._refreshCallback();
-            return fetch(url, {
+            return fetchOnshape(url, {
                 ...init,
                 method,
                 headers: this._makeHeaders(init.headers)
@@ -288,7 +389,7 @@ export class ApiKeyApi extends OnshapeApi {
         url: string,
         init: RequestInit
     ): Promise<Response> {
-        return fetch(url, {
+        return fetchOnshape(url, {
             ...init,
             method,
             headers: await this._makeHeaders(method, url, init.headers)

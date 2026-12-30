@@ -37,7 +37,8 @@ export interface PartOccurrence {
 /** A tab's microversions in the assembly's own workspace, by element id. */
 export type ElementMicroversions = Map<string, string>;
 
-function subassemblyKey(instance: {
+/** Which tab, configuration and edit an instance is of: what its entry in a definition's flattened lists has too. */
+export function definitionKey(instance: {
     documentId?: string;
     elementId?: string;
     configuration?: string;
@@ -124,7 +125,7 @@ export function partOccurrences(
 ): PartOccurrence[] {
     const subassemblies = new Map(
         definition.subAssemblies.map((sub) => [
-            subassemblyKey(sub),
+            definitionKey(sub),
             sub.instances ?? []
         ])
     );
@@ -137,7 +138,7 @@ export function partOccurrences(
             if (!instance || index === occurrence.path.length - 1) {
                 break;
             }
-            instances = subassemblies.get(subassemblyKey(instance)) ?? [];
+            instances = subassemblies.get(definitionKey(instance)) ?? [];
         }
         if (instance?.type !== "Part" || !instance.partId) {
             continue;
@@ -183,13 +184,15 @@ export function placedScrew(occurrence: PartOccurrence): PlacedScrew {
     };
 }
 
-/** The screws already placed: each one's origin and axis in the assembly. */
+/** The screws and rivets already placed, from these studios: each one's origin and axis in the assembly. */
 export function placedScrews(
     occurrences: PartOccurrence[],
-    screwStudio: StudioLocation | undefined
+    ...studios: (StudioLocation | undefined)[]
 ): PlacedScrew[] {
     return occurrences
-        .filter((occurrence) => isFromStudio(occurrence, screwStudio))
+        .filter((occurrence) =>
+            studios.some((studio) => isFromStudio(occurrence, studio))
+        )
         .map(placedScrew);
 }
 

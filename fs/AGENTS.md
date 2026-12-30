@@ -11,9 +11,11 @@ FeatureScript here (including selections, editing logic, and manipulator change 
 
 Ask before anything that calls Onshape with API keys, and run it only once the user says yes, every time: the Onshape FeatureScript
 MCP's tools, and every `fs` command that talks to Onshape (`push`, `pull`, `sync`, `status`, `release`, `build`,
-`publish`, `deprecate`, `releases --run`, `configuration`, `features`, `pull-std`, `update-std`, and the rest). Each call
-spends the user's Onshape API allocation, and a write to a released or library document can't be undone. Offline work needs no
-asking: `fs gen`, `check`, `format`, `audit`, `ui`, `eval`, `table`, and the tests, which run against fakes. Nor does regenerating the API reference (`npx tsx fs/src/onshape-api/reference/generate.ts`): it downloads Onshape's
+`publish`, `deprecate`, `post`, `releases --run`, `configuration`, `features`, `pull-std`, `update-std`, and the rest). Each call
+spends the user's Onshape API allocation, and a write to a released document can't be undone. Offline work needs no
+asking: `fs gen`, `check`, `format`, `audit`, `ui`, `eval`, `table`, `render`, `run`, and the tests, which run against fakes. Nor does
+`fs stores`, which reads vendors' stores, not Onshape: find vendors' products with `fs stores search`, and refresh them
+with `fs stores sync`, rather than browsing their sites (`docs/featurescripts/stores.md`). Nor does regenerating the API reference (`npx tsx fs/src/onshape-api/reference/generate.ts`): it downloads Onshape's
 OpenAPI definition unsigned, which spends no allocation. When the
 user runs a command themselves, say exactly what to run.
 
@@ -61,31 +63,42 @@ For FeatureScript names, `fs doc NAME` shows a std or project symbol's signature
 where it's used, and `fs rename NAME NEW` renames it everywhere; `fs check --fix` fixes problems with one right answer.
 
 fs works with the documents named in `fs.toml`'s `[documents.<name>]` tables, each a backend (FeatureScripts' and part sets' source, to
-try them in), a library (for loading into a test FRCDesignApp), or a frontend (user facing: what releases go to); see
+try them in) or a frontend (user facing: what releases go to); see
 `docs/featurescripts/fs-cli.md#documents`. Commands name them with `--to DOC`; don't write to documents not listed there.
 
 FeatureScript-backed parts (FRCDesign's fasteners) are part sets, built by `fs build SET` and released by
 `fs release SET`, each into its own frontend document; see `docs/featurescripts/parts.md`.
 
-To try a change in Onshape, push just the FeatureScripts being tested (they bring what they import) to another backend
-with `fs push NAME --to enterprise` (FRCDesign's Enterprise document, with its own keys), rather than everything to the
-backend with plain `fs push`, unless the test needs every FeatureScript in one document; see
-`docs/featurescripts/fs-cli.md#pushing-to-another-backend`. It needs the user's yes, like any push with API keys. A backend reached with the usual
+Give every new part set its `frontend` in `fs.toml` as you make it: the FRCDesignLib or ConfigLib group its parts belong
+in. Choose it yourself, as `docs/featurescripts/parts.md#choosing-its-group` says, and tell the user which. Naming one
+releases nothing. Before moving or splitting a released set, read `docs/featurescripts/parts.md#moving-parts-between-sets`,
+so no tab is left behind. When you delete a FeatureScript, leave its entry in `fs-studios.json`: staging's push deletes the
+tab by it. `fs libraries` lists the groups in `fs.toml`, from FRCDesign's public API rather than Onshape.
+
+To try a change in Onshape, push from its branch with plain `fs push`, which writes the contributor's own document; see
+below. To try just some FeatureScripts elsewhere, push them (they bring what they import) to another backend with
+`fs push NAME --to enterprise` (FRCDesign's Enterprise document, with its own keys); see
+`docs/featurescripts/fs-cli.md#pushing-to-another-backend`. Either needs the user's yes, like any push with API keys. A backend reached with the usual
 keys must be public or link-shared (link sharing is enough), as fs refuses others: it lists tabs anonymously, which only
-works for documents anyone with the link can open. To try a release in a test FRCDesignApp, `fs release NAME --to
-library` releases it to the library, from any branch.
+works for documents anyone with the link can open. To try a change in FRCDesignApp, use its pull request's Preview:
+Push FeatureScripts writes the branch to the contributor's document, builds its part sets there, and places them in
+that document's group (see `docs/architecture/releases.md`).
 
 A new feature is written as `.claude/skills/new-feature/SKILL.md` says, and tried in Team 4201's document with
 `fs push NAME --to team`, never a plain `fs push`.
 
 Releases to a frontend are soft or hard (see `docs/featurescripts/fs-cli.md#soft-and-hard-releases`): a soft release
 updates the frontend's workspace but doesn't version it; a hard release versions it too, which is what people's
-documents update to. A release to a library is a test release. Use these terms, not "publish a release" or "finalize".
+documents update to. Use these terms, not "publish a release" or "finalize".
 
-Every git branch pushes to the backend's main workspace. Releases are asked for in `releases/` files, which the Onshape
+A git branch pushes to its contributor's document, which `FS_DOCUMENT` in the git-ignored `.env` names: the one their
+FeatureScript document under **Testing** in the app's settings, which a Preview's Push FeatureScripts also writes. With it unset, a branch's `fs push` and
+`fs build` refuse, as does `--to backend` (see `docs/featurescripts/fs-cli.md#your-own-document`). Only the Onshape
+workflow on staging and main writes the backend. Releases are asked for in `releases/` files, which the Onshape
 workflow runs on staging once they're merged, as soft releases: each pushes what it releases over Onshape's, as it is on
 GitHub, then versions the backend. When they reach main, the workflow's `fs publish` makes them hard, holding back a
-feature whose example is still empty (see `docs/featurescripts/fs-cli.md#branches`). So pushing to main publishes
+feature whose example is still empty (see `docs/featurescripts/fs-cli.md#branches`). Write a new feature's example in
+code, in `<feature>.example.local.fs` beside it (see `docs/featurescripts/fs-cli.md#examples`). So pushing to main publishes
 every soft release on staging. A feature whose changes aren't ready to release is held in `[held]` in `fs.toml`, which every
 release and `fs publish` refuse (see `docs/featurescripts/fs-cli.md#holding-a-release`).
 
@@ -96,6 +109,11 @@ A "top level option" means a horizontal enum at the top of the feature (see `doc
 "Horizontal enums go at the top").
 
 Feature icons are drawn in TypeScript and generated by `fs gen`; see `docs/featurescripts/icons.md` and `.claude/skills/feature-icon/SKILL.md`.
+
+`fs gen` writes each feature's strings file (`robotShaft.strings.txt`), which the user reviews wording in: run it after
+changing any label, description or message. In your reply, quote every description, error, warning and info message you
+add or reword (but a part set's messages, which nobody should see), with any notes `fs check --wording` has on them. The notes are for the user to review: don't reword other
+strings for them unasked. See `docs/featurescripts/fs-cli.md#strings-files`.
 
 Features with a writeup (a `.md` beside the `.fs`, like `frame/robotFrame.md`) need it updated when they change; see
 `docs/featurescripts/feature-writeups.md`.

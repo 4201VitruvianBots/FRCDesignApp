@@ -112,6 +112,12 @@ export function testSocketsStayInsideTheirHeads()
     {
         for (var headType, head in SCREW_HEADS[sizeId])
         {
+            if (headType == ScrewHead.ULTRA_LOW)
+            {
+                // Into its shank, which it's narrower than
+                expectTrue(head.socketSize / sqrt(3) < spec.majorDiameter / 2, "Socket wider than its shank");
+                continue;
+            }
             const height = headType == ScrewHead.FLAT ? flatHeadDepth(spec, head) : head.headHeight;
             expectTrue(socketDepth(spec, head, headType) < height, "Socket deeper than its head");
         }
@@ -240,20 +246,20 @@ export function testAHiddenSizeResolvesWithinItsOwnPartSet()
 {
     // REV makes #10-32 screws for FRC and M3 ones for FTC: each studio's hidden Size holds one of its own set's sizes
     const parameters = ["vendor", "size", "head", "finish", "length"];
-    const ftc = resolveChoices(SCREWS, { "vendor" : FastenerVendor.REV, "size" : FastenerSize.M4, "head" : ScrewHead.SOCKET,
+    const ftc = resolveChoices(SCREWS, DROPPED_SCREWS, { "vendor" : FastenerVendor.REV, "size" : FastenerSize.M4, "head" : ScrewHead.SOCKET,
                 "finish" : ScrewFinish.STAINLESS, "length" : ScrewLength.MM_20 }, parameters);
     expectEqual(ftc.definition.size, FastenerSize.M3);
     expectEqual(ftc.definition.head, ScrewHead.HEX);
     expectEqual(ftc.made, SCREWS[FastenerVendor.REV][FastenerSize.M3][ScrewHead.HEX][ftc.definition.finish][ScrewLength.MM_20]);
-    const frc = resolveChoices(SCREWS, { "vendor" : FastenerVendor.REV, "size" : FastenerSize.NO_8_32, "head" : ScrewHead.SOCKET,
+    const frc = resolveChoices(SCREWS, DROPPED_SCREWS, { "vendor" : FastenerVendor.REV, "size" : FastenerSize.NO_8_32, "head" : ScrewHead.SOCKET,
                 "finish" : ScrewFinish.BLACK, "length" : ScrewLength.IN_0_5 }, parameters);
     expectEqual(frc.definition.size, FastenerSize.NO_10_32);
     // McMaster-Carr's e-clips come in four sizes for FRC, and one for FTC
-    const eClip = resolveChoices(RETAINERS, { "vendor" : RetainerVendor.MCMASTER, "retainerType" : RetainerType.E_CLIP,
+    const eClip = resolveChoices(RETAINERS, DROPPED_RETAINERS, { "vendor" : RetainerVendor.MCMASTER, "retainerType" : RetainerType.E_CLIP,
                 "size" : RetainerSize.MM_12 }, ["vendor", "retainerType", "size"]);
     expectEqual(eClip.definition.size, RetainerSize.MM_8);
     // Nothing of goBILDA's comes in #10-32
-    const unmade = resolveChoices(NUTS, { "vendor" : FastenerVendor.GOBILDA, "size" : FastenerSize.NO_10_32,
+    const unmade = resolveChoices(NUTS, DROPPED_NUTS, { "vendor" : FastenerVendor.GOBILDA, "size" : FastenerSize.NO_10_32,
                 "nutType" : NutType.NYLOCK, "finish" : NutFinish.ZINC_PLATED }, ["vendor", "size", "nutType", "finish"]);
     expectEqual(unmade.unmade, "size");
 }
@@ -356,4 +362,78 @@ function expectRetainerPoint(retainer is map, measured is Vector)
         }
     }
     expectMatchesModel(nearest, measured);
+}
+export function testCountersunkRivetHeadMeetsBodyAtCountersinkAngle()
+{
+    const size = RIVET_SIZES[RivetSize.IN_3_16];
+    // 120 degrees
+    expectTolerantEquals(countersunkRivetHeadHeight(size), (0.348 - 0.1875) / 2 / tan(60 * degree) * inch);
+}
+
+export function testCountersunkRivetProfileIsFlushAndClosed()
+{
+    for (var sizeId, rivet in RIVET_SIZES)
+    {
+        const length = 0.5 * inch;
+        const points = countersunkRivetProfile(rivet, length);
+        const zero = 0 * meter;
+        // Closed, from its head's top edge at the origin's plane
+        expectEqual(points[0], points[size(points) - 1]);
+        expectEqual(points[0], vector(rivet.countersunkHeadDiameter / 2, zero));
+        expectTolerantEquals(points[1], vector(rivet.diameter / 2, -countersunkRivetHeadHeight(rivet)));
+        expectTrue(isIn(vector(zero, -length), points), "It reaches its tail on the axis.");
+        // Nothing stands above the top
+        for (var point in points)
+        {
+            expectTrue(point[1] <= zero, "It stands no higher than its top.");
+        }
+    }
+}
+
+export function testShoulderScrewProfileStepsInAtItsNeck()
+{
+    for (var vendor, diameters in SHOULDER_SCREWS)
+    {
+        for (var diameterId, profiles in diameters)
+        {
+            for (var profile, threads in profiles)
+            {
+                for (var threadId, lengths in threads)
+                {
+                    for (var lengthId, screw in lengths)
+                    {
+                        expectShoulderScrew(SHOULDER_DIAMETERS[diameterId], SHOULDER_HEADS[diameterId][profile],
+                            SHOULDER_THREADS[threadId], SHOULDER_LENGTHS[lengthId], screw.threadLength);
+                    }
+                }
+            }
+        }
+    }
+}
+
+function expectShoulderScrew(diameter is ValueWithUnits, head is map, thread is map, length is ValueWithUnits,
+    threadLength is ValueWithUnits)
+{
+    const points = shoulderScrewProfile(diameter, head, thread, length, threadLength);
+    expectEqual(points[0], points[size(points) - 1]);
+    const end = indexOf(points, vector(diameter / 2, -length));
+    expectTrue(end > 0, "Its shoulder ends at its length.");
+    // The neck keeps a shoulder and thread of one diameter apart
+    expectTrue(points[end + 1][0] < min(diameter, thread.majorDiameter) / 2, "Its neck is narrower than both.");
+    expectTolerantEquals(points[end + 2][1], -length - neckLength(thread));
+    expectTrue(isIn(vector(0 * meter, -length - threadLength), points), "It reaches its tip on the axis.");
+    expectTrue(head.socketDepth < head.headHeight + length, "Its socket ends inside it.");
+}
+
+export function testDroppedPartsAreNeverAnother()
+{
+    // AndyMark's 1/4-20 socket heads are gone, which leaves it one head
+    const screw = { "vendor" : FastenerVendor.ANDYMARK, "size" : FastenerSize.QUARTER_20, "head" : ScrewHead.SOCKET,
+            "finish" : ScrewFinish.BLACK, "length" : ScrewLength.IN_1 };
+    const inputs = ["vendor", "size", "head", "finish", "length"];
+    expectEqual(try silent(resolveChoices(SCREWS, DROPPED_SCREWS, screw, inputs)), undefined);
+    expectEqual(resolveChoices(SCREWS, DROPPED_SCREWS, mergeMaps(screw, { "length" : ScrewLength.IN_0_75 }), inputs).unmade, "length");
+    expectEqual(resolveChoices(SCREWS, DROPPED_SCREWS, mergeMaps(screw, { "head" : ScrewHead.BUTTON }), inputs).made.standard.partNumber, "am-1525");
+    const clip = { "vendor" : RetainerVendor.ANDYMARK, "retainerType" : RetainerType.E_CLIP, "size" : RetainerSize.IN_3_8 };
+    expectEqual(try silent(resolveChoices(RETAINERS, DROPPED_RETAINERS, clip, ["vendor", "retainerType", "size"])), undefined);
 }

@@ -6,8 +6,8 @@
  *   `featurescripts/bushings/`): every one their FRC studios offer, from their catalogs, by what the part is and then
  *   who makes it, by vendor first, each with its studio's configuration (its record's values) and the studio's location
  *   once the set is released. Before then, a part's product has no document, and the feature declares nothing.
- * - Bearing hats are FRCDesign's bearing hats part set's (`featurescripts/bearingHats/`): WCP's retention plates, by the
- *   bearing's outer diameter and their centers, each with its studio's configuration and its sizes.
+ * - Bearing hats are FRCDesign's bearing hats part set's (`featurescripts/bearingHats/`): WCP's and TTB's, by the
+ *   vendor, the bearing's outer diameter, style and centers, each with its studio's configuration and its sizes.
  * - Screws and nuts are the fasteners part set's #10-32s, by vendor first, each with its studio's configuration. A
  *   screw's Length can be Automatic, with no length in its configuration.
  */
@@ -21,7 +21,7 @@ import { definitionFiles, modulePath } from "../../../fs/src/cli/definitions.ts"
 import { Import } from "../../../fs/src/cli/gen.ts";
 import { Enum, Node, Table, Value, inch } from "../../../fs/src/cli/tables.ts";
 import { dirname, join } from "../../../fs/src/util/path.ts";
-import { KeyMap, pyFormatG, sortedByKey } from "../../../fs/src/util/pyformat.ts";
+import { Fraction, KeyMap, pyFormatG, sortedByKey } from "../../../fs/src/util/pyformat.ts";
 import { jsonDumps } from "../../../fs/src/util/text.ts";
 
 const FEATURESCRIPTS = dirname(dirname(dirname(modulePath(import.meta.url))));
@@ -117,8 +117,10 @@ export function bearingNode(): Node {
     const columns = BEARING_SET.COLUMNS;
     const defaultValues = ["GENERIC", "FLANGED", "ROUNDED_HEX", "IN_1_2", "OD_1_125_X_0_313", "SHIELDED"];
     const defaults = Object.fromEntries(columns.map((column, index) => [column, defaultValues[index]!]));
+    // The rest lie on a face, run along a track, or need a housing of their own
+    const pressed = BEARING_SET.FRC.records.bearing!.items().filter(([, { bearing }]) => ["FLANGED", "RADIAL"].includes(bearing.type));
     return partSetNode(
-        BEARING_SET.FRC.records,
+        { bearing: new KeyMap((key: readonly string[]) => keyOf(key), pressed) },
         BEARING_SET.LOCATIONS,
         columns,
         BEARING_SET.ENUMS,
@@ -127,46 +129,84 @@ export function bearingNode(): Node {
     );
 }
 
-/** The bushings set's bushings, by vendor, bore, size, material, and dimensions. */
+/**
+ * The bushings set's bushings a shaft turns in which sit in a round bore, by vendor, type, bore, size, material, and
+ * dimensions: flanged and sleeve ones, but none with a hex or a step outside.
+ */
 export function bushingNode(): Node {
     const columns = BUSHING_SET.COLUMNS;
-    const defaults = { bore: "ROUNDED_HEX", size: "IN_1_2", material: "BRONZE", dimensions: "OD_0_75_X_0_313", vendor: "GENERIC" };
+    const pressed = BUSHING_SET.RECORDS.bushing!.items().filter(([, { bushing }]) => {
+        const { isHex, step } = bushing.dimensions;
+        return ["FLANGED", "SLEEVE"].includes(bushing.type) && !isHex && step === undefined;
+    });
+    const defaults = { type: "FLANGED", bore: "ROUNDED_HEX", size: "IN_1_2", material: "BRONZE", dimensions: "OD_0_75_X_0_313", vendor: "GENERIC" };
     return partSetNode(
-        BUSHING_SET.RECORDS,
+        { bushing: new KeyMap((key: readonly string[]) => keyOf(key), pressed) },
         BUSHING_SET.LOCATIONS,
         columns,
         BUSHING_SET.ENUMS,
-        ["vendor", "bore", "size", "material", "dimensions"],
+        ["vendor", "type", "bore", "size", "material", "dimensions"],
         defaults
     );
 }
 
 /**
- * The hats set's hats by the bearing's outer diameter and their centers ("1.125 in", "2 in"), for Robot bearing
- * retention: each its product, the bearing's outer diameter, its centers, and the sizes a screw through it needs.
+ * The hats set's retention plates by vendor, then the bearing's outer diameter ("1.125 in"), style and centers, for
+ * Robot bearing retention: each its product, the bearing's outer diameter, where its two screws go along X from the
+ * bore, and the sizes a screw through it needs.
  */
 export function hatNode(): Node {
     const location = HAT_SET.LOCATIONS.bearingHat;
-    const shape = HAT_SET.SHAPE;
-    const hats = new Map<string, Value[]>();
-    for (const record of HAT_SET.RECORDS.bearingHat!.values()) {
+    type Tree = Map<string, Tree | Value>;
+    const tree: Tree = new Map();
+    for (const [[vendor, type, style, , centers], record] of HAT_SET.RECORDS.bearingHat!.items()) {
+        // A mount plate is what a bearing presses into, not what holds it at a bore's edge
+        if (type !== "RETENTION") continue;
         const hat = record.hat;
-        const bore = `${pyFormatG(hat.outerDiameter)} in`;
-        if (!hats.has(bore)) hats.set(bore, []);
-        hats.get(bore)!.push(
-            new Value(`${pyFormatG(HAT_SET.CENTERS[hat.centers]!)} in`, {
+        const path = [
+            HAT_SET.BearingHatVendor.names![vendor!]!,
+            `${pyFormatG(hat.outerDiameter)} in`,
+            HAT_SET.BearingHatStyle.names![style!]!
+        ];
+        let level = tree;
+        for (const name of path) {
+            if (!level.has(name)) level.set(name, new Map());
+            level = level.get(name) as Tree;
+        }
+        const [near, far] = hat.holes.filter((hole) => hole.screw);
+        level.set(
+            HAT_SET.BearingHatCenters.names![centers!]!,
+            new Value(HAT_SET.BearingHatCenters.names![centers!]!, {
                 product: product(location, record.values, hat.name),
                 outerDiameter: inch(hat.outerDiameter),
-                centers: inch(HAT_SET.CENTERS[hat.centers]!),
-                thickness: inch(shape.thickness),
-                holeDiameter: inch(shape.holeDiameter)
+                holeNear: inch(near!.x),
+                holeFar: inch(far!.x),
+                thickness: inch(hat.shape.thickness),
+                holeDiameter: inch(hat.shape.holeDiameter)
             })
         );
     }
-    return new Node(
-        "bore",
-        [...hats].map(([bore, centers]) => new Value(bore, {}, new Node("centers", centers)))
-    );
+    const levels: [string, string, string][] = [
+        ["vendor", "Vendor", "WCP"],
+        ["bore", "Bore", "1.125 in"],
+        ["style", "Style", "Center"],
+        ["centers", "Center to center", "2 in"]
+    ];
+    // A level with one option is left out: its option's choices go straight to the level above
+    const entry = (option: string, child: Tree | Value, depth: number): Value => {
+        if (child instanceof Value) return new Value(option, child.values);
+        if (child.size === 1) return entry(option, [...child.values()][0]!, depth + 1);
+        return new Value(option, {}, node(child, depth));
+    };
+    const node = (level: Tree, depth: number): Node => {
+        const [name, displayName, preferred] = levels[depth]!;
+        return new Node(
+            name,
+            [...level].map(([option, child]) => entry(option, child, depth + 1)),
+            { displayName, ...(level.has(preferred) ? { default: preferred } : {}) }
+        );
+    };
+    return node(tree, 0);
 }
 
 // Where FRCDesign's fasteners part set released its studios, for the screws and nuts Robot bearing retention declares
@@ -210,10 +250,13 @@ function levelsNode(keys: Key[], depth: number, levels: [string, string, Enum][]
 
 /**
  * The fasteners set's #10-32 screws, by vendor, head and finish, then Automatic (no length, for Auto Assembly to
- * choose) or a length each is made in. Each is its product: the Screw studio, in its record's configuration.
+ * choose) or a length each is made in. Each is its product (the Screw studio, in its record's configuration), and its
+ * sizes, to draw it by.
  */
 export function screwNode(): Node {
-    const made = FASTENER_SET.SCREW_RECORDS.items().filter(([key]) => key[1] === SCREW_SIZE && !key[5]);
+    const made = FASTENER_SET.SCREW_RECORDS.items().filter(
+        ([key]) => key[1] === SCREW_SIZE && !key[5] && !FASTENER_SET.SPECIALTY_HEADS.has(key[2] as string)
+    );
     const location = studio("screw");
     const records = new KeyMap<Key, fastenerSet.Record>(
         keyOf,
@@ -238,14 +281,26 @@ export function screwNode(): Node {
     const lengths = (under: Key[]): Node => {
         const sorted = sortedByKey(under, (key) => [FASTENER_SET.ScrewLength.values.indexOf(key[3] as string)]);
         const first = records.get(sorted[0]!)!;
+        const head = FASTENER_SET.HEADS[SCREW_SIZE]![under[0]![1] as string]!;
+        const sizes = {
+            headDiameter: inch(head.diameter),
+            headHeight: inch(head.height),
+            ...(head.countersunk ? { countersunk: "true" } : {})
+        };
+        // #10-32s are made in inch lengths alone
+        const inchLengths = FASTENER_SET.LENGTHS.filter((each) => each instanceof Fraction);
+        const lengthOf = new Map(inchLengths.map((each) => [FASTENER_SET.lengthId(each), each.toNumber()]));
         const values = [
             new Value("Automatic", {
-                product: product(location, configuration(sorted[0]!, false), first.name.replace(/ x \S+ in/g, ""))
+                product: product(location, configuration(sorted[0]!, false), first.name.replace(/ x \S+ in/g, "")),
+                ...sizes
             }),
             ...sorted.map(
                 (key) =>
                     new Value(FASTENER_SET.ScrewLength.names![key[3] as string]!, {
-                        product: product(location, configuration(key, true), records.get(key)!.name)
+                        product: product(location, configuration(key, true), records.get(key)!.name),
+                        ...sizes,
+                        length: inch(lengthOf.get(key[3] as string)!)
                     })
             )
         ];
@@ -270,8 +325,8 @@ export function screwNode(): Node {
 }
 
 /**
- * The fasteners set's #10-32 nuts, by vendor, type and finish. Each is its product: the Nut studio, in its record's
- * configuration.
+ * The fasteners set's #10-32 nuts, by vendor, type and finish. Each is its product (the Nut studio, in its record's
+ * configuration), and its sizes, to draw it by.
  */
 export function nutNode(): Node {
     const records = new KeyMap<Key, fastenerSet.Record>(
@@ -286,7 +341,13 @@ export function nutNode(): Node {
         const [vendor, type, finish] = keys[0] as string[];
         // Every input, as a screw's
         const configuration = { vendor: vendor!, size: SCREW_SIZE, type: type!, finish: finish! };
-        return { product: product(location, configuration, records.get(keys[0]!)!.name) };
+        const nut = FASTENER_SET.nutDimensions(vendor!, SCREW_SIZE, type!);
+        return {
+            product: product(location, configuration, records.get(keys[0]!)!.name),
+            acrossFlats: inch(FASTENER_SET.measure(nut.acrossFlats)),
+            height: inch(FASTENER_SET.measure(nut.height)),
+            sides: type === "SQUARE" ? "4" : "6"
+        };
     };
 
     const level = (keys: Key[], depth: number, levels: [string, string, Enum][]): Node => {
@@ -305,11 +366,14 @@ export function nutNode(): Node {
     };
 
     const node = level(records.keys(), 0, [
-        ["vendor", "Nut vendor", FASTENER_SET.FastenerVendor],
-        ["type", "Nut", FASTENER_SET.NutType],
-        ["finish", "Nut finish", FASTENER_SET.NutFinish]
+        ["vendor", "Vendor", FASTENER_SET.FastenerVendor],
+        ["type", "Type", FASTENER_SET.NutType],
+        ["finish", "Finish", FASTENER_SET.NutFinish]
     ]);
-    if (node.name === "type") node.default = FASTENER_SET.NutType.names!.NYLOCK!;
+    node.default = FASTENER_SET.FastenerVendor.names!.MCMASTER!;
+    for (const value of node.entries) {
+        if (value.next?.name === "type") value.next.default = FASTENER_SET.NutType.names!.NYLOCK!;
+    }
     return node;
 }
 

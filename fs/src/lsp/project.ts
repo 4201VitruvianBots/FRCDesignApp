@@ -29,6 +29,7 @@ import {
     bisectLeft,
     pushTo
 } from "./symbol-index.ts";
+import { wordingProblems } from "./wording.ts";
 import { getCloseMatches } from "../util/difflib.ts";
 import type { Files } from "../util/files.ts";
 import { basename, comparePaths, isInside, join, relativeTo } from "../util/path.ts";
@@ -42,7 +43,7 @@ const FEATURE_TYPES: NodeTypes = new Set(["FeatureDeclaration"]);
 const IMPLICIT_NAMES = new Set(["silent"]);
 // Kinds of top-level declarations which can't share a name with anything else; functions,
 // predicates, and operators can be overloaded
-const UNIQUE_KINDS = new Set(["variable", "enum", "type"]);
+const UNIQUE_KINDS = new Set(["variable", "feature", "enum", "type"]);
 const STD_UNIQUE_KINDS = new Set(["constant", "enum", "type", "unit"]);
 // Annotation keys whose values name a function (in the file, or one it imports) by its name
 const FUNCTION_ANNOTATION_KEYS = new Set(["Manipulator Change Function", "Editing Logic Function"]);
@@ -100,7 +101,7 @@ export const PARAMETER_PREDICATES: Record<string, string> = {
     isButton: "button"
 };
 
-export type Severity = "error" | "warning";
+export type Severity = "error" | "warning" | "info";
 
 export class Problem {
     constructor(
@@ -198,7 +199,9 @@ export class Project {
         /** A copy of the std library's source (see `fs pull-std`), if there is one */
         public stdDir: string | null = null,
         /** The folders holding scripts Onshape evaluates (see `Module.script`) */
-        public scriptDirs: string[] = []
+        public scriptDirs: string[] = [],
+        /** The folders holding part sets' FeatureScript (see `isPart`) */
+        public partDirs: string[] = []
     ) {}
 
     /** Whether path is in the project's copy of std. */
@@ -241,6 +244,15 @@ export class Project {
         const codeDir = this.resolvePath(this.codeDir);
         const resolved = this.resolvePath(path);
         return resolved === codeDir || isInside(codeDir, resolved);
+    }
+
+    /**
+     * Whether path is a part set's, whose messages aren't checked or listed: its configuration is meant to offer only
+     * what builds, so that nobody sees one.
+     */
+    isPart(path: string): boolean {
+        const resolved = this.resolvePath(path);
+        return this.partDirs.some((folder) => isInside(this.resolvePath(folder), resolved));
     }
 
     /** Whether path is a script Onshape evaluates: a `.fs` file in a scripts folder. */
@@ -908,6 +920,7 @@ export class Project {
         problems.push(...duplicateSymbolProblems(module, providers));
         problems.push(...duplicateOverloadProblems(module, providers));
         problems.push(...booleanComparisonProblems(module));
+        problems.push(...chainedTernaryProblems(module));
         problems.push(...boundDefaultProblems(module));
         problems.push(...smallConstantProblems(module));
         problems.push(...keywordKeyProblems(module));
@@ -935,6 +948,7 @@ export class Project {
         problems.push(...this.tolerantParameterProblems(module));
         problems.push(...this.nestedPredicateProblems(module, providers));
         problems.push(...parameterFieldProblems(module, this.preconditionPredicates()));
+        problems.push(...wordingProblems(this, module));
         for (const usage of this.usages([module])) {
             if (!usage.exported && usage.unused) {
                 const token = usage.declaration.token;
@@ -1413,12 +1427,23 @@ export class Project {
                 }
             }
             if (nameToken === null) continue;
+            const parameters = new Set(this.featureParameters(module, feature).map((parameter) => parameter.name));
             const does: Record<string, boolean> = {
                 "Auto Assembly": this.declaresParts(module),
-                Simplification: this.featureParameters(module, feature).some(
-                    (parameter) => parameter.name === "allowSimplification"
-                )
+                Simplification: parameters.has("allowSimplification")
             };
+            if (does["Auto Assembly"] && !parameters.has("showPreview")) {
+                problems.push(
+                    new Problem(
+                        nameToken.offset,
+                        nameToken.end,
+                        "error",
+                        "The feature declares parts, so its precondition needs Show preview (showPreviewPredicate, from " +
+                            "core/autoAssembly.fs).",
+                        "support-annotation"
+                    )
+                );
+            }
             for (const [annotationKey, [lacks, has]] of Object.entries(SUPPORT_ANNOTATION_KEYS)) {
                 const value = values.get(annotationKey);
                 const said = value !== undefined && value.value === "true";
@@ -3306,17 +3331,23 @@ function annotationAsciiProblems(module: Module): Problem[] {
     return problems;
 }
 
+/** Whether a problem is one of wording.ts's, which are for the user to judge. */
+export function isWording(code: string): boolean {
+    return code.startsWith("wording-");
+}
+
 const IGNORE = /\/\/\s*fs check: ignore ([\w, -]+)/;
 
 /**
  * Whether a problem is ignored by a comment on its line, or alone on the line before it:
- * `// fs check: ignore keyword-key` (codes separated by commas), with why.
+ * `// fs check: ignore keyword-key` (codes separated by commas), with why. `wording` is every `wording-` code.
  */
 export function isIgnored(module: Module, problem: Problem): boolean {
     const line = module.position(problem.start)[0];
     for (const text of [module.lineText(line), module.lineText(line - 1)]) {
         const match = IGNORE.exec(text);
-        if (match && match[1]!.split(",").map((code) => code.trim()).includes(problem.code)) return true;
+        const codes = match?.[1]!.split(",").map((code) => code.trim()) ?? [];
+        if (codes.includes(problem.code) || (codes.includes("wording") && isWording(problem.code))) return true;
     }
     return false;
 }
@@ -3506,6 +3537,41 @@ function booleanComparisonProblems(module: Module): Problem[] {
             }
         }
     });
+    return problems;
+}
+
+/** A ternary in another's `:` branch without parentheses: Onshape reads `a ? b : c ? d : e` as `(a ? b : c) ? d : e`. */
+function chainedTernaryProblems(module: Module): Problem[] {
+    const problems: Problem[] = [];
+    // Per bracket depth: the ternaries awaiting their `:`, and whether one has ended in the current expression
+    const levels = [{ open: 0, ended: false }];
+    for (const token of module.index.tokens) {
+        const level = levels[levels.length - 1]!;
+        if (token.value === "(" || token.value === "[" || token.value === "{" || token.value === "?[") {
+            levels.push({ open: 0, ended: false });
+        } else if (token.value === ")" || token.value === "]" || token.value === "}") {
+            if (levels.length > 1) levels.pop();
+        } else if (token.value === "," || token.value === ";") {
+            level.open = 0;
+            level.ended = false;
+        } else if (token.value === "?") {
+            if (level.ended) {
+                problems.push(
+                    new Problem(
+                        token.offset,
+                        token.end,
+                        "error",
+                        "Onshape reads a ? b : c ? d : e as (a ? b : c) ? d : e; parenthesize the second ternary.",
+                        "chained-ternary"
+                    )
+                );
+            }
+            level.open++;
+        } else if (token.value === ":" && level.open) {
+            level.open--;
+            level.ended = level.open === 0;
+        }
+    }
     return problems;
 }
 

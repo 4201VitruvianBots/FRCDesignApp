@@ -1,4 +1,5 @@
 import {
+    type AnySQLiteColumn,
     sqliteTable,
     text,
     integer,
@@ -11,7 +12,6 @@ import { ElementType } from "../lib/onshape/element-type";
 import { FastenInfo } from "../features/library/insertables/fasten";
 import { DEFAULT_LIBRARY, LibraryId } from "../features/library/library-id";
 import type { AdminTeamMember } from "../features/admin-team/contract";
-import type { GeneratedFeature } from "../features/generated-parts/manifest";
 import { Vendor } from "../features/library/vendors";
 import {
     ConfigurationParameter,
@@ -20,6 +20,21 @@ import {
     PartMetadata
 } from "../features/configurations/contract";
 import { BuildIssue, knownBuildIssues } from "../features/build-checker/issues";
+import type {
+    ReleaseKind,
+    ReleaseTrackName,
+    StoredRelease
+} from "../features/releases/record";
+import type { StudioRecord } from "../../../fs/src/cli/release-record.ts";
+import { featureScripts } from "../features/featurescripts/schema";
+import {
+    GenericVendorPolicy,
+    OrganizationKind,
+    Program,
+    type OrganizationMember,
+    type TeamColor,
+    TeamRole
+} from "../features/teams/contract";
 
 /** A JSON column whose stored rows may predate its current shape. */
 function upgradedJson<T>(upgrade: (stored: T) => T) {
@@ -101,71 +116,104 @@ export const groups = sqliteTable(
             .notNull()
             .default(false),
         sortOrder: integer("sort_order").notNull().default(0),
+        // Set by an admin: the document's folders divide the group.
+        showFolders: integer("show_folders", { mode: "boolean" })
+            .notNull()
+            .default(false),
+        // Whether a load has stored its insertables' folders, which a group shown by folder needs.
+        foldersLoaded: integer("folders_loaded", { mode: "boolean" })
+            .notNull()
+            .default(false),
         ...thumbnailUrls(),
         buildIssues: buildIssues(),
         lastLoadedAt: lastLoadedAt(),
         // When a webhook last reported a version not yet loaded; null when none is held.
-        heldAt: integer("held_at", { mode: "timestamp_ms" })
+        heldAt: integer("held_at", { mode: "timestamp_ms" }),
+        // A Preview's group of a contributor's document: it shows their pushed part sets, and is never loaded.
+        isContributor: integer("is_contributor", { mode: "boolean" })
+            .notNull()
+            .default(false)
     },
     (t) => [unique().on(t.documentId, t.libraryId)]
 );
 
-export const insertables = sqliteTable("insertables", {
-    id: text("id")
-        .primaryKey()
-        .$defaultFn(() => crypto.randomUUID()),
-    elementId: text("element_id").notNull(),
-    // The group this insertable belongs to (its primary parent).
-    groupId: text("group_id")
-        .notNull()
-        .references(() => groups.id, { onDelete: "cascade" }),
-    // The Onshape document the element lives in (kept for Onshape API calls).
-    documentId: text("document_id").notNull(),
-    libraryId: libraryId().references(() => libraries.id),
-    name: text("name").notNull(),
-    elementType: text("element_type").notNull().$type<ElementType>(),
-    microversionId: text("microversion_id").notNull(),
-    isVisible: integer("is_visible", { mode: "boolean" })
-        .notNull()
-        .default(false),
-    isOpenComposite: integer("is_open_composite", { mode: "boolean" })
-        .notNull()
-        .default(false),
-    // Set by an admin; kept across reloads.
-    fastenDisabled: integer("fasten_disabled", { mode: "boolean" })
-        .notNull()
-        .default(false),
-    // Set by an admin; kept across reloads.
-    indexConfigurations: integer("index_configurations", { mode: "boolean" })
-        .notNull()
-        .default(false),
-    // Set by an admin; kept across reloads.
-    excludedParameterIds: text("excluded_parameter_ids", { mode: "json" })
-        .$type<string[]>()
-        .notNull()
-        .default([]),
-    versionId: text("version_id").notNull(),
-    versionCreatedAt: versionCreatedAt(),
-    sortOrder: integer("sort_order").notNull().default(0),
-    vendors: text("vendors", { mode: "json" })
-        .$type<Vendor[]>()
-        .notNull()
-        .default([]),
-    ...thumbnailUrls(),
-    fastenInfo: text("fasten_info", {
-        mode: "json"
-    }).$type<FastenInfo | null>(),
-    // Null until probed; a configurable insertable left unindexed never is.
-    partMetadata: text("part_metadata", {
-        mode: "json"
-    }).$type<PartMetadata | null>(),
-    // A Part Studio `fs` generates, whose records come from its manifest
-    isGenerated: integer("is_generated", { mode: "boolean" })
-        .notNull()
-        .default(false),
-    buildIssues: buildIssues(),
-    lastLoadedAt: lastLoadedAt()
-});
+export const insertables = sqliteTable(
+    "insertables",
+    {
+        id: text("id")
+            .primaryKey()
+            .$defaultFn(() => crypto.randomUUID()),
+        elementId: text("element_id").notNull(),
+        // The group this insertable belongs to (its primary parent).
+        groupId: text("group_id")
+            .notNull()
+            .references(() => groups.id, { onDelete: "cascade" }),
+        // The Onshape document the element lives in (kept for Onshape API calls).
+        documentId: text("document_id").notNull(),
+        libraryId: libraryId().references(() => libraries.id),
+        name: text("name").notNull(),
+        elementType: text("element_type").notNull().$type<ElementType>(),
+        microversionId: text("microversion_id").notNull(),
+        isVisible: integer("is_visible", { mode: "boolean" })
+            .notNull()
+            .default(false),
+        isOpenComposite: integer("is_open_composite", { mode: "boolean" })
+            .notNull()
+            .default(false),
+        // Set by an admin; kept across reloads.
+        fastenDisabled: integer("fasten_disabled", { mode: "boolean" })
+            .notNull()
+            .default(false),
+        // Set by an admin; kept across reloads.
+        indexConfigurations: integer("index_configurations", {
+            mode: "boolean"
+        })
+            .notNull()
+            .default(false),
+        // Set by an admin; kept across reloads.
+        excludedParameterIds: text("excluded_parameter_ids", { mode: "json" })
+            .$type<string[]>()
+            .notNull()
+            .default([]),
+        versionId: text("version_id").notNull(),
+        versionCreatedAt: versionCreatedAt(),
+        sortOrder: integer("sort_order").notNull().default(0),
+        // The outermost folder holding its tab; null at the document's top level.
+        folder: text("folder"),
+        vendors: text("vendors", { mode: "json" })
+            .$type<Vendor[]>()
+            .notNull()
+            .default([]),
+        ...thumbnailUrls(),
+        fastenInfo: text("fasten_info", {
+            mode: "json"
+        }).$type<FastenInfo | null>(),
+        // Null until probed; a configurable insertable left unindexed never is.
+        partMetadata: text("part_metadata", {
+            mode: "json"
+        }).$type<PartMetadata | null>(),
+        // Set by an admin; kept across reloads, and cleared with the FeatureScript it names.
+        suggestedFeatureScriptId: text("suggested_featurescript_id").references(
+            () => featureScripts.id,
+            { onDelete: "set null" }
+        ),
+        // The part an admin replaced it with, which hides it; its row then outlives its tab.
+        replacedById: text("replaced_by_id").references(
+            (): AnySQLiteColumn => insertables.id,
+            { onDelete: "set null" }
+        ),
+        // The part set and studio a Part Studio `fs` generates is; null for one modeled by hand
+        partSet: text("part_set"),
+        studioKey: text("studio_key"),
+        buildIssues: buildIssues(),
+        lastLoadedAt: lastLoadedAt()
+    },
+    (t) => [
+        unique().on(t.groupId, t.partSet, t.studioKey),
+        // Deleting a part would otherwise scan every other for ones it replaced.
+        index("insertables_replaced_by_idx").on(t.replacedById)
+    ]
+);
 
 // Its own table because `parameters` and `records` are large and would slow
 // every scan of `insertables`.
@@ -182,43 +230,56 @@ export const configurations = sqliteTable("configurations", {
 });
 
 /**
- * A generated set's released manifest less its studios, as the last load of
- * the group releasing it read it: what Auto Assembly sizes fasteners by. The
- * studios themselves are the group's insertables.
+ * The last release record of each kind, name and track this environment was
+ * sent, less a part set's studios and render source. A part set's `frontend`
+ * is its frontend document, which the groups it's placed in load.
  */
-export const generatedSets = sqliteTable(
-    "generated_sets",
+export const releases = sqliteTable(
+    "releases",
     {
-        libraryId: libraryId().references(() => libraries.id),
-        // As the manifest's tab names it, `fasteners`
-        set: text("set").notNull(),
-        groupId: text("group_id")
-            .notNull()
-            .references(() => groups.id, { onDelete: "cascade" }),
-        // Each studio's tab, feature and mate connector's id, by its key
-        features: text("features", { mode: "json" })
-            .$type<Record<string, GeneratedFeature>>()
+        kind: text("kind").notNull().$type<ReleaseKind>(),
+        // A part set's name in fs.toml, or a FeatureScript's `frontendElementId`
+        name: text("name").notNull(),
+        track: text("track").notNull().$type<ReleaseTrackName>(),
+        frontend: text("frontend"),
+        record: text("record", { mode: "json" })
+            .$type<StoredRelease>()
             .notNull(),
-        // Checked against its set's schema where it's read
-        catalog: text("catalog", { mode: "json" }).$type<unknown>().notNull()
+        storedAt: integer("stored_at", { mode: "timestamp_ms" }).notNull()
     },
-    (t) => [primaryKey({ columns: [t.libraryId, t.set] })]
+    (t) => [
+        primaryKey({ columns: [t.kind, t.name, t.track] }),
+        index("releases_frontend_idx").on(t.frontend)
+    ]
+);
+
+/** Each studio of a part set's stored release, as its record holds it. */
+export const releaseStudios = sqliteTable(
+    "release_studios",
+    {
+        set: text("set").notNull(),
+        track: text("track").notNull().$type<ReleaseTrackName>(),
+        studioKey: text("studio_key").notNull(),
+        studio: text("studio", { mode: "json" }).$type<StudioRecord>().notNull()
+    },
+    (t) => [primaryKey({ columns: [t.set, t.track, t.studioKey] })]
 );
 
 export const users = sqliteTable("users", {
     id: text("id").primaryKey(),
     // Unused, but SQLite can't drop a column in a foreign key, and D1 won't
-    // rebuild the table while favorites reference it.
+    // rebuild the table while saved parts reference it.
     libraryId: libraryId()
         .default(DEFAULT_LIBRARY)
         .references(() => libraries.id),
-    // When they were first seen: their first tracked event, or first favorite.
+    // When they were first seen: their first tracked event, or first saved part.
     // Null for a row older than the column that no analytics rollup names.
     createdAt: integer("created_at", { mode: "timestamp_ms" })
 });
 
-export const favorites = sqliteTable(
-    "favorites",
+/** A part a user saved, under a name of their choosing; a part can be saved any number of times. */
+export const savedParts = sqliteTable(
+    "saved_parts",
     {
         id: text("id")
             .primaryKey()
@@ -230,8 +291,9 @@ export const favorites = sqliteTable(
         insertableId: text("insertable_id")
             .notNull()
             .references(() => insertables.id, { onDelete: "cascade" }),
+        name: text("name").notNull(),
         // Null for an insertable with nothing to configure.
-        defaultSelection: text("default_selection", {
+        selection: text("selection", {
             mode: "json"
         }).$type<PartialSelection | null>(),
         sortOrder: integer("sort_order").notNull().default(0),
@@ -239,9 +301,9 @@ export const favorites = sqliteTable(
         createdAt: integer("created_at", { mode: "timestamp_ms" })
     },
     (t) => [
-        unique().on(t.userId, t.libraryId, t.insertableId),
-        // Counting a part's favorites would otherwise scan every favorite.
-        index("favorites_insertable_idx").on(t.insertableId)
+        index("saved_parts_user_library_idx").on(t.userId, t.libraryId),
+        // Counting a part's saves would otherwise scan every saved part.
+        index("saved_parts_insertable_idx").on(t.insertableId)
     ]
 );
 
@@ -277,9 +339,7 @@ export const recentInserts = sqliteTable(
 export enum WebhookSubject {
     DOCUMENT = "document",
     /** A library's admin team, heard about through its company. */
-    TEAM = "team",
-    /** The FeatureScripts frontend document, for its new versions. */
-    FEATURESCRIPTS = "featurescripts"
+    TEAM = "team"
 }
 
 /**
@@ -296,4 +356,175 @@ export const onshapeWebhooks = sqliteTable(
         token: text("token").notNull().unique()
     },
     (t) => [primaryKey({ columns: [t.subject, t.subjectId] })]
+);
+
+/** FIRST's list of teams, refreshed weekly; a team FIRST stops listing keeps its row. */
+export const firstTeams = sqliteTable(
+    "first_teams",
+    {
+        program: text("program").$type<Program>().notNull(),
+        number: integer("number").notNull(),
+        name: text("name").notNull(),
+        city: text("city"),
+        stateProvince: text("state_province"),
+        country: text("country"),
+        rookieYear: integer("rookie_year"),
+        // The latest season FIRST listed it in, as FIRST numbers seasons.
+        lastSeason: integer("last_season").notNull()
+    },
+    (t) => [primaryKey({ columns: [t.program, t.number] })]
+);
+
+/** A registered team. Unverified, so several may claim one FIRST number. */
+export const teams = sqliteTable(
+    "teams",
+    {
+        id: text("id")
+            .primaryKey()
+            .$defaultFn(() => crypto.randomUUID()),
+        program: text("program").$type<Program>().notNull(),
+        number: integer("number").notNull(),
+        membersEditFavorites: integer("members_edit_favorites", {
+            mode: "boolean"
+        })
+            .notNull()
+            .default(false),
+        vendorRanking: text("vendor_ranking", { mode: "json" })
+            .$type<Vendor[]>()
+            .notNull()
+            .default([]),
+        colors: text("colors", { mode: "json" })
+            .$type<TeamColor[]>()
+            .notNull()
+            .default([]),
+        genericVendor: text("generic_vendor")
+            .$type<GenericVendorPolicy>()
+            .notNull()
+            .default(GenericVendorPolicy.ANY),
+        // An Onshape team whose members are the team's admins; null for its organizations' admins.
+        adminTeamId: text("admin_team_id"),
+        adminTeamName: text("admin_team_name"),
+        // The admin team's members as last synced.
+        adminTeamMembers: text("admin_team_members", { mode: "json" })
+            .$type<string[]>()
+            .notNull()
+            .default([]),
+        registeredAt: integer("registered_at", {
+            mode: "timestamp_ms"
+        }).notNull(),
+        registeredBy: text("registered_by").notNull()
+    },
+    (t) => [index("teams_first_idx").on(t.program, t.number)]
+);
+
+/**
+ * An Onshape company registered to a team: every editor of its documents
+ * joins, or only the members of one Onshape team in it (`subteam_id`).
+ */
+export const teamOrganizations = sqliteTable(
+    "team_organizations",
+    {
+        id: text("id")
+            .primaryKey()
+            .$defaultFn(() => crypto.randomUUID()),
+        teamId: text("team_id")
+            .notNull()
+            .references(() => teams.id, { onDelete: "cascade" }),
+        companyId: text("company_id").notNull(),
+        kind: text("kind").$type<OrganizationKind>().notNull(),
+        // As Onshape named it at registration.
+        name: text("name").notNull(),
+        // Empty for everyone in the organization: SQLite's unique lets nulls repeat.
+        subteamId: text("subteam_id").notNull().default(""),
+        // Its roster as last synced from Onshape: the subteam's members, or the company's people.
+        members: text("members", { mode: "json" })
+            .$type<OrganizationMember[]>()
+            .notNull()
+            .default([]),
+        // When `members` was last read from Onshape; a company admin's launch syncs it a day on.
+        syncedAt: integer("synced_at", { mode: "timestamp_ms" }).notNull(),
+        registeredAt: integer("registered_at", {
+            mode: "timestamp_ms"
+        }).notNull(),
+        registeredBy: text("registered_by").notNull()
+    },
+    (t) => [
+        // An organization's editors, or a subteam, join one team.
+        unique().on(t.companyId, t.subteamId),
+        unique().on(t.teamId, t.companyId)
+    ]
+);
+
+export const teamMembers = sqliteTable(
+    "team_members",
+    {
+        teamId: text("team_id")
+            .notNull()
+            .references(() => teams.id, { onDelete: "cascade" }),
+        userId: text("user_id").notNull(),
+        // Synced from Onshape: the union of its organizations' rosters, and its admin team.
+        role: text("role").$type<TeamRole>().notNull(),
+        joinedAt: integer("joined_at", { mode: "timestamp_ms" }).notNull(),
+        // Their latest launch from one of its organizations' documents, or when they joined; orders their teams.
+        lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }).notNull()
+    },
+    (t) => [
+        primaryKey({ columns: [t.teamId, t.userId] }),
+        index("team_members_user_idx").on(t.userId)
+    ]
+);
+
+/** A team's favorites: a user's favorite's shape, owned by the team. */
+export const teamFavorites = sqliteTable(
+    "team_favorites",
+    {
+        id: text("id")
+            .primaryKey()
+            .$defaultFn(() => crypto.randomUUID()),
+        teamId: text("team_id")
+            .notNull()
+            .references(() => teams.id, { onDelete: "cascade" }),
+        libraryId: libraryId().references(() => libraries.id),
+        insertableId: text("insertable_id")
+            .notNull()
+            .references(() => insertables.id, { onDelete: "cascade" }),
+        defaultSelection: text("default_selection", {
+            mode: "json"
+        }).$type<PartialSelection | null>(),
+        sortOrder: integer("sort_order").notNull().default(0),
+        createdBy: text("created_by").notNull(),
+        createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
+    },
+    (t) => [unique().on(t.teamId, t.libraryId, t.insertableId)]
+);
+
+/** What a team's members inserted in its context, one row per configuration. */
+export const teamRecentInserts = sqliteTable(
+    "team_recent_inserts",
+    {
+        id: text("id")
+            .primaryKey()
+            .$defaultFn(() => crypto.randomUUID()),
+        teamId: text("team_id")
+            .notNull()
+            .references(() => teams.id, { onDelete: "cascade" }),
+        libraryId: libraryId().references(() => libraries.id),
+        insertableId: text("insertable_id")
+            .notNull()
+            .references(() => insertables.id, { onDelete: "cascade" }),
+        selection: text("selection", { mode: "json" })
+            .$type<PartialSelection>()
+            .notNull(),
+        // Who inserted it last.
+        userId: text("user_id").notNull(),
+        insertedAt: integer("inserted_at", { mode: "timestamp_ms" }).notNull()
+    },
+    (t) => [
+        unique().on(t.teamId, t.insertableId, t.selection),
+        index("team_recent_inserts_team_library_idx").on(
+            t.teamId,
+            t.libraryId,
+            t.insertedAt
+        )
+    ]
 );

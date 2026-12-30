@@ -1,3 +1,4 @@
+import { getDistributions } from "./distribution-queries";
 import { HttpStatus } from "http-status-ts";
 import { internalError } from "../../lib/api-error";
 import { CachePolicy, cacheMiddleware } from "../../lib/cache";
@@ -12,6 +13,7 @@ import type {
     FeatureScriptUsageOut,
     InsertableReportOut,
     LibraryHealthCounts,
+    DistributionsOut,
     OverviewUsageOut,
     LibrarySummaryOut,
     PartUsageOut,
@@ -25,7 +27,7 @@ import { toElementPath } from "../../lib/onshape/path";
 import { getHealthCounts } from "./health";
 import { buildParameterUsage } from "./parameter-usage";
 import {
-    countPartFavorites,
+    countPartSavers,
     countPartUsers,
     getConfigurationCounts,
     getPartInsertable,
@@ -161,6 +163,12 @@ analyticsRoutes.get(
     }
 );
 
+/** GET /api/analytics/overview/distributions — all time. */
+analyticsRoutes.get("/analytics/overview/distributions", async (c) => {
+    const db = getDb(c.env.DB);
+    return c.json((await getDistributions(db)) satisfies DistributionsOut);
+});
+
 /** GET /api/analytics/overview/health — every library's together, standing now. */
 analyticsRoutes.get("/analytics/overview/health", async (c) => {
     const db = getDb(c.env.DB);
@@ -265,14 +273,14 @@ analyticsRoutes.get(
             valueRows,
             uniqueUsers,
             targetRows,
-            favoriteCount
+            saverCount
         ] = await Promise.all([
             getPartStats(db, libraryId, elementId),
             getPartInsertable(db, libraryId, elementId),
             getConfigurationCounts(db, libraryId, range, elementId),
             countPartUsers(db, libraryId, elementId, range),
             sumPartTargets(db, libraryId, elementId, range),
-            countPartFavorites(db, libraryId, elementId)
+            countPartSavers(db, libraryId, elementId)
         ]);
 
         const targets = toTargets(targetRows);
@@ -308,8 +316,13 @@ analyticsRoutes.get(
                 windowEnd
             ),
             uniqueUsers: uniqueUsers?.value ?? 0,
-            favorites: favoriteCount?.value ?? 0,
+            savers: saverCount?.value ?? 0,
             targets,
+            isGenerated: insertable.partSet !== null,
+            listUses: targetRows.reduce(
+                (total, row) => total + Number(row.listTotal ?? 0),
+                0
+            ),
             parameters: buildParameterUsage(parameters, valueRows)
         };
         return c.json(out);

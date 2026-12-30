@@ -41,9 +41,10 @@ import {
 } from "./schema";
 import {
     trackAppOpen,
-    trackDefaultSelection,
+    trackSavedSelection,
     trackDownload,
     trackFeatureAdd,
+    trackFrcShaperClick,
     trackInsert,
     trackReport,
     trackVersionRun,
@@ -83,13 +84,15 @@ function fakeContext(userId = TEST_USER_ID): AppContext {
 
 function insertEvent(overrides: Partial<InsertEvent> = {}): InsertEvent {
     return {
+        targetDocumentId: "doc-target",
         libraryId: TEST_LIBRARY_ID,
         path: TEST_PART_STUDIO_PATH,
         insertableId: TEST_PART_STUDIO_ID,
         targetElementType: ElementType.PART_STUDIO,
         selection: undefined,
         parameters: [],
-        isFavorite: false,
+        isSaved: false,
+        fromList: false,
         isQuickInsert: false,
         source: UseSource.BROWSE,
         fasten: false,
@@ -125,7 +128,7 @@ describe("rollupWrites", () => {
         const clock = vi.spyOn(Date, "now");
 
         clock.mockReturnValue(start);
-        await trackAppOpen(fakeContext());
+        await trackAppOpen(fakeContext(), undefined);
         await trackInsert(
             fakeContext(),
             insertEvent({
@@ -141,15 +144,16 @@ describe("rollupWrites", () => {
                 selection: toSelection({ size: "large" }, SIZE_PARAMETERS),
                 parameters: SIZE_PARAMETERS,
                 targetElementType: ElementType.ASSEMBLY,
-                isFavorite: true,
+                isSaved: true,
                 isQuickInsert: true,
-                source: UseSource.FAVORITES,
+                source: UseSource.SAVED,
                 fasten: true
             })
         );
         await trackInsert(fakeContext("someone-2"), insertEvent());
         await trackVersionRun(env, {
             userId: TEST_USER_ID,
+            documentId: "doc-target",
             kind: VersionJobKind.PUSH,
             scope: PushScopeKind.CHILDREN,
             status: {
@@ -188,7 +192,7 @@ describe("rollupWrites", () => {
             );
             await trackInsert(
                 fakeContext("fan"),
-                insertEvent({ source: UseSource.FAVORITES })
+                insertEvent({ source: UseSource.SAVED })
             );
             await trackInsert(
                 fakeContext("regular"),
@@ -220,16 +224,19 @@ describe("rollupWrites", () => {
                     fastenable: true
                 })
             );
-            await trackDownload(fakeContext("downloader"), insertEvent());
+            await trackDownload(fakeContext("downloader"), insertEvent(), true);
+            await trackFrcShaperClick(fakeContext("shopper"));
             await trackVersionRun(env, {
                 userId: "pusher",
+                documentId: "doc-target",
                 kind: VersionJobKind.PUSH,
                 scope: PushScopeKind.CHILDREN,
                 status: pushed
             });
             await trackFeatureAdd(fakeContext("scripter"), {
                 featureType: "robotFrame",
-                path: TEST_PART_STUDIO_PATH
+                path: TEST_PART_STUDIO_PATH,
+                targetDocumentId: "doc-target"
             });
             for (const userId of ["reporter", undefined]) {
                 await trackReport(fakeContext(), {
@@ -260,7 +267,7 @@ describe("rollupWrites", () => {
                     atInsertLocation: true
                 })
             );
-            await trackDefaultSelection(fakeContext("configurer"), {
+            await trackSavedSelection(fakeContext("configurer"), {
                 libraryId: TEST_LIBRARY_ID,
                 path: TEST_PART_STUDIO_PATH,
                 insertableId: TEST_PART_STUDIO_ID
@@ -269,7 +276,7 @@ describe("rollupWrites", () => {
             expect(await readFeatureUsers()).toEqual(
                 [
                     `${AppFeature.SEARCH} searcher`,
-                    `${AppFeature.FAVORITES} fan`,
+                    `${AppFeature.SAVED} fan`,
                     `${AppFeature.RECENTS} regular`,
                     `${AppFeature.QUICK_INSERT} regular`,
                     `${AppFeature.FASTEN} assembler`,
@@ -278,10 +285,11 @@ describe("rollupWrites", () => {
                     `${AppFeature.AUTO_ASSEMBLY} planner`,
                     `${AppFeature.INSERT_LOCATION} placer`,
                     `${AppFeature.DOWNLOAD} downloader`,
-                    `${AppFeature.DEFAULT_CONFIGURATION} configurer`,
+                    `${AppFeature.SAVED_CONFIGURATION} configurer`,
                     `${AppFeature.VERSION_MANAGER} pusher`,
                     `${AppFeature.FEATURESCRIPTS} scripter`,
-                    `${AppFeature.REPORT} reporter`
+                    `${AppFeature.REPORT} reporter`,
+                    `${AppFeature.FRCSHAPER} shopper`
                 ].sort()
             );
             expect(await readFeatureUsers()).not.toContainEqual(
@@ -293,12 +301,12 @@ describe("rollupWrites", () => {
             const today = toDayKey(Date.now());
             await db.insert(dailyFeatureUsers).values({
                 day: today,
-                feature: AppFeature.FAVORITES,
+                feature: AppFeature.SAVED,
                 userId: "fan"
             });
             for (const userId of ["searcher", "searcher", "fan"]) {
                 const source =
-                    userId === "fan" ? UseSource.FAVORITES : UseSource.SEARCH;
+                    userId === "fan" ? UseSource.SAVED : UseSource.SEARCH;
                 await trackInsert(fakeContext(userId), insertEvent({ source }));
             }
 
@@ -312,14 +320,14 @@ describe("rollupWrites", () => {
             expect(rows).toEqual(
                 expect.arrayContaining([
                     { feature: AppFeature.SEARCH, times: 2 },
-                    { feature: AppFeature.FAVORITES, times: null }
+                    { feature: AppFeature.SAVED, times: null }
                 ])
             );
             expect(rows).toHaveLength(2);
         });
 
         it("doesn't count a default configuration as activity", async () => {
-            await trackDefaultSelection(fakeContext(), {
+            await trackSavedSelection(fakeContext(), {
                 libraryId: TEST_LIBRARY_ID,
                 path: TEST_PART_STUDIO_PATH,
                 insertableId: TEST_PART_STUDIO_ID
@@ -333,7 +341,7 @@ describe("rollupWrites", () => {
             const opened = Date.parse("2026-03-01T15:00:00Z");
             const clock = vi.spyOn(Date, "now");
             clock.mockReturnValue(opened);
-            await trackAppOpen(fakeContext("regular"));
+            await trackAppOpen(fakeContext("regular"), undefined);
             clock.mockReturnValue(opened + 24 * 3600 * 1000);
             await trackInsert(fakeContext("regular"), insertEvent());
             clock.mockRestore();
@@ -356,7 +364,7 @@ describe("rollupWrites", () => {
         });
 
         it("is dated from the rollups by the migration that added the column", async () => {
-            await trackAppOpen(fakeContext("opener"));
+            await trackAppOpen(fakeContext("opener"), undefined);
             await trackEveryFeature();
             const firstDays = async () =>
                 (await db.select().from(users).all())

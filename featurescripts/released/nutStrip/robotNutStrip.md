@@ -16,6 +16,8 @@ which this writeup doesn't repeat.
 
 Since v1.0.0 (`fs changes robotNutStrip`).
 
+- FRC nut strips default to WCP's (was Last Anvil's, the first in sorted order). Nut strips already made keep their
+  choices.
 - Start offset and End offset (along an edge) extend the nut strip past the edge's ends, and move them in with
   Opposite direction: the other way around from before, so an existing nut strip with an offset gets longer where it
   got shorter. Turned on, each is still set to the distance from its end to the closest hole, now with Opposite
@@ -43,14 +45,11 @@ Since v1.0.0 (`fs changes robotNutStrip`).
 
 ## Strings
 
-| String | Where |
-| --- | --- |
-| Robot nut strip | feature name |
-| Add a nut strip along an edge or a face, such as inside a tube, or between holes, or extrude one from a point. `<CREDIT>` | feature description |
+Its labels, descriptions and messages are in [robotNutStrip.strings.txt](robotNutStrip.strings.txt), which `fs gen` writes.
 
-### Descriptions and hidden parameters
+### Hidden parameters
 
-None of its own; see [linearStock.md](../core/linearStock.md#descriptions-and-hidden-parameters).
+None of its own; see [linearStock.md](../core/linearStock.md#hidden-parameters).
 
 ### Errors, warnings, and info
 

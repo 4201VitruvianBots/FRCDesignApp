@@ -1,0 +1,132 @@
+# Assemblies
+
+## Purpose
+
+Lets a team and its AI agent design a robot from the library's generated parts,
+as a text file on their own computer, in a repository or hosted in Aster
+([aster.md](./aster.md)). The parts command
+([agent-plugin.md](./agent-plugin.md)) checks it, draws it, and shows it in a
+viewer. `skill/src/assembly/` holds the file format and checks,
+`src/frontend/features/assemblies/` the viewer, and
+`src/frontend/assembly-viewer/` the page the command serves.
+
+## Invariants
+
+- The file is the whole design: nothing about it is kept anywhere else. The
+  viewer writes comments, in the folder beside it, and never the design.
+- `format` is 1. A file saved today must load, and mean the same, in every later
+  version: add fields, and give a changed meaning a new `format`.
+- A field, name or choice it doesn't know is an error, never ignored.
+- Every length inside is in millimeters. Meters are only in what's drawn, as the
+  generated parts' meshes are.
+- A check that can't tell says nothing, except that a missing mass is always
+  named: a wrong finding sends an agent off to break a good design.
+- A finding's `message` and `fix` are for people, in plain words. What to change
+  in the file is in `inFile`, which only an agent gets, so it names the field.
+- A robot's origin is the middle of its frame, on the floor, with its front toward
+  -Y. The viewer's cube, origin and limits rely on it.
+- Season limits are in the file, never in the code. What a team can make is in
+  its `frcdesign.json`, and anything unusual is refused until it's there.
+- What a file accepts for when it's `alone` still counts in every assembly
+  it's in: a screw that threads into nothing there is a real one.
+- A team can add checks, copy and change ours that are scripts, and turn any off, but
+  only with a reason, which is shown with what it finds or in the list of those off.
+- A check that's a script runs in a sandbox with nothing to reach but the assembly:
+  no files, network or Node. One that fails is a finding, and stops no other.
+- What a script can read is public, as what it says of itself is. Add to it, but keep
+  what's there working. To change something, put what to use instead in
+  `skill/checks/retired.json`: scripts using it still work, and an agent is told how to
+  update them. Take it out no sooner than the season after. A changed meaning is a new
+  `api`, with `skill/checks/setup.js` still giving old scripts the old one.
+- A check's id is in teams' files, so it's retired the same way, never renamed.
+- A script's misspelled field is an error, since the check would only find nothing.
+- A consideration is only accepted with its `state`, so a reason lasts no longer
+  than the parts it was about.
+- The local viewer listens on this computer alone, and answers only requests made
+  to it by that name, so no website can read a team's design. It saves only what
+  its own page sends.
+- An agent never resolves a question, an idea or a proposal a person wrote, wherever
+  it's kept. Whoever asked decides if they understand, or what to do.
+- One module, `motion.ts`, says where everything goes as it moves. The checks and the
+  viewer both use it, so a part is dragged to where its pose would be checked.
+- Dragging never changes the file. What was dragged goes only into comments.
+- The viewer takes an `AssemblyScene` and the assemblies that can be opened, and
+  asks for nothing itself, so that the app can host it.
+- The viewer hosted in the app ([aster.md](./aster.md)) requires signing in to
+  Onshape. The local one works without, and may only offer it.
+
+## Decisions
+
+- **Comments are a file each, beside the design.** Two people commenting
+  at once don't conflict, and they reach teammates and agents as the design does.
+- **How to answer a comment is said with the comment**, by its type, since an
+  agent reads the skill long before.
+- **Picking an option only starts a reply.** Whoever picks it says why, which is
+  where they learn something.
+- **Listening is a command that ends.** An agent only sees what a command says
+  once it's done, and most are woken by one ending. What waits for an agent is any
+  open comment the team wrote on last, so nothing is lost while none listens.
+- **People pick a comment's parts, and a drawing doesn't.** What's under a drawing
+  goes to the agent apart, as `drawnOn`, since a stroke crosses parts nobody
+  meant.
+- **A mockup is an ordinary entry that isn't designed yet.** It keeps its name and
+  connectors when a real part takes over, so what's on it stays put.
+- **Gears, belts and lightening are plain functions** in
+  `featurescripts/operations/`, which a file's fields call. The features people
+  use have dialogs, queries and defaults an agent would have to guess at.
+- **A model is shown before it's checked.** Checking a whole robot takes seconds,
+  so it's a request of its own, and runs in a thread of its own to leave the
+  server free to open another assembly meanwhile.
+- **It looks and moves as CAD does.** It fills the window, with an instance tree
+  on the left, or under the drawing on a phone held upright, and its mouse controls
+  are Onshape's unless someone picks another program's.
+- **A sub-assembly is isolated in place**, so it's seen where it is on the robot.
+  Only the list of files opens one by itself, for its own origin, poses, limits
+  and checks.
+- **A file, not a program.** An agent and a person both edit it, a diff reads as
+  the change to the robot, and it can be opened without running anyone's code. Checking
+  it does run its team's checks.
+- **Teams write checks in JavaScript, not settings.** A list of limits would never have
+  the one a team needs, and they'd copy this repository to add it.
+- **Ours run as theirs do**, those that are scripts, so what a team can read is enough
+  for a real check, and a copy finds what ours did. The rest are in the command until
+  they're moved. Fasteners and overlaps settle each other's pairs, so they stay there.
+- **Turned off, a check never ran.** Some checks wait for others, as pockets do for a
+  plate's size, so what's off is left out as it's found, not at the end.
+- **Parts are sorted by how a team gets them, not by shape**: bought, cut from
+  stock, plate, print or other. Cut stock is apart since it's both ordered and
+  made. A bought part that's changed stays bought, marked `modified`, so it's
+  still ordered.
+- **What makes a robot last is a check, not a line in the skill.** An agent acts on
+  a finding about its own parts, and skims advice it read earlier. The skill says
+  how the file and the commands work.
+- **A finding is fixed for them only where it has one clear answer**: a corner, a
+  hole's or screw's size, a circle around a hub. Its `changes` say what to set,
+  `assembly fix` checks again after, and it puts back any that didn't settle
+  it or made a new problem. What needs judgment is left to a person.
+- **Guidance is apart from problems.** What's a matter of judgment is a
+  consideration, worded "Consider", in a list of its own, so nobody has to find
+  what's broken among it. The finding stays a sentence; what to weigh is in its
+  guide (`guides.ts`), which can be longer.
+- **Checks slide and reach, rather than look for known hardware.** A shaft is
+  held if something stops it, and a fastener can be reached if a tool's shape
+  fits, whatever is around them.
+- **A sub-assembly is an order of assembly.** It's built by itself first, so what
+  is outside it can only be in the way of a repair. Bumpers never are: they come
+  off for any work on the robot.
+- **Parts mount on connectors.** Moving a part moves what's on it, and an agent
+  gets far fewer positions wrong.
+- **Overlaps compare meshes shrunk a little.** brepkit's own intersection fails
+  on solids that touch, which bolted parts always do.
+- **Parts move one joint at a time, not by a mate solver.** Every part that moves
+  says so, on what it's mounted on, so where it goes is worked out directly, and
+  a drag can't pull anything apart. A drag moves the nearest joint, and a picked
+  part has a handle for each.
+- **A loop is one linkage, with two parts solved for.** That's enough for a four
+  bar or a slider crank. It's followed from the start in small steps and stops
+  where it lines up, since past there it could go either way.
+- **An energy chain is laid out, not simulated**: straight, half a turn, and
+  straight, between ends that slide past each other. One that twists or goes to
+  an arm isn't drawn.
+- **Poses are checked where they end**, not on the way, which would take many
+  times as long.

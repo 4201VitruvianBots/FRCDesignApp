@@ -6,6 +6,13 @@ import {
 } from "@backend/lib/query-params";
 import { fromApiErrorBody, ImageLoadError } from "./errors";
 import { HttpStatus } from "http-status-ts";
+import { EMULATION_HEADER } from "@backend/lib/onshape/emulated/ids";
+import { isEmulatingOnshape } from "./onshape-params";
+
+/** What every call sends, beside its own. */
+export function baseHeaders(): Record<string, string> {
+    return isEmulatingOnshape() ? { [EMULATION_HEADER]: "1" } : {};
+}
 
 function getUrl(
     path: string,
@@ -30,11 +37,25 @@ export async function apiPost<T>(
 ): Promise<T> {
     const response = await fetch(getUrl(path, options?.query), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...baseHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify(options?.body ?? {}),
         signal: options?.signal
     });
     return handleResponse<T>(response, "POST", path);
+}
+
+/** {@link apiPost} for a PUT. */
+export async function apiPut<T>(
+    path: string,
+    options?: PostOptions
+): Promise<T> {
+    const response = await fetch(getUrl(path, options?.query), {
+        method: "PUT",
+        headers: { ...baseHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify(options?.body ?? {}),
+        signal: options?.signal
+    });
+    return handleResponse<T>(response, "PUT", path);
 }
 
 interface QueryOptionsWithCacheId extends QueryOptions {
@@ -49,10 +70,27 @@ export async function apiGet<T>(
     const response = await fetch(
         getUrl(path, options?.query, options?.cacheId),
         {
+            headers: baseHeaders(),
             signal: options?.signal
         }
     );
     return handleResponse<T>(response, "GET", path);
+}
+
+/** {@link apiGet} for a gzipped file, whose url names its bytes, so a deploy never changes them. */
+export async function apiGetGzipped(
+    path: string,
+    options?: QueryOptions
+): Promise<ArrayBuffer> {
+    const response = await fetch(getUrl(path, options?.query), {
+        headers: baseHeaders(),
+        signal: options?.signal
+    });
+    if (!response.ok || !response.body) {
+        return handleResponse(response, "GET", path);
+    }
+    const unzipped = response.body.pipeThrough(new DecompressionStream("gzip"));
+    return new Response(unzipped).arrayBuffer();
 }
 
 export async function apiGetText(
@@ -61,7 +99,7 @@ export async function apiGetText(
 ): Promise<string | null> {
     const response = await fetch(
         getUrl(path, options?.query, options?.cacheId),
-        { signal: options?.signal }
+        { headers: baseHeaders(), signal: options?.signal }
     );
     if (response.status === HttpStatus.NOT_FOUND) {
         return null;
@@ -81,7 +119,7 @@ export async function loadImage(
     url: string,
     signal?: AbortSignal
 ): Promise<string> {
-    const response = await fetch(url, { signal });
+    const response = await fetch(url, { headers: baseHeaders(), signal });
     if (!response.ok) {
         throw new ImageLoadError(response.status);
     }
@@ -95,6 +133,7 @@ export async function apiDelete<T>(
 ): Promise<T> {
     const response = await fetch(getUrl(path, options?.query), {
         method: "DELETE",
+        headers: baseHeaders(),
         signal: options?.signal
     });
     return handleResponse<T>(response, "DELETE", path);

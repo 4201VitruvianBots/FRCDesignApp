@@ -3,7 +3,8 @@ import { accessRoutes, authRoutes } from "./features/auth/routes";
 import { buildStatusRoutes } from "./features/build-checker/routes";
 import { configurationRoutes } from "./features/configurations/routes";
 import { appOpenRoutes, entryRoutes } from "./features/entry/routes";
-import { favoriteRoutes } from "./features/favorites/routes";
+import { replacementRoutes } from "./features/replacements/routes";
+import { savedPartRoutes } from "./features/saved-parts/routes";
 import { featureScriptRoutes } from "./features/featurescripts/routes";
 import { environmentRoutes } from "./features/environments/routes";
 import { previewRoutes } from "./features/environments/preview-routes";
@@ -22,6 +23,7 @@ import { thumbnailRoutes } from "./features/thumbnails/routes";
 import { versionManagerRoutes } from "./features/version-manager/routes";
 import { autoAssemblyRoutes } from "./features/auto-assembly/routes";
 import { massAnalysisRoutes } from "./features/mass-analysis/routes";
+import { frcShaperRoutes } from "./features/frcshaper/routes";
 import { editPartsRoutes } from "./features/edit-parts/routes";
 import { webhookRoutes } from "./features/webhooks/routes";
 import { webhookProbeRoutes } from "./features/testbench/webhook-probe";
@@ -33,49 +35,87 @@ import { hintRoutes } from "./features/hints/routes";
 import { feedbackRoutes } from "./features/feedback/routes";
 import { downloadRoutes } from "./features/download/routes";
 import { renderRoutes } from "./features/generated-parts/render-routes";
+import { releaseRoutes } from "./features/releases/routes";
+import { performanceRoutes } from "./features/performance/routes";
 import { serveAsset } from "./lib/assets";
+import { teamRoutes } from "./features/teams/routes";
+import { teamFavoriteRoutes } from "./features/teams/favorites";
+import { agentRoutes } from "./features/agents/routes";
+import { asterAgentRoutes } from "./features/aster/agent-routes";
+import { asterCommentRoutes } from "./features/aster/comment-routes";
+import { asterRoutes } from "./features/aster/routes";
+import { asterUploadRoutes } from "./features/aster/upload-routes";
+import { asterProposalRoutes } from "./features/aster/proposal-routes";
+import { asterVersionRoutes } from "./features/aster/version-routes";
 import { logger } from "hono/logger";
 import { cacheMiddleware } from "./lib/cache";
 import { bindAuth, getApp, type AuthResolver } from "./lib/context";
 import { errorHandler } from "./lib/errors";
+import { type Feature, telemetryMiddleware } from "./lib/telemetry";
 
-const apiRoutes = [
-    accessRoutes,
-    appOpenRoutes,
-    libraryRoutes,
-    groupRoutes,
-    insertableRoutes,
-    insertLocationRoutes,
-    configurationRoutes,
-    thumbnailRoutes,
-    favoriteRoutes,
-    recentRoutes,
-    buildStatusRoutes,
-    analyticsRoutes,
-    webhookRoutes,
-    webhookProbeRoutes,
-    testbenchRoutes,
-    pushRoutes,
-    adminTeamRoutes,
-    loadRoutes,
-    versionManagerRoutes,
-    hintRoutes,
-    feedbackRoutes,
-    autoAssemblyRoutes,
-    massAnalysisRoutes,
-    editPartsRoutes,
-    downloadRoutes,
-    renderRoutes,
-    featureScriptRoutes,
-    environmentRoutes,
-    previewAuthRoutes,
-    previewRoutes,
-    pickerRoutes,
-    featureScriptPushRoutes
+type FeatureRoutes = ReturnType<typeof getApp>;
+
+/** Each with the feature its timings and Onshape calls count toward. */
+const apiRoutes: [Feature, FeatureRoutes][] = [
+    ["auth", accessRoutes],
+    ["entry", appOpenRoutes],
+    ["library", libraryRoutes],
+    ["library", groupRoutes],
+    ["insert", insertableRoutes],
+    ["insert-location", insertLocationRoutes],
+    ["configurations", configurationRoutes],
+    ["thumbnails", thumbnailRoutes],
+    ["replacements", replacementRoutes],
+    ["saved-parts", savedPartRoutes],
+    ["recents", recentRoutes],
+    ["build-checker", buildStatusRoutes],
+    ["analytics", analyticsRoutes],
+    ["webhooks", webhookRoutes],
+    ["testbench", webhookProbeRoutes],
+    ["testbench", testbenchRoutes],
+    ["push", pushRoutes],
+    ["admin-team", adminTeamRoutes],
+    ["load", loadRoutes],
+    ["version-manager", versionManagerRoutes],
+    ["hints", hintRoutes],
+    ["feedback", feedbackRoutes],
+    ["auto-assembly", autoAssemblyRoutes],
+    ["mass-analysis", massAnalysisRoutes],
+    ["frcshaper", frcShaperRoutes],
+    ["edit-parts", editPartsRoutes],
+    ["download", downloadRoutes],
+    ["generated-parts", renderRoutes],
+    ["releases", releaseRoutes],
+    ["featurescripts", featureScriptRoutes],
+    ["environments", environmentRoutes],
+    ["auth", previewAuthRoutes],
+    ["environments", previewRoutes],
+    ["environments", pickerRoutes],
+    ["featurescript-push", featureScriptPushRoutes],
+    ["performance", performanceRoutes],
+    ["teams", teamRoutes],
+    ["teams", teamFavoriteRoutes],
+    ["aster", asterRoutes],
+    ["aster", asterUploadRoutes],
+    ["aster", asterCommentRoutes],
+    ["aster", asterVersionRoutes],
+    ["aster", asterProposalRoutes],
+    ["aster", asterAgentRoutes],
+    ["aster", agentRoutes]
 ];
 
 export function createApp(resolveAuth: AuthResolver) {
     const app = getApp();
+    const features = new Map<string, Feature>();
+
+    /** Mounts a feature's routes, remembering whose each one is. */
+    const mount = (base: string, feature: Feature, routes: FeatureRoutes) => {
+        const mounted = app.routes.length;
+        app.route(base, routes);
+        for (const { method, path } of app.routes.slice(mounted)) {
+            features.set(`${method} ${path}`, feature);
+        }
+    };
 
     // Before the middleware, so a chunk costs no auth lookup or log line.
     app.get("/assets/*", serveAsset);
@@ -83,18 +123,25 @@ export function createApp(resolveAuth: AuthResolver) {
     // To Workers Logs; the build's assets aren't logged.
     app.use("*", logger());
 
+    app.use(
+        "*",
+        telemetryMiddleware(({ method, path }) =>
+            features.get(`${method} ${path}`)
+        )
+    );
+
     app.use("*", bindAuth(resolveAuth));
 
-    for (const routes of apiRoutes) {
-        app.route("/api", routes);
+    for (const [feature, routes] of apiRoutes) {
+        mount("/api", feature, routes);
     }
 
     // Per-request redirects carrying OAuth state; never reusable.
     app.use("/auth/*", cacheMiddleware());
-    app.route("/auth", authRoutes);
-    app.route("/auth", previewSignInRoutes);
+    mount("/auth", "auth", authRoutes);
+    mount("/auth", "auth", previewSignInRoutes);
 
-    app.route("/", entryRoutes);
+    mount("/", "entry", entryRoutes);
 
     app.onError(errorHandler);
 

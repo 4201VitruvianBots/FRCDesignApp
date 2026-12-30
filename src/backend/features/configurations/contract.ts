@@ -82,6 +82,10 @@ export interface SearchRecord {
     url?: string;
     /** The enumerated values producing it; empty for the element's defaults. */
     values: PartialSelection;
+    /** `PartMetadata.locked`. */
+    locked?: PartialSelection;
+    /** `PartMetadata.isCommon`. */
+    isCommon?: boolean;
     /** Those values' key, which is only for naming its thumbnail. */
     configurationKey: ConfigurationKey;
 }
@@ -92,8 +96,10 @@ export type ConfigurationParameter =
     | BooleanParameter
     | StringParameter;
 
-/** Parameters about how a part is derived or drawn, not which part it is; see `roles.ts`. */
+/** What a parameter is recognized as by its name; see `roles.ts`. */
 export enum ParameterRole {
+    /** Which vendor sells the part; its options name vendors. Indexed like any list. */
+    VENDOR = "vendor",
     /** The insert menu fills it with a unique value, so each derive is its own configuration. */
     DERIVATION_VARIABLE = "derivation-variable",
     COLOR = "color",
@@ -102,6 +108,20 @@ export enum ParameterRole {
     TESSELLATION = "tessellation"
 }
 
+/** A heading a generated part's parameters are shown under, together. */
+export interface ParameterGroup {
+    name: string;
+    /** The id of the checkbox shown as the heading, itself in the group. */
+    driver?: string;
+}
+/** Roles about how a part is derived or drawn, not which part it is: never indexed. */
+export const DRAWING_ROLES: readonly ParameterRole[] = [
+    ParameterRole.DERIVATION_VARIABLE,
+    ParameterRole.COLOR,
+    ParameterRole.COLOR_CHANNEL,
+    ParameterRole.TESSELLATION
+];
+
 interface ConfigurationParameterBase {
     id: string;
     name: string;
@@ -109,7 +129,10 @@ interface ConfigurationParameterBase {
     condition?: VisibilityCondition;
     /** Absent for an ordinary parameter, which is most of them. */
     role?: ParameterRole;
+    /** Its neighbors with the same group are shown with it. */
+    group?: ParameterGroup;
 }
+
 export interface BooleanParameter extends ConfigurationParameterBase {
     type: ParameterType.BOOLEAN;
 }
@@ -163,6 +186,10 @@ export interface PartMetadata {
     hasMultipleParts: boolean;
     /** Whether this probe resolved to an open composite. */
     isOpenComposite: boolean;
+    /** A generated part's parameters its configuration hides, each the one option it's made in: shown, never applied. */
+    locked?: PartialSelection;
+    /** Whether a generated part is one most teams use, which its list puts first. */
+    isCommon?: boolean;
 }
 
 /** What one probe came back with, and the enumerated values it probed. */

@@ -110,7 +110,6 @@ npm run fs -- gen                # regenerate lookup tables, profiles, and icons
 npm run fs -- build SET          # build a part set's Part Studios in the backend, to try them
 npm run fs -- release NAME --minor -d "What changed"   # soft release a FeatureScript or part set to its frontend document
 npm run fs -- publish            # on main: make the soft releases hard (the Onshape workflow does)
-npm run fs -- release NAME --to library   # release one to the library, for a test FRCDesignApp
 npm run test:fs                  # run the tests
 ```
 
@@ -122,6 +121,7 @@ npm run test:fs                  # run the tests
   setting it up
 - [docs/featurescripts/testing.md](../docs/featurescripts/testing.md): testing FeatureScript with the evaluator, and running the tests
 - [docs/featurescripts/featurescript-style.md](../docs/featurescripts/featurescript-style.md): conventions for writing FeatureScripts
+- [docs/featurescripts/stores.md](../docs/featurescripts/stores.md): vendors' stores, synced for part tables and searched offline
 - [docs/featurescripts/feature-writeups.md](../docs/featurescripts/feature-writeups.md) and [docs/featurescripts/icons.md](../docs/featurescripts/icons.md): features' writeups and
   icons
 - [fs/vscode-extension/README.md](vscode-extension/README.md): the extension's features, and developing it

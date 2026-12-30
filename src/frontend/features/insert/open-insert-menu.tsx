@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import { openAppModal } from "../../components/open-app-modal";
 
 import type { InsertableOut } from "@backend/features/library/contract";
@@ -13,8 +14,12 @@ import {
     showInfoToast
 } from "../../lib/notifications";
 import { InsertMenuContent } from "./components/insert-menu";
+import { insertMenuSize } from "./insert-menu-size";
 import { MenuTitle } from "../../components/app-title";
 import { UseSource } from "@backend/features/analytics/usage";
+import { InsertMenuMode } from "./insert-menu-mode";
+import type { QuickInsert } from "./quick-insert";
+import { catchSecondClick } from "../../lib/second-click";
 
 interface OpenInsertMenuProps {
     insertable: InsertableOut;
@@ -22,42 +27,64 @@ interface OpenInsertMenuProps {
     initialSelection?: PartialSelection;
     /** So the preview needn't wait for the parameters. */
     configurationKey?: ConfigurationKey;
-    /** The favorite this was opened from, so a relaunch can reopen it as one. */
-    favoriteId?: string;
+    /** The saved part this was opened from, so a relaunch can reopen it as one. */
+    savedPartId?: string;
     source: UseSource;
+    /** @default InsertMenuMode.INSERT */
+    mode?: InsertMenuMode;
+}
+
+interface OpenFromRowProps extends OpenInsertMenuProps {
+    /** The click on the row. */
+    event: MouseEvent;
+    quickInsert: QuickInsert | undefined;
+}
+
+/** Opens the menu for a row's click, or inserts the part when that click is a double-click's first. */
+export function openInsertMenuFromRow(props: OpenFromRowProps): void {
+    const { event, quickInsert, ...menuProps } = props;
+    const dismiss = openInsertMenu(menuProps);
+    if (quickInsert && quickInsert.disabledReason === undefined) {
+        catchSecondClick(event, () => {
+            dismiss();
+            quickInsert.insert();
+        });
+    }
 }
 
 /** Nothing is open, which is what closing the menu leaves behind. */
 const NO_OPEN_MENU = {
     openInsertableId: undefined,
     openSelection: undefined,
-    openFavoriteId: undefined
+    openSavedPartId: undefined
 };
 
-export function openInsertMenu(props: OpenInsertMenuProps) {
+/** Returns what closes it without offering it back. */
+export function openInsertMenu(props: OpenInsertMenuProps): () => void {
     const {
         insertable,
         initialSelection,
         configurationKey,
-        favoriteId,
-        source
+        savedPartId,
+        source,
+        mode
     } = props;
     // Plain variables, not state: they belong to this one opening, which is outside React.
-    let didInsert = false;
+    let isDone = false;
     // For the restore toast to reopen.
     let lastSelection = initialSelection;
     // Recorded so the url mirrors it and a relaunch reopens it.
     updateUiState({
         openInsertableId: insertable.id,
         openSelection: initialSelection,
-        openFavoriteId: favoriteId
+        openSavedPartId: savedPartId
     });
-    openAppModal({
+    const close = openAppModal({
         title: <MenuTitle name={insertable.name} />,
-        size: 500,
+        size: insertMenuSize(insertable),
         onClose: () => {
             updateUiState(NO_OPEN_MENU);
-            if (!didInsert) {
+            if (!isDone) {
                 showRestoreToast(insertable, source, lastSelection);
             }
         },
@@ -70,12 +97,18 @@ export function openInsertMenu(props: OpenInsertMenuProps) {
                     lastSelection = selection;
                 }}
                 source={source}
-                onInsert={() => {
-                    didInsert = true;
+                savedPartId={savedPartId}
+                mode={mode}
+                onDone={() => {
+                    isDone = true;
                 }}
             />
         )
     });
+    return () => {
+        isDone = true;
+        close();
+    };
 }
 
 /** Offers the menu back, configured the way it was closed. */

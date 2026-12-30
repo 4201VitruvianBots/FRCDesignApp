@@ -10,6 +10,7 @@ import {
     UseSource
 } from "./usage";
 import { featuresOf } from "./feature-reach";
+import { ALL_USES, type TeamCategory } from "../teams/contract";
 import { ElementType } from "../../lib/onshape/element-type";
 import { VersionJobOutcome } from "../version-manager/contract";
 import { RunPartRole } from "../auto-assembly/contract";
@@ -26,7 +27,8 @@ import {
     type LoggedFeatureAdd,
     type LoggedUse,
     type LoggedReport,
-    type LoggedVersionRun
+    type LoggedVersionRun,
+    SIGNED_OUT_USER_ID
 } from "./logged-event";
 import type { LibraryId } from "../library/library-id";
 import {
@@ -48,6 +50,8 @@ import {
     dailyFeatureScriptMetrics,
     dailyFeatureScriptUsers,
     dailyFeatureUsers,
+    dailyTeamMetrics,
+    dailyTeamUsers,
     insertableStats,
     userStats,
     type LoggedEvent
@@ -62,16 +66,49 @@ export function rollupWrites(
     event: LoggedEvent,
     parameters: ConfigurationParameter[]
 ): BatchItem<"sqlite">[] {
+    const features = featuresOf(event);
     return [
         ...kindWrites(db, event, parameters),
-        ...featuresOf(event).map((feature) =>
-            markFeatureUsed(db, event, feature)
+        ...features.map((feature) => markFeatureUsed(db, event, feature)),
+        ...teamWrites(db, event, features)
+    ];
+}
+
+/** Beside every other rollup, never in place of one: a team's use is still everybody's. */
+function teamWrites(
+    db: Db,
+    event: LoggedEvent,
+    features: AppFeature[]
+): BatchItem<"sqlite">[] {
+    const teamId = event.teamId;
+    if (teamId === null) return [];
+    const categories: TeamCategory[] = asUse(event)
+        ? [ALL_USES, ...features]
+        : features;
+    return [
+        db
+            .insert(dailyTeamUsers)
+            .values({ teamId, day: event.day, userId: event.userId })
+            .onConflictDoNothing(),
+        ...categories.map((category) =>
+            db
+                .insert(dailyTeamMetrics)
+                .values({ teamId, day: event.day, category, count: 1 })
+                .onConflictDoUpdate({
+                    target: [
+                        dailyTeamMetrics.category,
+                        dailyTeamMetrics.day,
+                        dailyTeamMetrics.teamId
+                    ],
+                    set: { count: increment(dailyTeamMetrics.count) }
+                })
         )
     ];
 }
 
 /** Whether the event puts its user in a rollup that names people: activity, an open, a feature's users. */
 export function namesPerson(event: LoggedEvent): boolean {
+    if (event.userId === SIGNED_OUT_USER_ID) return false;
     return (
         featuresOf(event).length > 0 ||
         event.type === EventType.APP_OPEN ||
@@ -112,8 +149,8 @@ function kindWrites(
     if (report) {
         return [countReportDay(db, report)];
     }
-    // Not activity either: setting up a favorite places nothing.
-    if (event.type === EventType.DEFAULT_SELECTION) {
+    // Not activity either: setting up a saved part places nothing.
+    if (event.type === EventType.SAVED_SELECTION) {
         return [];
     }
     // Every other rollup is keyed by library.
@@ -121,10 +158,16 @@ function kindWrites(
         return [];
     }
     const libraryId = event.libraryId;
+    // Somebody signed out is counted, but is nobody among the users.
+    const isPerson = event.userId !== SIGNED_OUT_USER_ID;
     const writes = [
         countDay(db, event, libraryId),
-        markUserActive(db, event, libraryId),
-        countUser(db, event, libraryId)
+        ...(isPerson
+            ? [
+                  markUserActive(db, event, libraryId),
+                  countUser(db, event, libraryId)
+              ]
+            : [])
     ];
     const use = asUse(event);
     if (!use) return writes;
@@ -134,7 +177,7 @@ function kindWrites(
         countSource(db, use),
         countTarget(db, use),
         countPartDay(db, use),
-        markPartUser(db, use),
+        ...(isPerson ? [markPartUser(db, use)] : []),
         countPartLifetime(db, use),
         ...countValues(db, use, parameters)
     ];
@@ -274,6 +317,7 @@ function countAssemblyRun(
     const settings: [AssemblyOption, string | number | undefined][] = isUnready
         ? []
         : [
+              [AssemblyOption.FASTENER, run.fastener],
               [AssemblyOption.FLIP, run.flip],
               [AssemblyOption.MAX_THREAD_DEPTH, run.maxThreadDepth],
               [AssemblyOption.MAX_LENGTH, run.maxLength]
@@ -401,7 +445,7 @@ function countAppOpenDay(db: Db, event: LoggedEvent) {
 
 /** The library's day: each flag counter a subset of the day's total. */
 function countDay(db: Db, event: LoggedEvent, libraryId: LibraryId) {
-    const favorite = event.isFavorite ? 1 : 0;
+    const saved = event.isSaved ? 1 : 0;
     const fasten = event.fasten ? 1 : 0;
     const quickInsert = event.isQuickInsert ? 1 : 0;
     // Only an assembly is fastened to, so a derive isn't a fastenable insert
@@ -423,7 +467,7 @@ function countDay(db: Db, event: LoggedEvent, libraryId: LibraryId) {
             libraryId,
             type: event.type,
             count: 1,
-            favoriteCount: favorite,
+            savedCount: saved,
             fastenCount: fasten,
             quickInsertCount: quickInsert,
             fastenableCount: fastenable,
@@ -438,7 +482,7 @@ function countDay(db: Db, event: LoggedEvent, libraryId: LibraryId) {
             ],
             set: {
                 count: increment(dailyMetrics.count),
-                favoriteCount: increment(dailyMetrics.favoriteCount, favorite),
+                savedCount: increment(dailyMetrics.savedCount, saved),
                 fastenCount: increment(dailyMetrics.fastenCount, fasten),
                 quickInsertCount: increment(
                     dailyMetrics.quickInsertCount,
@@ -546,6 +590,7 @@ function countTarget(db: Db, event: LoggedUse) {
 
 /** {@link countTarget} for one part. */
 function countPartDay(db: Db, event: LoggedUse) {
+    const fromList = event.fromList ? 1 : 0;
     return db
         .insert(dailyInsertableMetrics)
         .values({
@@ -553,7 +598,8 @@ function countPartDay(db: Db, event: LoggedUse) {
             libraryId: event.libraryId,
             elementId: event.elementId,
             targetElementType: event.target,
-            count: 1
+            count: 1,
+            listCount: fromList
         })
         .onConflictDoUpdate({
             target: [
@@ -562,7 +608,10 @@ function countPartDay(db: Db, event: LoggedUse) {
                 dailyInsertableMetrics.day,
                 dailyInsertableMetrics.targetElementType
             ],
-            set: { count: increment(dailyInsertableMetrics.count) }
+            set: {
+                count: increment(dailyInsertableMetrics.count),
+                listCount: increment(dailyInsertableMetrics.listCount, fromList)
+            }
         });
 }
 

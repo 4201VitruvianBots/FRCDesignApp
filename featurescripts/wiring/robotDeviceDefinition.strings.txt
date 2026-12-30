@@ -1,0 +1,41 @@
+Generated from robotDeviceDefinition.fs by `fs gen` -- DO NOT EDIT
+
+Robot device definition
+=======================
+Define an electronics device on its model: its mounting holes and ports, for Robot electronics to place.
+FeatureScript by Alex Kempen.
+
+Dialog
+    Name
+    Mounting face
+        "Mate connector at the center of the face against the part, its z axis out of the device."
+    [Mounting holes]
+        Holes
+        Screw: #4 | #6 | #8 | #10 | 1/4 | M3 | M4 | M5
+        Center hole
+    Ports
+        Each item: port, #name
+        Name
+        Mate connector
+            "At the connector, its z axis the way the wire leaves."
+        Wire type: CAN | Power | Battery power | Ethernet
+        Tie-down distance
+            "How far the wire runs straight out of the connector to its first tie-down."
+        Extra length
+            "Wire to add for the crimp or connector."
+        Device lead
+            "How much of the wire comes with the device, which isn't cut."
+        Red or yellow end
+            "Where a pair's first conductor ends, if apart from the second."
+        Black or green end
+            "Where the second conductor ends."
+        Built-in ties
+            "Where the device holds the wire, like a strain relief: x along the wire, z the side it lies flat on."
+
+Messages
+    error:   Enter a name for the device.
+    error:   Select a mate connector on the mounting face.
+    error:   Highlighted holes aren't on the mounting face.
+    error:   Enter a name for each port.
+    error:   Select a mate connector for each port.
+    error:   Select both conductors' ends, or neither.

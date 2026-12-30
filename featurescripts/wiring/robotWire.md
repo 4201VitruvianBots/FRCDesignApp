@@ -36,13 +36,13 @@ Unreleased.
 | Wire type doesn't match the highlighted port. | error | a port takes another wire type | `from` or `to`, `wireType` | none |
 | Select a mount. | error | an empty mount | the mount | none |
 | Selected part is not a zip tie or wire mount. | error | a mount pick without `wiringZipTie` or `wiringMount` | the mount | none |
-| `<From, From's tie n or mount n>` and `<mount n, To's tie n or To>` overlap. About `<length>` apart would fit. | warning | two mounts, or a mount and a port's lead, take up the same place | `mounts`, every leg that doesn't fit | none |
-| Wire loops round between `<From, From's tie n or mount n>` and `<mount n, To's tie n or To>`: too close for the bend radius, or facing the wrong way. About `<length>` apart would fit. | warning | a leg turns more than 270° | `mounts`, every leg that doesn't fit | none |
-| Wire can't bend between `<From, From's tie n or mount n>` and `<mount n, To's tie n or To>` at the bend radius. About `<length>` apart would fit. | warning | no leg joins them | `mounts`, every leg that doesn't fit | none |
-| `<the first of those>` `<n>` more place(s) is/are highlighted. | warning | more than one leg doesn't fit | `mounts`, every leg that doesn't fit | none |
+| `<From, From's tie n or mount n>` and `<mount n, To's tie n or To>` overlap. About `<length>` in. (`<value>` mm) apart would fit. | warning | two mounts, or a mount and a port's lead, take up the same place | `mounts`, every leg that doesn't fit | none |
+| Wire loops round between `<From, From's tie n or mount n>` and `<mount n, To's tie n or To>`: too close for the bend radius, or facing the wrong way. About `<length>` in. (`<value>` mm) apart would fit. | warning | a leg turns more than 270° | `mounts`, every leg that doesn't fit | none |
+| Wire can't bend between `<From, From's tie n or mount n>` and `<mount n, To's tie n or To>` at the bend radius. About `<length>` in. (`<value>` mm) apart would fit. | warning | no leg joins them | `mounts`, every leg that doesn't fit | none |
+| `<From, From's tie n or mount n>` and `<mount n, To's tie n or To>` overlap. About `<length>` in. (`<value>` mm) apart would fit. `<n>` more place is highlighted. / `<From, From's tie n or mount n>` and `<mount n, To's tie n or To>` overlap. About `<length>` in. (`<value>` mm) apart would fit. `<n>` more places are highlighted. | warning | more than one leg doesn't fit; follows any of the three above | `mounts`, every leg that doesn't fit | none |
 | Failed to bend the wire along the highlighted path. | error | the route's corners don't hold their bends (not seen) | `mounts`, the path | none |
 | Failed to build the wire along the highlighted path: `<error>` | error | an operation building it fails | `from`, `to`, the path | `SWEEP_FAILED`'s kind |
-| Wire length `<length>`, cut length `<length>`. | info | every leg fits | | none |
+| Wire length `<length>` in. (`<value>` mm), cut length `<length>` in. (`<value>` mm). | info | every leg fits | | none |
 
 ## How it works
 

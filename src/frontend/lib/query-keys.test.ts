@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
     buildStatusQueryKey,
-    favoritesQueryKey,
+    savedPartsQueryKey,
     isVersionedLibraryQuery,
     jobStatusQueryKey,
     libraryDataQueryKey,
-    libraryVersionQueryKey,
     recentsQueryKey,
-    searchDbQueryKey
+    searchDbQueryKey,
+    versionsQueryKey
 } from "./query-keys";
 import { LibraryId } from "@backend/features/library/library-id";
 
@@ -24,10 +24,10 @@ describe("isVersionedLibraryQuery", () => {
     });
 
     it.each([
-        ["favorites", favoritesQueryKey(LIBRARY)],
+        ["saved parts", savedPartsQueryKey(LIBRARY)],
         ["recents", recentsQueryKey(LIBRARY)],
         ["job status", jobStatusQueryKey(LIBRARY)],
-        ["library version", libraryVersionQueryKey(LIBRARY)]
+        ["versions", versionsQueryKey()]
     ])("does not hold for %s", (_name, key) => {
         expect(isVersionedLibraryQuery(key)).toBe(false);
     });

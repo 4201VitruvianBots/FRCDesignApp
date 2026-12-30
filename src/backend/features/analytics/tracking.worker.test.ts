@@ -100,13 +100,15 @@ function fakeContext(userId = TEST_USER_ID): AppContext {
 /** An insert of an unconfigurable part. */
 function insertEvent(overrides: Partial<InsertEvent> = {}): InsertEvent {
     return {
+        targetDocumentId: "doc-target",
         libraryId: TEST_LIBRARY_ID,
         path: TEST_PART_STUDIO_PATH,
         insertableId: TEST_PART_STUDIO_ID,
         targetElementType: ElementType.PART_STUDIO,
         selection: undefined,
         parameters: [],
-        isFavorite: false,
+        isSaved: false,
+        fromList: false,
         isQuickInsert: false,
         source: UseSource.BROWSE,
         fasten: false,
@@ -362,12 +364,12 @@ describe("tracking", () => {
         it("counts the flag subsets against the day's uses", async () => {
             await trackInsert(
                 fakeContext(),
-                insertEvent({ isFavorite: true, fasten: true })
+                insertEvent({ isSaved: true, fasten: true })
             );
             await trackInsert(
                 fakeContext(),
                 insertEvent({
-                    isFavorite: true,
+                    isSaved: true,
                     isQuickInsert: true
                 })
             );
@@ -376,7 +378,7 @@ describe("tracking", () => {
             const daily = await db.select().from(dailyMetrics).get();
             expect(daily).toMatchObject({
                 count: 3,
-                favoriteCount: 2,
+                savedCount: 2,
                 fastenCount: 1,
                 quickInsertCount: 1
             });
@@ -490,7 +492,7 @@ describe("tracking", () => {
             );
             await trackInsert(
                 fakeContext(),
-                insertEvent({ source: UseSource.FAVORITES })
+                insertEvent({ source: UseSource.SAVED })
             );
 
             const rows = await db.select().from(dailySourceMetrics).all();
@@ -502,7 +504,7 @@ describe("tracking", () => {
             );
             expect(bySource).toEqual({
                 [UseSource.SEARCH]: { count: 2, quick: 1 },
-                [UseSource.FAVORITES]: { count: 1, quick: 0 }
+                [UseSource.SAVED]: { count: 1, quick: 0 }
             });
         });
 
@@ -529,19 +531,32 @@ describe("tracking", () => {
             });
         });
 
-        it("keeps a favorited part inserted from search attributed to search", async () => {
-            // isFavorite is about the part; source is where the insert began.
+        it("counts a part's uses picked from the list among its day's uses", async () => {
+            await trackInsert(fakeContext(), insertEvent({ fromList: true }));
+            await trackInsert(fakeContext(), insertEvent());
+
+            expect(loggedEvents().map((event) => event.fromList)).toEqual([
+                true,
+                false
+            ]);
+            expect(
+                await db.select().from(dailyInsertableMetrics).get()
+            ).toMatchObject({ count: 2, listCount: 1 });
+        });
+
+        it("keeps a saved part inserted from search attributed to search", async () => {
+            // isSaved is about the part; source is where the insert began.
             await trackInsert(
                 fakeContext(),
                 insertEvent({
-                    isFavorite: true,
+                    isSaved: true,
                     source: UseSource.SEARCH
                 })
             );
 
             const event = loggedEvents()[0];
             expect(event).toMatchObject({
-                isFavorite: true,
+                isSaved: true,
                 source: UseSource.SEARCH
             });
 
@@ -565,33 +580,35 @@ describe("tracking", () => {
         /** A download from search; it carries none of an insert's own flags. */
         function downloadEvent(overrides: Partial<UseEvent> = {}): UseEvent {
             return {
+                targetDocumentId: undefined,
                 libraryId: TEST_LIBRARY_ID,
                 path: TEST_PART_STUDIO_PATH,
                 insertableId: TEST_PART_STUDIO_ID,
                 selection: undefined,
                 parameters: [],
-                isFavorite: true,
+                isSaved: true,
+                fromList: false,
                 source: UseSource.SEARCH,
                 ...overrides
             };
         }
 
         it("logs a download with no target tab", async () => {
-            await trackDownload(fakeContext(), downloadEvent());
+            await trackDownload(fakeContext(), downloadEvent(), true);
 
             expect(loggedEvents()[0]).toMatchObject({
                 type: EventType.DOWNLOAD,
                 targetElementType: null,
                 isQuickInsert: null,
                 fasten: null,
-                isFavorite: true,
+                isSaved: true,
                 source: UseSource.SEARCH
             });
         });
 
         it("counts as a use beside an insert, and as a download of its own", async () => {
             await trackInsert(fakeContext(), insertEvent());
-            await trackDownload(fakeContext(), downloadEvent());
+            await trackDownload(fakeContext(), downloadEvent(), true);
 
             const stats = await db.select().from(insertableStats).get();
             expect(stats?.useCount).toBe(2);
@@ -634,7 +651,8 @@ describe("tracking", () => {
                 downloadEvent({
                     selection: toSelection({ size: "large" }, SIZE_PARAMETERS),
                     parameters: SIZE_PARAMETERS
-                })
+                }),
+                true
             );
 
             const sizes = await db
@@ -674,7 +692,7 @@ describe("tracking", () => {
 
     describe("trackAppOpen", () => {
         it("counts an open under no library", async () => {
-            await trackAppOpen(fakeContext());
+            await trackAppOpen(fakeContext(), undefined);
 
             const event = loggedEvents()[0];
             expect(event).toMatchObject({
@@ -692,7 +710,7 @@ describe("tracking", () => {
         });
 
         it("writes none of the library rollups", async () => {
-            await trackAppOpen(fakeContext());
+            await trackAppOpen(fakeContext(), undefined);
 
             expect(await db.select().from(dailyMetrics).all()).toEqual([]);
             expect(await db.select().from(userStats).all()).toEqual([]);
@@ -702,8 +720,8 @@ describe("tracking", () => {
         });
 
         it("adds to the day it is already counted under", async () => {
-            await trackAppOpen(fakeContext());
-            await trackAppOpen(fakeContext());
+            await trackAppOpen(fakeContext(), undefined);
+            await trackAppOpen(fakeContext(), undefined);
 
             const rows = await db.select().from(dailyAppOpens).all();
             expect(rows).toHaveLength(1);
@@ -720,6 +738,7 @@ describe("tracking", () => {
         const pushed = (status: VersionJobStatus) =>
             trackVersionRun(env, {
                 userId: TEST_USER_ID,
+                documentId: "doc-target",
                 kind: VersionJobKind.PUSH,
                 scope: PushScopeKind.CHILDREN,
                 status
@@ -793,10 +812,16 @@ describe("tracking", () => {
         });
 
         it("adds each run to the day's runs, settings, holes and stacks", async () => {
-            await trackAssemblyRun(env, TEST_USER_ID, summary());
             await trackAssemblyRun(
                 env,
                 TEST_USER_ID,
+                "assembly-doc",
+                summary()
+            );
+            await trackAssemblyRun(
+                env,
+                TEST_USER_ID,
+                "assembly-doc",
                 summary({
                     flip: FlipKind.HOLES,
                     end: RunEnd.PARTIAL,
@@ -814,6 +839,7 @@ describe("tracking", () => {
             await trackAssemblyRun(
                 env,
                 TEST_USER_ID,
+                "assembly-doc",
                 summary({
                     sizing: AssemblySizing.MANUAL,
                     end: RunEnd.NOTHING_TO_FASTEN,
@@ -881,7 +907,12 @@ describe("tracking", () => {
         });
 
         it("records the run under no library, its summary in the log's data", async () => {
-            await trackAssemblyRun(env, TEST_USER_ID, summary());
+            await trackAssemblyRun(
+                env,
+                TEST_USER_ID,
+                "assembly-doc",
+                summary()
+            );
 
             const [event] = loggedEvents();
             expect(event).toMatchObject({
@@ -905,8 +936,10 @@ describe("tracking", () => {
         };
 
         it("counts a pick's problem once per person and day, however many checks found it", async () => {
-            await trackAssemblyCheck(fakeContext(), { problems: [problem] });
-            await trackAssemblyCheck(fakeContext(), {
+            await trackAssemblyCheck(fakeContext(), "assembly-doc", {
+                problems: [problem]
+            });
+            await trackAssemblyCheck(fakeContext(), "assembly-doc", {
                 problems: [
                     problem,
                     {
@@ -916,9 +949,13 @@ describe("tracking", () => {
                     }
                 ]
             });
-            await trackAssemblyCheck(fakeContext("someone-else"), {
-                problems: [problem]
-            });
+            await trackAssemblyCheck(
+                fakeContext("someone-else"),
+                "assembly-doc",
+                {
+                    problems: [problem]
+                }
+            );
 
             const rows = await db
                 .select()
@@ -967,14 +1004,17 @@ describe("tracking", () => {
         it("sends to the stream bound, and nothing without one", async () => {
             vi.restoreAllMocks();
             const send = vi.fn(() => Promise.resolve());
-            await trackAppOpen(fakeContext());
+            await trackAppOpen(fakeContext(), undefined);
             const opened = loggedEvents();
             expect(opened).toHaveLength(0);
 
-            await trackAppOpen({
-                env: { ...env, EVENT_LOG: { send } },
-                var: { getUserId: () => Promise.resolve(TEST_USER_ID) }
-            } as unknown as AppContext);
+            await trackAppOpen(
+                {
+                    env: { ...env, EVENT_LOG: { send } },
+                    var: { getUserId: () => Promise.resolve(TEST_USER_ID) }
+                } as unknown as AppContext,
+                undefined
+            );
 
             expect(send).toHaveBeenCalledWith([
                 expect.objectContaining({

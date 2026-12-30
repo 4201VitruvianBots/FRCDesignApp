@@ -19,7 +19,7 @@ import { getOnshapeApiFromSessionId } from "../auth/request-auth";
 import { ONSHAPE_STEP_RETRIES } from "../load/steps";
 import { getDb } from "../../db/client";
 import { isRateLimited, isTransient } from "../../lib/onshape/failures";
-import { isLongRateLimit } from "../../lib/workflow-steps";
+import { countWorkflow, isLongRateLimit } from "../../lib/workflow-steps";
 import {
     AssemblyJobState,
     AssemblyRunKind,
@@ -32,6 +32,7 @@ import {
     type DeclaredPart,
     type DeclaredPartsIn,
     DeclaredPartStatus,
+    FastenerType,
     PickList,
     type AssemblyPickProblem,
     type PlannedHole,
@@ -49,7 +50,7 @@ import {
 } from "./failures";
 import { getFastenerSet } from "./fastener-set";
 import { FastenerKind, type FastenerSet } from "./studios";
-import { indexHoles } from "./index-holes";
+import { indexHoles, replacedOf } from "./index-holes";
 import {
     insertGroups,
     type PartPlacement,
@@ -116,7 +117,20 @@ export class AutoAssemblyWorkflow extends WorkflowEntrypoint<
     AppBindings,
     AssemblyJobParams
 > {
-    async run(
+    run(
+        event: WorkflowEvent<AssemblyJobParams>,
+        step: WorkflowStep
+    ): Promise<AssemblyJobStatus> {
+        return countWorkflow(
+            this.env,
+            "auto-assembly",
+            "auto-assembly",
+            step,
+            (counted) => this.runJob(event, counted)
+        );
+    }
+
+    private async runJob(
         event: WorkflowEvent<AssemblyJobParams>,
         step: WorkflowStep
     ): Promise<AssemblyJobStatus> {
@@ -180,6 +194,7 @@ export class AutoAssemblyWorkflow extends WorkflowEntrypoint<
                 trackAssemblyRun(
                     this.env,
                     userId,
+                    request.assembly.documentId,
                     summarizeRun(fastenerRequest, finished)
                 ).catch((trackError: unknown) =>
                     console.error(
@@ -211,7 +226,7 @@ async function runSteps(ctx: RunContext, request: AutoAssemblyIn) {
                 request.targets,
                 request.excluded,
                 set,
-                request.replaced,
+                replacedOf(request),
                 request.stopFace,
                 {
                     flipped: request.flipped ?? [],
@@ -272,7 +287,7 @@ async function runSteps(ctx: RunContext, request: AutoAssemblyIn) {
         skipTask(ctx, AssemblyTaskAction.REMOVE);
     } else if (
         !(await runTask(ctx, AssemblyTaskAction.REMOVE, (run) =>
-            removeStacks(ctx, run, removing)
+            removeStacks(ctx, run, removing, request.options.fastener)
         ))
     ) {
         skipRest(ctx);
@@ -311,9 +326,16 @@ async function runSteps(ctx: RunContext, request: AutoAssemblyIn) {
     }
     // Whatever fastening managed, what was inserted counts
     await ctx.step.do("record-inserts", () =>
-        recordRunInserts(ctx.env, ctx.userId, set, parts, paths, mated).catch(
-            (error: unknown) =>
-                console.error("Failed to record Auto Assembly's inserts", error)
+        recordRunInserts(
+            ctx.env,
+            ctx.userId,
+            ctx.assembly.documentId,
+            set,
+            parts,
+            paths,
+            mated
+        ).catch((error: unknown) =>
+            console.error("Failed to record Auto Assembly's inserts", error)
         )
     );
 }
@@ -435,6 +457,7 @@ async function runDeclaredSteps(
         recordDeclaredInserts(
             ctx.env,
             ctx.userId,
+            ctx.assembly.documentId,
             inserts.map(({ insert }) => insert),
             paths,
             mated
@@ -486,7 +509,7 @@ async function fastenParts(
     const washerTop = set.studios[FastenerKind.WASHER].topMateConnectorId;
     const isOnWasher = parts.some((part) => "washer" in part.seat);
     if (
-        parts.some((part) => !set.studios[part.kind].mateConnectorId) ||
+        parts.some((part) => !set.studios[part.kind]?.mateConnectorId) ||
         (isOnWasher && !washerTop)
     ) {
         throw runFailure(
@@ -496,7 +519,7 @@ async function fastenParts(
     const insertedPaths = paths.map((path) => path ?? undefined);
     for (const [index, part] of parts.entries()) {
         const path = insertedPaths[index];
-        const connector = set.studios[part.kind].mateConnectorId;
+        const connector = set.studios[part.kind]?.mateConnectorId;
         const mate =
             path && connector
                 ? partMate(
@@ -520,13 +543,14 @@ async function fastenParts(
 }
 
 /**
- * Deletes each replaced screw with its washers and nuts in one change, then
- * any mate still referencing them. True once done.
+ * Deletes each replaced screw with its washers and nuts, or each rivet, in one
+ * change, then any mate still referencing them. True once done.
  */
 async function removeStacks(
     ctx: RunContext,
     run: StepRunner,
-    replacements: Replacement[]
+    replacements: Replacement[],
+    fastener: FastenerType | undefined
 ): Promise<boolean> {
     const instanceIds = [
         ...new Set(replacements.flatMap((each) => each.instanceIds))
@@ -536,7 +560,9 @@ async function removeStacks(
             client,
             ctx.assembly,
             instanceIds,
-            "Auto Assembly: update screws"
+            fastener === FastenerType.RIVET
+                ? "Auto Assembly: update rivets"
+                : "Auto Assembly: update screws"
         );
         return true;
     });

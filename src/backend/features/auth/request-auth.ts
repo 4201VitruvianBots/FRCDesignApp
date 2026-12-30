@@ -1,9 +1,11 @@
 /** `createApp` binds `productionAuth` onto every request; routes ask through `c.var`. */
 import { env as processEnv } from "process";
+import { HttpStatus } from "http-status-ts";
 import { OAuthApi } from "../../lib/onshape/client";
 import { tokenFromStaging } from "../preview-auth/staging-token";
 import { getSessionInfo, getUserId } from "../../lib/onshape/endpoints/users";
 import { type AppContext, type AuthResolver } from "../../lib/context";
+import { describeError } from "../../lib/error-text";
 import type { LibraryId } from "../library/library-id";
 import { getAdminTeam } from "../admin-team/store";
 import { AccessLevel, hasEditorAccess } from "./access-level";
@@ -26,9 +28,29 @@ import {
 import { cookieNames } from "./cookie-options";
 import { getDocumentCompanyId, getSessionCompanyId } from "./company";
 import { PERSONAL_COMPANY_ID } from "./personal-company";
+import { EMULATION_HEADER } from "../../lib/onshape/emulated/ids";
+import {
+    emulatesOnshape,
+    toEnvironmentKind
+} from "../environments/environment";
 
-/** Stable fake user id used for FORCE_SIGNED_IN testing sessions. */
-const FORCE_SIGNED_IN_USER_ID = "force-signed-in-user";
+/** The stable fake user a sessionless caller is. */
+const SESSIONLESS_USER_ID = "force-signed-in-user";
+
+/** A sessionless caller's: it sends nothing, so only a call Emulate Onshape answers succeeds. */
+class SessionlessApi extends OAuthApi {
+    constructor() {
+        super("", () => Promise.reject(new Error("No Onshape session")));
+    }
+
+    protected override _request(): Promise<Response> {
+        return Promise.resolve(
+            new Response("No Onshape session", {
+                status: HttpStatus.UNAUTHORIZED
+            })
+        );
+    }
+}
 
 /** New tokens for a session, saved to it: from Onshape, or for a Preview's, from staging. */
 async function refreshSession(
@@ -115,6 +137,29 @@ async function getUserIdFromSessionId(
     return userId;
 }
 
+/** Resolved once and kept on the session. A name is never worth failing a request over. */
+async function getCachedUserName(c: AppContext): Promise<string | undefined> {
+    try {
+        const sessionId = getSessionId(c);
+        const { userName } = await getSession(c.env.KV, sessionId);
+        if (userName !== undefined) return userName || undefined;
+        const { id, name = "" } = await getSessionInfo(
+            await c.var.getOnshapeApi()
+        );
+        // Read again, since the call can have refreshed its tokens
+        const session = await getSession(c.env.KV, sessionId);
+        await saveSession(c.env.KV, sessionId, {
+            ...session,
+            userId: id,
+            userName: name
+        });
+        return name || undefined;
+    } catch (error) {
+        console.warn(`Failed to read a user's name: ${describeError(error)}`);
+        return undefined;
+    }
+}
+
 /** Returns the caller's Onshape user id, resolved once and kept on the session. */
 function getCachedUserId(c: AppContext): Promise<string> {
     return getUserIdFromSessionId(c.env.KV, getSessionId(c));
@@ -170,6 +215,31 @@ function isForceSignedIn(c: AppContext): boolean {
     return !!c.env.FORCE_SIGNED_IN && isDevelopment();
 }
 
+/** The app emulating a launch, where the Worker answers for the emulated document. */
+function isEmulatedRequest(c: AppContext): boolean {
+    return (
+        c.req.header(EMULATION_HEADER) !== undefined &&
+        emulatesOnshape(toEnvironmentKind(c.env.ENVIRONMENT))
+    );
+}
+
+async function hasOwnSession(c: AppContext): Promise<boolean> {
+    try {
+        await getOnshapeApi(c);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** Signed in with no Onshape session: FORCE_SIGNED_IN, or an emulated launch signed out of Onshape. */
+export async function isSessionless(c: AppContext): Promise<boolean> {
+    return (
+        isForceSignedIn(c) ||
+        (isEmulatedRequest(c) && !(await hasOwnSession(c)))
+    );
+}
+
 /** The access level granted without asking Onshape, in dev only. */
 function getAccessLevelOverride(c: AppContext): AccessLevel | undefined {
     if (!isDevelopment()) {
@@ -211,7 +281,8 @@ async function getLibraryAccessLevel(
     return level;
 }
 
-async function lookUpAccessLevel(
+/** What someone was granted, whether or not they have a session. */
+export async function lookUpAccessLevel(
     c: AppContext,
     libraryId: LibraryId,
     userId: string
@@ -234,7 +305,7 @@ async function rememberOverriddenUser(
 ): Promise<void> {
     if (
         hasEditorAccess(override) &&
-        !isForceSignedIn(c) &&
+        !(await isSessionless(c)) &&
         (await isSignedIn(c))
     ) {
         await rememberOverriddenSession(c.env.KV, getSessionId(c));
@@ -242,26 +313,32 @@ async function rememberOverriddenUser(
 }
 
 /** getAccessLevel falls back to USER without a real session. */
-export const productionAuth: AuthResolver = (c) => ({
-    getOnshapeApi: () => getOnshapeApi(c),
-    getUserId: () => {
-        // FORCE_SIGNED_IN has no real Onshape session; use a stable fake id.
-        if (isForceSignedIn(c)) {
-            return Promise.resolve(FORCE_SIGNED_IN_USER_ID);
-        }
-        return getCachedUserId(c);
-    },
-    getAccessLevel: async (libraryId) => {
-        const override = getAccessLevelOverride(c);
-        if (override) {
-            await rememberOverriddenUser(c, override);
-            return override;
-        }
-        // FORCE_SIGNED_IN has no real session to identify the caller.
-        if (!isForceSignedIn(c) && (await isSignedIn(c))) {
-            return getLibraryAccessLevel(c, libraryId);
-        }
-        return AccessLevel.USER;
-    },
-    isAuthenticated: () => isAuthenticated(c)
-});
+export const productionAuth: AuthResolver = (c) => {
+    let sessionless: Promise<boolean> | undefined;
+    const isSessionlessOnce = () => (sessionless ??= isSessionless(c));
+    return {
+        getOnshapeApi: async () =>
+            (await isSessionlessOnce())
+                ? new SessionlessApi()
+                : getOnshapeApi(c),
+        getUserId: async () =>
+            (await isSessionlessOnce())
+                ? SESSIONLESS_USER_ID
+                : getCachedUserId(c),
+        getUserName: async () =>
+            (await isSessionlessOnce()) ? undefined : getCachedUserName(c),
+        getAccessLevel: async (libraryId) => {
+            const override = getAccessLevelOverride(c);
+            if (override) {
+                await rememberOverriddenUser(c, override);
+                return override;
+            }
+            // A sessionless caller has no real session to identify them by.
+            if (!(await isSessionlessOnce()) && (await isSignedIn(c))) {
+                return getLibraryAccessLevel(c, libraryId);
+            }
+            return AccessLevel.USER;
+        },
+        isAuthenticated: () => isAuthenticated(c)
+    };
+};

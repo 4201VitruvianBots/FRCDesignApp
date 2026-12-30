@@ -136,6 +136,19 @@ export function robotFrameEditLogic(context is Context, id is Id, oldDefinition 
     ...
 ```
 
+- **Let the table say which options show parameters**: flag them in the table's definition
+  (`new Value("Custom", {}, null, "customBelt")`), and `fs gen` writes a function of a path true when it chooses any of them
+  (`showsCustomBelt(path)`, in any of that file's tables), so the "Set By" function only says which path is in use:
+
+  ```
+  export function isCustomBeltChosen(definition is map) returns boolean
+  {
+      return showsCustomBelt(getBeltTableAndPath(definition).path);
+  }
+  ```
+
+  The hidden parameter and the line setting it in editing logic are still the feature's (Onshape needs both), and
+  `fs check --fix` adds the line.
 - **Always recompute it**, rather than when some parameters change: there's no list of them to keep up to date, and a
   lookup is cheap. Editing logic must declare `isCreating` to run on every change (see "Editing logic and
   manipulator change functions").
@@ -166,6 +179,10 @@ effect when it's changed. That's rare: most parameters need none, as their name,
 does to the model say enough. Robot gear's have none, not even a rack's Measured from, a bevel gear's Shaft angle, or an
 optional selection (Stop reference). Don't describe a parameter just to restate its name, give its units, say it's
 optional, or explain a standard term (Module, Diametral pitch, Helix angle, Center to center adjustment).
+
+A library part's feature is described by what it makes alone ("A bushing."): not that it's from the library, nor where
+its origin or mate connector is. The part's own Description is its product page, or else its name, as FRCDesignLib's
+are: set it with `setDescription`, and give every part a vendor sells its page.
 
 ## Vendor goes first
 
@@ -258,6 +275,32 @@ feature runs. Don't read or set it anywhere; a click only reaches editing logic,
   avoid. Report what the dialog's state calls for instead, in the body ("Click add ribs to add the highlighted ribs."
   while Quick rib's Quick add has selections), and let a click do nothing when there's nothing to do.
 
+## Defaults
+
+Default to the most common real option, never Custom: a lookup table level defaults to its first entry as written
+(list the most common first, and Custom last), and an enum to its first value or its `"Default"`. `fs gen` writes each
+level's `"default"` into the table, as without one Onshape picks the first in key order (FeatureScript maps are
+sorted, so "Custom" before "REV" and "goBILDA"). Offer Custom only where something custom exists: not for a closed
+system like REV's RT25 belts.
+
+## Simplification
+
+A feature which can build something lighter (without teeth, pockets, and other detail) allows simplification, so a
+large robot regenerates faster: `simplificationPredicate` (`core/simplify.fs`) declares Allow simplification, in the
+feature's last group, and the body builds simplified while `isSimplified(context, definition)`: it's allowed, and the
+Part Studio's Simplified configuration variable is on. Its annotation says so with `"Simplification" : true` (ours,
+which Onshape ignores), which `fs release` writes into the feature's manifest entry for the FeatureScripts tab, and
+which `fs check` requires exactly when the feature has Allow simplification. Robot pulley and Robot sprocket build
+their pitch circles, without teeth. Mass changes when a part's simplified, so nothing should be measured from a
+simplified configuration.
+
+## Library parts (Auto Assembly)
+
+A feature can build an Auto Assembly body for an FRCDesignLib part: `makeAutoAssemblyBody` (`core/autoAssembly.fs`)
+declares the part on it, and `addRoundAutoAssemblyBody` makes a pulley's or sprocket's. The parts to choose from are a
+product table generated from a snapshot of the library (`fs/src/cli/library-products.ts`; see
+`released/belt/pulleyProducts.ts`). See [auto-assembly.md](auto-assembly.md).
+
 ## Remember previous values
 
 Give parameters `"UIHint" : ["REMEMBER_PREVIOUS_VALUE"]` (alongside any other hints), so a new feature starts with
@@ -301,6 +344,14 @@ A feature that cuts holes of its own asks what std's hole asks the way the hole 
 parameter ids (`cBoreDiameter`, `startStyle`), so its icons and behavior carry over. `core/stdHole.fs` holds them,
 with functions doing what the hole does with them (`holeStartPredicate` and `holeStartPlane` for Start plane). Add
 one there before writing it into a feature. Robot bearing is the example.
+
+## Colors
+
+A part's appearance is a standard color: one of `color/colorTables.ts`'s, by its `core/robotProperties.fs` name
+(`BLACK`, `PRINTED_GREEN`, `HIGHLIGHT_BLUE`), never a `color(...)` of its own. A color the table lacks goes in it,
+which also offers it in Robot color, and gets a name in robotProperties.fs. A TypeScript table takes one by
+`standardColor`, spelled as a Color input's text by `colorText`. Text a person types is read by `parseColor`
+(`color/colors.fs`). `DebugColor`s for debug entities are std's and stay.
 
 ## Fits
 
@@ -473,6 +524,10 @@ feature shows what failed itself (see "Failing, and carrying on").
   an operation which worked may have used up what a later error wants to show: a boolean consumes its tools, and its
   targets become its result. Show the user's selections instead (they're always there), or rebuild what was used up
   under another id, show it, and delete it, as std's `processNewBodyIfNeeded` does with its `reconstructOp`.
+- **Draw what's being laid out before checking it**: a feature which lays something out (a belt's or chain's path)
+  adds its manipulators and draws it first, so an error about it shows it, wrong as it is (a belt on the wrong side of
+  a pulley), rather than nothing. Where there's nothing to draw (no path around circles inside each other), show what
+  it's laid out from: `sketchCircles` and `sketchOpenPath` in `core/loop.fs` sketch them for an error's entities.
 - **Check for nothing left after each step which can leave nothing**: an enclose, a boolean, a filter. An empty
   result isn't an error to the operations after it, so without a check the feature carries on, does nothing, and
   ends with no result and no useful message. Throw at the step which emptied it, saying why, and showing what's left
@@ -507,9 +562,9 @@ feature shows what failed itself (see "Failing, and carrying on").
   forms: "Select faces to remove.", "Failed to fillet selections.", "Could not offset selected faces as requested.",
   "Limit face must be parallel to face being moved.", "Selected offset is too large, decrease the value.",
   "Selections do not enclose a region."; sentence case throughout, parameters' names too ("change wall thickness
-  slightly"), no leading "The", and "highlighted" for what's shown in red. Say what failed, not how the result's
-  off (that's for the writeup). The feature's writeup lists each one's closest std error in its
-  errors table ("Closest std error"; "none" where nothing's close). Robot lighten's is an example.
+  slightly"), and "highlighted" for what's shown in red. Say what failed, not how the result's off (that's for the
+  writeup): "The bore is bigger than the part." The feature's writeup lists each one's closest std error in its errors
+  table ("Closest std error"; "none" where nothing's close). Robot lighten's is an example.
 - **What rolls back when something throws**: a feature, all of it, when it fails. A `try` rolls nothing back: FsDoc's
   "Exceptions" (https://cad.onshape.com/FsDoc/exceptions.html) says a `try` block is aborted when something's thrown,
   and operations in it before the one which threw stay done. To try a sequence of operations and undo it, run it in a
@@ -554,6 +609,12 @@ Robot lighten's failed offset does go).
 Don't name map keys after keywords (`type`, `default`, `function`, ...): `x.type` is a syntax error in Onshape, so such
 a key can only be read as `x["type"]`. Use them only where a format needs them (std's hole attributes, lookup tables'
 `"default"`); `fs check` warns about the rest.
+
+## Chained ternaries
+
+Onshape's ternary is left-associative, unlike C's: it reads `a ? b : c ? d : e` as `(a ? b : c) ? d : e`, which fails
+at runtime when `b` or `c` isn't a boolean. Parenthesize a ternary in another's `:` branch:
+`a ? b : (c ? d : e)`. `fs check` flags one without them, and the evaluator reads them as Onshape does.
 
 ## Types for structured data
 
@@ -715,8 +776,9 @@ Onshape warns about a variable which is set but never used. Name one you don't n
 - `"Auto Assembly"` and `"Simplification"`, keys of ours in a feature's annotation (see `docs/featurescripts/auto-assembly.md`), are
   `true` or `false`, only in a feature's annotation, and true exactly when it does what they say: declares parts
   (`declarePart` is called in its file or a project file it imports) or allows simplification (its precondition
-  declares `allowSimplification`, by `simplificationPredicate`).
-- Top-level constants, enums, and types can't share a name with anything the file or its imports declare.
+  declares `allowSimplification`, by `simplificationPredicate`). A feature which declares parts also has Show preview
+  (`showPreviewPredicate`).
+- Top-level constants (features too), enums, and types can't share a name with anything the file or its imports declare.
 - Functions and predicates declared with `function` or `predicate`, std's too (`mapArray(points, norm)`), can only
   be called, not used as values (see "Functions as values").
 - Std functions must be called with as many arguments as one of their overloads takes (`a->f(b)` passes `a` too):
@@ -728,6 +790,7 @@ Onshape warns about a variable which is set but never used. Name one you don't n
   twice and leaving out a branch which throws or returns. Build each id's operations together, or give them other ids.
 - Annotation strings (names, descriptions) must be printable ASCII: no degree signs or curly quotes.
 - No comparisons with `true` or `false`; use the value, or `!` it.
+- No ternary in another's `:` branch without parentheses (see "Chained ternaries").
 - `LengthBoundSpec`s have an `(inch)` and a `(millimeter)` default (see "Length bounds").
 - No parameters which can be toleranced, directly or through std's predicates (see "No field tolerancing").
 - Precondition conditions may only use parameters, enum values, literals, and predicates.
@@ -739,6 +802,12 @@ Onshape warns about a variable which is set but never used. Name one you don't n
 - No keywords as map keys (see "Keywords as map keys"); `x.type` is an error.
 - Functions and predicates with the same name and parameter types as another in the file or its imports, and groups
   in array parameters' items, which Onshape rejects.
+- No word twice in a row in a string (`repeated-word`).
+- Notes on wording to review, which don't fail it (see [Strings files](fs-cli.md#strings-files)): a capital in a label or
+  message which isn't a name's (`wording-case`), no period at the end of a description or message (`wording-period`),
+  filler like "whether to" and "in order to" (`wording-filler`), over 120 characters (`wording-length`), a second idea
+  tacked on by "so", "which" or "rather than" (`wording-clause`), a sentence with two or more commas
+  (`wording-commas`), and a description which says no more than its label (`wording-restates`).
 - No map keys written as bare names which are also constants or variables (`{ KEY : 1 }` is the string `"KEY"`;
   write `{ (KEY) : 1 }` to use KEY's value).
 

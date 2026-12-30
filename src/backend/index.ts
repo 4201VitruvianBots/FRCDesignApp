@@ -4,22 +4,38 @@ export { RenderThumbnailWorkflow } from "./features/thumbnails/render-workflow";
 export { ClientRelay } from "./features/push/client-relay";
 export { VersionManagerWorkflow } from "./features/version-manager/workflow";
 export { AutoAssemblyWorkflow } from "./features/auto-assembly/workflow";
-export { LoadFeatureScriptsWorkflow } from "./features/featurescripts/workflow";
 export { PreviewWorkflowRunner } from "./lib/preview-workflows/runner";
 export { PartRenderer } from "./features/generated-parts/renderer-container";
 import { env } from "cloudflare:workers";
 import { createApp } from "./app";
-import { demoDocumentIdOf } from "./features/environments/demo";
 import { productionAuth } from "./features/auth/request-auth";
+import {
+    emulatesOnshape,
+    toEnvironmentKind
+} from "./features/environments/environment";
 import type { AppBindings } from "./lib/context";
-import { setReadOnlyDocument } from "./lib/onshape/read-only";
+import { setOnshapeEmulator, setOnshapeObserver } from "./lib/onshape/client";
+import { EmulatedOnshape } from "./lib/onshape/emulated/emulated-onshape";
 import { withPreviewWorkflows } from "./lib/preview-workflows/runner";
+import { withStagingReads } from "./lib/staging-reads";
+import { recordOnshapeRequest } from "./lib/telemetry";
+import { refreshFirstTeams } from "./features/teams/first-teams";
 
-setReadOnlyDocument(() => demoDocumentIdOf(env));
+setOnshapeEmulator(
+    emulatesOnshape(toEnvironmentKind(env.ENVIRONMENT))
+        ? new EmulatedOnshape()
+        : undefined
+);
+
+setOnshapeObserver((request) => recordOnshapeRequest(env, request));
 
 const app = createApp(productionAuth);
 
 export default {
     fetch: (request, env, ctx) =>
-        app.fetch(request, withPreviewWorkflows(env), ctx)
+        app.fetch(request, withStagingReads(withPreviewWorkflows(env)), ctx),
+    // The only cron, weekly; see `wrangler.jsonc`.
+    scheduled: (_controller, env, ctx) => {
+        ctx.waitUntil(refreshFirstTeams(env));
+    }
 } satisfies ExportedHandler<AppBindings>;

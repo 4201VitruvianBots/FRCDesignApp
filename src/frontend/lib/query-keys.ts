@@ -6,6 +6,7 @@ import {
     assemblyKey,
     type PickCheckIn
 } from "@backend/features/auto-assembly/contract";
+import type { ReplacementIn } from "@backend/features/replacements/contract";
 import { ElementPath, InstancePath } from "@backend/lib/onshape/path";
 
 /** Access is per library; without one, the prefix every library's shares. */
@@ -54,16 +55,12 @@ export function libraryDataQueryKey(
     return [...libraryQueryKey(libraryId), LIBRARY_DATA, cacheVersion];
 }
 
-export function libraryVersionQueryKey(libraryId: LibraryId) {
-    return [...libraryQueryKey(libraryId), "library-version"];
-}
-
 export function searchDbQueryKey(libraryId: LibraryId, cacheVersion: number) {
     return [...libraryQueryKey(libraryId), SEARCH_DB, cacheVersion];
 }
 
-export function favoritesQueryKey(libraryId: LibraryId) {
-    return [...libraryQueryKey(libraryId), "favorites"];
+export function savedPartsQueryKey(libraryId: LibraryId) {
+    return [...libraryQueryKey(libraryId), "saved-parts"];
 }
 
 export function recentsQueryKey(libraryId: LibraryId) {
@@ -94,6 +91,14 @@ export function documentChangesQueryKey(
     const key = [...libraryQueryKey(libraryId), "document-changes", documentId];
     // Left out, the key is a prefix of the document's queries with and without tabs.
     return includeElements === undefined ? key : [...key, includeElements];
+}
+
+/** Under the library, so saves are counted again once it changes. */
+export function replacementPreviewQueryKey(
+    libraryId: LibraryId,
+    replacement: ReplacementIn | undefined
+) {
+    return [...libraryQueryKey(libraryId), "replacement-preview", replacement];
 }
 
 export function jobStatusQueryKey(libraryId: LibraryId) {
@@ -183,9 +188,9 @@ export function declaredPartsQueryKey(assembly: ElementPath) {
     return ["declared-parts", assemblyKey(assembly)];
 }
 
-/** Not library-scoped: FeatureScripts are their own area. */
-export function featureScriptsVersionQueryKey() {
-    return ["featurescripts", "version"];
+/** Every library's cache version and the FeatureScripts', in one query. */
+export function versionsQueryKey() {
+    return ["versions"];
 }
 
 /** Immutable under its version, as a library's data is. */
@@ -195,11 +200,6 @@ export function featureScriptsQueryKey(cacheVersion: number) {
 
 export function featureScriptFavoritesQueryKey() {
     return ["featurescripts", "favorites"];
-}
-
-/** Kept current by pushes; only the owner asks. */
-export function featureScriptsLoadStatusQueryKey() {
-    return ["featurescripts", "load-status"];
 }
 
 export function featureScriptStatsQueryKey() {
@@ -217,4 +217,13 @@ export function massReportQueryKey(assembly: ElementPath | undefined) {
             assembly.elementId
         ]
     ];
+}
+
+/** A generated part's model, by the configuration it renders. */
+export function partMeshQueryKey(
+    insertableId: string,
+    microversionId: string,
+    configurationKey: string
+) {
+    return ["part-mesh", insertableId, microversionId, configurationKey];
 }

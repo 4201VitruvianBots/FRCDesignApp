@@ -3,15 +3,19 @@ import { useRouter } from "@tanstack/react-router";
 import { queryClient } from "./query-client";
 import {
     accessDataQueryKey,
-    favoritesQueryKey,
     isVersionedLibraryQuery,
-    libraryQueryKey
+    libraryQueryKey,
+    savedPartsQueryKey,
+    versionsQueryKey
 } from "./query-keys";
 import { useLibraryId } from "./library";
+import { setLibraryVersion } from "./versions";
 
 interface RefreshLibraryOptions {
     /** For a failed mutation: refetches versioned queries to drop optimistic patches. */
     discardPatches?: boolean;
+    /** The new cache version, when a push carried it; otherwise the versions are refetched. */
+    version?: number;
 }
 
 /**
@@ -24,8 +28,19 @@ export function useRefreshLibrary(): (
     const router = useRouter();
     const libraryId = useLibraryId();
     return useCallback(
-        async ({ discardPatches = false }: RefreshLibraryOptions = {}) => {
+        async ({
+            discardPatches = false,
+            version
+        }: RefreshLibraryOptions = {}) => {
+            if (version !== undefined) {
+                setLibraryVersion(libraryId, version);
+            }
             await Promise.all([
+                // Awaited, so the loaders below read the new version.
+                version === undefined &&
+                    queryClient.invalidateQueries({
+                        queryKey: versionsQueryKey()
+                    }),
                 queryClient.invalidateQueries({
                     queryKey: libraryQueryKey(libraryId),
                     predicate: (query) =>
@@ -42,13 +57,13 @@ export function useRefreshLibrary(): (
     );
 }
 
-/** Refreshes just the current user's favorites, which aren't version-keyed. */
-export function useRefreshFavorites(): () => Promise<void> {
+/** Refreshes just the current user's saved parts, which aren't version-keyed. */
+export function useRefreshSavedParts(): () => Promise<void> {
     const router = useRouter();
     const libraryId = useLibraryId();
     return useCallback(async () => {
         await queryClient.invalidateQueries({
-            queryKey: favoritesQueryKey(libraryId)
+            queryKey: savedPartsQueryKey(libraryId)
         });
         await router.invalidate();
     }, [router, libraryId]);

@@ -8,6 +8,7 @@ import {
     getOverviewFeatureReachQuery,
     getOverviewFeatureScriptsQuery,
     getOverviewHealthQuery,
+    getOverviewDistributionsQuery,
     getOverviewReportsQuery,
     getOverviewSeriesQuery,
     getOverviewSourcesQuery,
@@ -32,7 +33,10 @@ import {
     toDayRange,
     useChartPreset
 } from "../../features/dashboard/range";
-import { HeadlineTiles } from "../../features/dashboard/headline-tiles";
+import {
+    HeadlineTiles,
+    HeadlineSection
+} from "../../features/dashboard/headline-tiles";
 import { Section, SectionCard } from "../../components/section";
 import { UsageTreemap } from "../../features/dashboard/usage-treemap";
 import { VersionManagerTiles } from "../../features/dashboard/version-manager-tiles";
@@ -40,6 +44,7 @@ import { FeatureScriptUsageSection } from "../../features/dashboard/featurescrip
 import { OverviewReports } from "../../features/dashboard/report-summary";
 import { HealthTiles } from "../../features/dashboard/health-report";
 import { FeatureReachSection } from "../../features/dashboard/feature-reach-section";
+import { DistributionsSection } from "../../features/dashboard/distributions-section";
 import { m } from "../../paraglide/messages";
 
 export const Route = createFileRoute("/dashboard/")({
@@ -69,6 +74,7 @@ function DashboardOverview(): ReactNode {
     const series = useQuery(getOverviewSeriesQuery(usesRange));
     const sources = useQuery(getOverviewSourcesQuery(range));
     const health = useQuery(getOverviewHealthQuery());
+    const distributions = useQuery(getOverviewDistributionsQuery());
     // Rare enough that a month of them says little
     const versionManager = useQuery(getVersionManagerQuery(allTime));
     const featureScripts = useQuery(getOverviewFeatureScriptsQuery(allTime));
@@ -80,9 +86,9 @@ function DashboardOverview(): ReactNode {
 
     return (
         <Stack gap="xl">
-            <Section
-                title={m.dashboardOverviewOverall()}
-                caption={m.dashboardRangeAllTime()}
+            <HeadlineSection
+                range={m.dashboardRangeAllTime()}
+                growth={usage.data?.growth}
             >
                 {usage.data ? (
                     <HeadlineTiles
@@ -97,7 +103,7 @@ function DashboardOverview(): ReactNode {
                         loading={m.dashboardLoadingUsage()}
                     />
                 )}
-            </Section>
+            </HeadlineSection>
 
             <SectionCard
                 title={m.dashboardUsesOverTime()}
@@ -114,6 +120,8 @@ function DashboardOverview(): ReactNode {
             </SectionCard>
 
             <FeatureReachSection query={featureReach} />
+
+            <DistributionsSection query={distributions} />
 
             <Section title={m.dashboardHealthLibraries()}>
                 {health.data ? (

@@ -1,38 +1,23 @@
-import { Button, Menu, Stack, Text, TextInput } from "@mantine/core";
+import { Button, Menu, Stack, Text } from "@mantine/core";
 import {
     ArrowUUpLeftIcon,
     CaretDownIcon,
     CheckIcon,
-    GearIcon,
     GitPullRequestIcon,
-    PlantIcon,
     SignInIcon,
     UploadSimpleIcon
 } from "@phosphor-icons/react";
-import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { type EnvironmentInfo } from "@backend/features/environments/contract";
 import { EnvironmentKind } from "@backend/features/environments/environment";
-import {
-    SEED_PREVIEW,
-    STAGING_URL
-} from "@backend/features/environments/names";
-import { type PreviewSettings } from "@backend/features/environments/picker-contract";
-import {
-    AppModal,
-    AppModalBody,
-    AppModalFooter
-} from "../../../components/app-modal";
+import { STAGING_URL } from "@backend/features/environments/names";
 import { MenuSection } from "../../../components/app-menu";
-import { SectionLoading, SectionNotice } from "../../../components/app-notice";
 import { AppError } from "../../../lib/errors";
 import { IconSize, StatusColor } from "../../../lib/style-constants";
 import { useIsSignedIn } from "../../auth/access-level";
 import { startSignIn } from "../../auth/sign-in";
 import {
     chooseEnvironment,
-    ENVIRONMENTS_QUERY_KEY,
-    saveFeatureScriptDocument,
     useEnvironmentList,
     useLaunchQuery
 } from "../picker-queries";
@@ -79,31 +64,14 @@ function EnvironmentButton(props: EnvironmentButtonProps): ReactNode {
 }
 
 function StagingMenu(): ReactNode {
-    const [settingsOpened, setSettingsOpened] = useState(false);
     return (
-        <>
-            <Menu position="bottom-end" width={260}>
-                <EnvironmentButton label={m.environmentMenuStaging()} />
-                {/* Mounted on opening, so GitHub is asked only then. */}
-                <Menu.Dropdown>
-                    <StagingBuilds />
-                    <Menu.Divider />
-                    <Menu.Item
-                        leftSection={<GearIcon size={IconSize.MEDIUM} />}
-                        onClick={() => setSettingsOpened(true)}
-                    >
-                        {m.environmentMenuPreviewSettings()}
-                    </Menu.Item>
-                </Menu.Dropdown>
-            </Menu>
-            <AppModal
-                opened={settingsOpened}
-                onClose={() => setSettingsOpened(false)}
-                title={m.environmentMenuPreviewSettings()}
-            >
-                <PreviewSettingsForm />
-            </AppModal>
-        </>
+        <Menu position="bottom-end" width={260}>
+            <EnvironmentButton label={m.environmentMenuStaging()} />
+            {/* Mounted on opening, so GitHub is asked only then. */}
+            <Menu.Dropdown>
+                <StagingBuilds />
+            </Menu.Dropdown>
+        </Menu>
     );
 }
 
@@ -182,29 +150,22 @@ function StagingBuilds(): ReactNode {
     };
 
     return (
-        <>
-            <MenuSection label={m.environmentMenuOpenInPanel()}>
-                {item(null, m.environmentMenuStaging())}
-                {data.previews.map((preview) =>
-                    item(
-                        preview.name,
-                        m.environmentMenuPrTitle({
-                            number: preview.number,
-                            title: preview.title
-                        }),
-                        preview.branch
-                    )
-                )}
-                {data.previews.length === 0 && (
-                    <Menu.Item disabled>{m.environmentMenuNone()}</Menu.Item>
-                )}
-            </MenuSection>
-            {data.canOpenSeed && (
-                <MenuSection label={m.environmentMenuOwner()}>
-                    {item(SEED_PREVIEW, m.environmentMenuSeed())}
-                </MenuSection>
+        <MenuSection label={m.environmentMenuOpenInPanel()}>
+            {item(null, m.environmentMenuStaging())}
+            {data.previews.map((preview) =>
+                item(
+                    preview.name,
+                    m.environmentMenuPrTitle({
+                        number: preview.number,
+                        title: preview.title
+                    }),
+                    preview.branch
+                )
             )}
-        </>
+            {data.previews.length === 0 && (
+                <Menu.Item disabled>{m.environmentMenuNone()}</Menu.Item>
+            )}
+        </MenuSection>
     );
 }
 
@@ -215,49 +176,28 @@ interface PreviewMenuProps {
 function PreviewMenu(props: PreviewMenuProps): ReactNode {
     const { pr } = props.info;
     const launchQuery = useLaunchQuery();
+    if (!pr) return null;
     return (
         <Menu position="bottom-end" width={220}>
             <EnvironmentButton
-                label={
-                    pr
-                        ? m.environmentMenuPr({ number: pr.number })
-                        : m.environmentMenuSeed()
-                }
+                label={m.environmentMenuPr({ number: pr.number })}
             />
             <Menu.Dropdown>
-                {pr ? (
-                    <>
-                        <Menu.Item
-                            component="a"
-                            href={pr.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            leftSection={
-                                <GitPullRequestIcon size={IconSize.MEDIUM} />
-                            }
-                        >
-                            {m.environmentMenuPullRequest()}
-                        </Menu.Item>
-                        <Menu.Item
-                            leftSection={
-                                <UploadSimpleIcon size={IconSize.MEDIUM} />
-                            }
-                            onClick={() =>
-                                void startPushFeatureScripts(launchQuery)
-                            }
-                        >
-                            {m.pushFeatureScripts()}
-                        </Menu.Item>
-                    </>
-                ) : (
-                    <Menu.Item
-                        component="a"
-                        href="/seed"
-                        leftSection={<PlantIcon size={IconSize.MEDIUM} />}
-                    >
-                        {m.environmentMenuBuildSeed()}
-                    </Menu.Item>
-                )}
+                <Menu.Item
+                    component="a"
+                    href={pr.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    leftSection={<GitPullRequestIcon size={IconSize.MEDIUM} />}
+                >
+                    {m.environmentMenuPullRequest()}
+                </Menu.Item>
+                <Menu.Item
+                    leftSection={<UploadSimpleIcon size={IconSize.MEDIUM} />}
+                    onClick={() => void startPushFeatureScripts()}
+                >
+                    {m.pushFeatureScripts()}
+                </Menu.Item>
                 <Menu.Divider />
                 <Menu.Item
                     component="a"
@@ -268,85 +208,5 @@ function PreviewMenu(props: PreviewMenuProps): ReactNode {
                 </Menu.Item>
             </Menu.Dropdown>
         </Menu>
-    );
-}
-
-/** What staging grants a Preview: the document Push FeatureScripts writes to. */
-function PreviewSettingsForm(): ReactNode {
-    const { data, error } = useEnvironmentList();
-    if (error) {
-        return (
-            <AppModalBody>
-                <SectionNotice title={m.environmentMenuSettingsFailed()} />
-            </AppModalBody>
-        );
-    }
-    if (!data) {
-        return (
-            <AppModalBody>
-                <SectionLoading title={m.environmentMenuSettingsLoading()} />
-            </AppModalBody>
-        );
-    }
-    return <FeatureScriptDocumentInput settings={data.settings} />;
-}
-
-interface FeatureScriptDocumentInputProps {
-    settings: PreviewSettings;
-}
-
-function FeatureScriptDocumentInput(
-    props: FeatureScriptDocumentInputProps
-): ReactNode {
-    const queryClient = useQueryClient();
-    const [value, setValue] = useState(
-        props.settings.isBackendDocument
-            ? ""
-            : props.settings.featureScriptDocumentId
-    );
-    const [error, setError] = useState<string>();
-
-    const save = async (document: string | null) => {
-        setError(undefined);
-        try {
-            await saveFeatureScriptDocument(document);
-            await queryClient.invalidateQueries({
-                queryKey: ENVIRONMENTS_QUERY_KEY
-            });
-        } catch {
-            setError(m.environmentMenuSettingsInvalid());
-        }
-    };
-
-    return (
-        <>
-            <AppModalBody>
-                <TextInput
-                    label={m.environmentMenuFeatureScriptDocument()}
-                    description={m.environmentMenuFeatureScriptDocumentDescription()}
-                    placeholder={m.environmentMenuBackendDocument()}
-                    value={value}
-                    error={error}
-                    onChange={(event) => setValue(event.currentTarget.value)}
-                />
-            </AppModalBody>
-            <AppModalFooter>
-                <Button
-                    variant="default"
-                    onClick={() => {
-                        setValue("");
-                        void save(null);
-                    }}
-                >
-                    {m.environmentMenuUseBackend()}
-                </Button>
-                <Button
-                    ml="auto"
-                    onClick={() => void save(value.trim() || null)}
-                >
-                    {m.environmentMenuSave()}
-                </Button>
-            </AppModalFooter>
-        </>
     );
 }

@@ -7,7 +7,10 @@
       "mateConnector": "mateConnector",
       "topMateConnector": "topMateConnector",
       "bottomMateConnector": "bottomMateConnector",
-      "location": null,
+      "location": {
+        "documentId": "51595963ff8376d871dc5832",
+        "elementId": "d543f6ea08627b9563dee3b8"
+      },
       "records": [
         {
           "values": {
@@ -15,10 +18,15 @@
             "type": "FLANGED",
             "bore": "HEX"
           },
+          "locked": {
+            "size": "IN_3_8",
+            "dimensions": "OD_0_875_X_0_281",
+            "seal": "SEALED"
+          },
           "name": "3/8 in Hex Flanged Bearing (0.875 in OD x 0.281 in, Sealed)",
           "vendor": "AndyMark",
           "partNumber": "am-4489",
-          "url": "https://andymark.com/am-4489",
+          "url": "https://andymark.com/products/3-8-0-375-in-hex-id-7-8-0-875-in-od-sealed-flanged-bearing-fr62rs-hex",
           "material": "Steel"
         },
         {
@@ -27,6 +35,10 @@
             "type": "FLANGED",
             "bore": "ROUND",
             "size": "MM_5"
+          },
+          "locked": {
+            "dimensions": "MM_11_X_4",
+            "seal": "SHIELDED"
           },
           "name": "5 mm Round Flanged Bearing (11 mm OD x 4 mm)",
           "vendor": "AndyMark",
@@ -41,6 +53,10 @@
             "bore": "ROUND",
             "size": "MM_6"
           },
+          "locked": {
+            "dimensions": "MM_12_X_4",
+            "seal": "SHIELDED"
+          },
           "name": "6 mm Round Flanged Bearing (12 mm OD x 4 mm)",
           "vendor": "AndyMark",
           "partNumber": "am-3377",
@@ -54,6 +70,10 @@
             "bore": "ROUND",
             "size": "MM_15"
           },
+          "locked": {
+            "dimensions": "MM_21_X_4",
+            "seal": "SHIELDED"
+          },
           "name": "15 mm Round Flanged Bearing (21 mm OD x 4 mm)",
           "vendor": "AndyMark",
           "partNumber": "am-5536",
@@ -65,6 +85,12 @@
             "vendor": "ANDYMARK",
             "type": "RADIAL"
           },
+          "locked": {
+            "bore": "ROUND",
+            "size": "MM_5",
+            "dimensions": "MM_13_X_4",
+            "seal": "SHIELDED"
+          },
           "name": "5 mm Round Radial Bearing (13 mm OD x 4 mm)",
           "vendor": "AndyMark",
           "partNumber": "am-4724",
@@ -75,6 +101,13 @@
         {
           "values": {
             "vendor": "REV"
+          },
+          "locked": {
+            "type": "FLANGED",
+            "bore": "ROUND",
+            "size": "MM_8",
+            "dimensions": "MM_12_X_3_5",
+            "seal": "SHIELDED"
           },
           "name": "8 mm Round Flanged Bearing (12 mm OD x 3.5 mm)",
           "vendor": "REV",
@@ -89,6 +122,10 @@
             "size": "MM_5",
             "dimensions": "MM_8_X_2"
           },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
+          },
           "name": "5 mm Round Flanged Bearing (8 mm OD x 2 mm, Open)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K455",
@@ -101,6 +138,10 @@
             "type": "FLANGED",
             "size": "MM_5",
             "dimensions": "MM_9_X_2_5"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
           },
           "name": "5 mm Round Flanged Bearing (9 mm OD x 2.5 mm, Open)",
           "vendor": "McMaster-Carr",
@@ -115,6 +156,10 @@
             "size": "MM_5",
             "dimensions": "MM_9_X_3"
           },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
+          },
           "name": "5 mm Round Flanged Bearing (9 mm OD x 3 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K643",
@@ -127,6 +172,10 @@
             "type": "FLANGED",
             "size": "MM_5",
             "dimensions": "MM_10_X_3"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
           },
           "name": "5 mm Round Flanged Bearing (10 mm OD x 3 mm, Open)",
           "vendor": "McMaster-Carr",
@@ -141,6 +190,10 @@
             "size": "MM_5",
             "dimensions": "MM_10_X_4"
           },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
+          },
           "name": "5 mm Round Flanged Bearing (10 mm OD x 4 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K568",
@@ -153,6 +206,10 @@
             "type": "FLANGED",
             "size": "MM_5",
             "dimensions": "MM_11_X_3"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
           },
           "name": "5 mm Round Flanged Bearing (11 mm OD x 3 mm, Open)",
           "vendor": "McMaster-Carr",
@@ -167,6 +224,10 @@
             "size": "MM_5",
             "dimensions": "MM_11_X_4"
           },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
+          },
           "name": "5 mm Round Flanged Bearing (11 mm OD x 4 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K571",
@@ -180,6 +241,10 @@
             "size": "MM_5",
             "dimensions": "MM_11_X_5"
           },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
+          },
           "name": "5 mm Round Flanged Bearing (11 mm OD x 5 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K573",
@@ -192,6 +257,10 @@
             "type": "FLANGED",
             "size": "MM_5",
             "dimensions": "MM_13_X_4"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
           },
           "name": "5 mm Round Flanged Bearing (13 mm OD x 4 mm)",
           "vendor": "McMaster-Carr",
@@ -207,6 +276,9 @@
             "dimensions": "MM_14_X_5",
             "seal": "SHIELDED"
           },
+          "locked": {
+            "bore": "ROUND"
+          },
           "name": "5 mm Round Flanged Bearing (14 mm OD x 5 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K577",
@@ -220,6 +292,9 @@
             "size": "MM_5",
             "dimensions": "MM_14_X_5",
             "seal": "OPEN"
+          },
+          "locked": {
+            "bore": "ROUND"
           },
           "name": "5 mm Round Flanged Bearing (14 mm OD x 5 mm, Open)",
           "vendor": "McMaster-Carr",
@@ -235,6 +310,9 @@
             "dimensions": "MM_16_X_5",
             "seal": "SHIELDED"
           },
+          "locked": {
+            "bore": "ROUND"
+          },
           "name": "5 mm Round Flanged Bearing (16 mm OD x 5 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K579",
@@ -249,6 +327,9 @@
             "dimensions": "MM_16_X_5",
             "seal": "OPEN"
           },
+          "locked": {
+            "bore": "ROUND"
+          },
           "name": "5 mm Round Flanged Bearing (16 mm OD x 5 mm, Open)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K468",
@@ -261,6 +342,10 @@
             "type": "FLANGED",
             "size": "MM_5",
             "dimensions": "MM_19_X_6"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
           },
           "name": "5 mm Round Flanged Bearing (19 mm OD x 6 mm, Open)",
           "vendor": "McMaster-Carr",
@@ -275,6 +360,10 @@
             "size": "MM_6",
             "dimensions": "MM_10_X_2_5"
           },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
+          },
           "name": "6 mm Round Flanged Bearing (10 mm OD x 2.5 mm, Open)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K472",
@@ -287,6 +376,10 @@
             "type": "FLANGED",
             "size": "MM_6",
             "dimensions": "MM_10_X_3"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
           },
           "name": "6 mm Round Flanged Bearing (10 mm OD x 3 mm)",
           "vendor": "McMaster-Carr",
@@ -301,6 +394,10 @@
             "size": "MM_6",
             "dimensions": "MM_13_X_3_5"
           },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
+          },
           "name": "6 mm Round Flanged Bearing (13 mm OD x 3.5 mm, Open)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K476",
@@ -313,6 +410,10 @@
             "type": "FLANGED",
             "size": "MM_6",
             "dimensions": "MM_13_X_5"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
           },
           "name": "6 mm Round Flanged Bearing (13 mm OD x 5 mm)",
           "vendor": "McMaster-Carr",
@@ -328,6 +429,9 @@
             "dimensions": "MM_15_X_5",
             "seal": "SHIELDED"
           },
+          "locked": {
+            "bore": "ROUND"
+          },
           "name": "6 mm Round Flanged Bearing (15 mm OD x 5 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K591",
@@ -341,6 +445,9 @@
             "size": "MM_6",
             "dimensions": "MM_15_X_5",
             "seal": "OPEN"
+          },
+          "locked": {
+            "bore": "ROUND"
           },
           "name": "6 mm Round Flanged Bearing (15 mm OD x 5 mm, Open)",
           "vendor": "McMaster-Carr",
@@ -356,6 +463,9 @@
             "dimensions": "MM_17_X_6",
             "seal": "SHIELDED"
           },
+          "locked": {
+            "bore": "ROUND"
+          },
           "name": "6 mm Round Flanged Bearing (17 mm OD x 6 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K593",
@@ -369,6 +479,9 @@
             "size": "MM_6",
             "dimensions": "MM_17_X_6",
             "seal": "OPEN"
+          },
+          "locked": {
+            "bore": "ROUND"
           },
           "name": "6 mm Round Flanged Bearing (17 mm OD x 6 mm, Open)",
           "vendor": "McMaster-Carr",
@@ -384,6 +497,9 @@
             "dimensions": "MM_19_X_6",
             "seal": "SHIELDED"
           },
+          "locked": {
+            "bore": "ROUND"
+          },
           "name": "6 mm Round Flanged Bearing (19 mm OD x 6 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K595",
@@ -398,6 +514,9 @@
             "dimensions": "MM_19_X_6",
             "seal": "OPEN"
           },
+          "locked": {
+            "bore": "ROUND"
+          },
           "name": "6 mm Round Flanged Bearing (19 mm OD x 6 mm, Open)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K483",
@@ -410,6 +529,10 @@
             "type": "FLANGED",
             "size": "MM_8",
             "dimensions": "MM_14_X_4"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
           },
           "name": "8 mm Round Flanged Bearing (14 mm OD x 4 mm)",
           "vendor": "McMaster-Carr",
@@ -424,6 +547,10 @@
             "size": "MM_8",
             "dimensions": "MM_16_X_4"
           },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
+          },
           "name": "8 mm Round Flanged Bearing (16 mm OD x 4 mm, Open)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K498",
@@ -436,6 +563,10 @@
             "type": "FLANGED",
             "size": "MM_8",
             "dimensions": "MM_16_X_5"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
           },
           "name": "8 mm Round Flanged Bearing (16 mm OD x 5 mm)",
           "vendor": "McMaster-Carr",
@@ -451,6 +582,9 @@
             "dimensions": "MM_19_X_6",
             "seal": "SHIELDED"
           },
+          "locked": {
+            "bore": "ROUND"
+          },
           "name": "8 mm Round Flanged Bearing (19 mm OD x 6 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K627",
@@ -464,6 +598,9 @@
             "size": "MM_8",
             "dimensions": "MM_19_X_6",
             "seal": "OPEN"
+          },
+          "locked": {
+            "bore": "ROUND"
           },
           "name": "8 mm Round Flanged Bearing (19 mm OD x 6 mm, Open)",
           "vendor": "McMaster-Carr",
@@ -479,6 +616,9 @@
             "dimensions": "MM_22_X_7",
             "seal": "SHIELDED"
           },
+          "locked": {
+            "bore": "ROUND"
+          },
           "name": "8 mm Round Flanged Bearing (22 mm OD x 7 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K629",
@@ -493,6 +633,9 @@
             "dimensions": "MM_22_X_7",
             "seal": "OPEN"
           },
+          "locked": {
+            "bore": "ROUND"
+          },
           "name": "8 mm Round Flanged Bearing (22 mm OD x 7 mm, Open)",
           "vendor": "McMaster-Carr",
           "partNumber": "57155K513",
@@ -504,6 +647,11 @@
             "vendor": "MCMASTER",
             "type": "FLANGED",
             "size": "MM_30"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_42_X_7",
+            "seal": "SHIELDED"
           },
           "name": "30 mm Round Flanged Bearing (42 mm OD x 7 mm)",
           "vendor": "McMaster-Carr",
@@ -517,6 +665,10 @@
             "type": "RADIAL",
             "size": "MM_5",
             "dimensions": "MM_8_X_2_5"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
           },
           "name": "5 mm Round Radial Bearing (8 mm OD x 2.5 mm)",
           "vendor": "McMaster-Carr",
@@ -532,6 +684,10 @@
             "size": "MM_5",
             "dimensions": "MM_9_X_3"
           },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
+          },
           "name": "5 mm Round Radial Bearing (9 mm OD x 3 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "7804K105",
@@ -545,6 +701,10 @@
             "type": "RADIAL",
             "size": "MM_5",
             "dimensions": "MM_10_X_4"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
           },
           "name": "5 mm Round Radial Bearing (10 mm OD x 4 mm)",
           "vendor": "McMaster-Carr",
@@ -560,6 +720,10 @@
             "size": "MM_5",
             "dimensions": "MM_11_X_4"
           },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
+          },
           "name": "5 mm Round Radial Bearing (11 mm OD x 4 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "7804K107",
@@ -573,6 +737,10 @@
             "type": "RADIAL",
             "size": "MM_5",
             "dimensions": "MM_13_X_4"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
           },
           "name": "5 mm Round Radial Bearing (13 mm OD x 4 mm)",
           "vendor": "McMaster-Carr",
@@ -588,6 +756,10 @@
             "size": "MM_5",
             "dimensions": "MM_14_X_5"
           },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
+          },
           "name": "5 mm Round Radial Bearing (14 mm OD x 5 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "7804K109",
@@ -601,6 +773,10 @@
             "type": "RADIAL",
             "size": "MM_5",
             "dimensions": "MM_16_X_5"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
           },
           "name": "5 mm Round Radial Bearing (16 mm OD x 5 mm)",
           "vendor": "McMaster-Carr",
@@ -617,6 +793,9 @@
             "dimensions": "MM_19_X_6",
             "seal": "SHIELDED"
           },
+          "locked": {
+            "bore": "ROUND"
+          },
           "name": "5 mm Round Radial Bearing (19 mm OD x 6 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "5972K263",
@@ -632,6 +811,9 @@
             "dimensions": "MM_19_X_6",
             "seal": "OPEN"
           },
+          "locked": {
+            "bore": "ROUND"
+          },
           "name": "5 mm Round Radial Bearing (19 mm OD x 6 mm, Open)",
           "vendor": "McMaster-Carr",
           "partNumber": "5972K197",
@@ -646,6 +828,10 @@
             "size": "MM_7",
             "dimensions": "MM_14_X_5"
           },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
+          },
           "name": "7 mm Round Radial Bearing (14 mm OD x 5 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "7804K114",
@@ -659,6 +845,10 @@
             "type": "RADIAL",
             "size": "MM_7",
             "dimensions": "MM_19_X_6"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
           },
           "name": "7 mm Round Radial Bearing (19 mm OD x 6 mm)",
           "vendor": "McMaster-Carr",
@@ -675,6 +865,9 @@
             "dimensions": "MM_22_X_7",
             "seal": "SHIELDED"
           },
+          "locked": {
+            "bore": "ROUND"
+          },
           "name": "7 mm Round Radial Bearing (22 mm OD x 7 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "6153K27",
@@ -689,6 +882,9 @@
             "size": "MM_7",
             "dimensions": "MM_22_X_7",
             "seal": "SEALED"
+          },
+          "locked": {
+            "bore": "ROUND"
           },
           "name": "7 mm Round Radial Bearing (22 mm OD x 7 mm, Sealed)",
           "vendor": "McMaster-Carr",
@@ -705,6 +901,9 @@
             "dimensions": "MM_22_X_7",
             "seal": "OPEN"
           },
+          "locked": {
+            "bore": "ROUND"
+          },
           "name": "7 mm Round Radial Bearing (22 mm OD x 7 mm, Open)",
           "vendor": "McMaster-Carr",
           "partNumber": "6153K114",
@@ -718,6 +917,10 @@
             "type": "RADIAL",
             "size": "MM_8",
             "seal": "SHIELDED"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_22_X_7"
           },
           "name": "8 mm Round Radial Bearing (22 mm OD x 7 mm)",
           "vendor": "McMaster-Carr",
@@ -733,6 +936,10 @@
             "size": "MM_8",
             "seal": "OPEN"
           },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_22_X_7"
+          },
           "name": "8 mm Round Radial Bearing (22 mm OD x 7 mm, Open)",
           "vendor": "McMaster-Carr",
           "partNumber": "5972K91",
@@ -745,6 +952,11 @@
             "vendor": "MCMASTER",
             "type": "RADIAL",
             "size": "MM_10"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_26_X_8",
+            "seal": "SHIELDED"
           },
           "name": "10 mm Round Radial Bearing (26 mm OD x 8 mm)",
           "vendor": "McMaster-Carr",
@@ -760,6 +972,10 @@
             "size": "MM_12",
             "dimensions": "MM_21_X_5"
           },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
+          },
           "name": "12 mm Round Radial Bearing (21 mm OD x 5 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "5972K154",
@@ -773,6 +989,10 @@
             "type": "RADIAL",
             "size": "MM_12",
             "dimensions": "MM_28_X_8"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
           },
           "name": "12 mm Round Radial Bearing (28 mm OD x 8 mm)",
           "vendor": "McMaster-Carr",
@@ -788,6 +1008,10 @@
             "size": "MM_15",
             "dimensions": "MM_21_X_4"
           },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
+          },
           "name": "15 mm Round Radial Bearing (21 mm OD x 4 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "6656K181",
@@ -801,6 +1025,10 @@
             "type": "RADIAL",
             "size": "MM_15",
             "dimensions": "MM_24_X_5"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
           },
           "name": "15 mm Round Radial Bearing (24 mm OD x 5 mm)",
           "vendor": "McMaster-Carr",
@@ -816,6 +1044,10 @@
             "size": "MM_15",
             "dimensions": "MM_28_X_7"
           },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
+          },
           "name": "15 mm Round Radial Bearing (28 mm OD x 7 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "5972K166",
@@ -829,6 +1061,10 @@
             "type": "RADIAL",
             "size": "MM_17",
             "dimensions": "MM_23_X_4"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
           },
           "name": "17 mm Round Radial Bearing (23 mm OD x 4 mm)",
           "vendor": "McMaster-Carr",
@@ -844,6 +1080,10 @@
             "size": "MM_17",
             "dimensions": "MM_26_X_5"
           },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
+          },
           "name": "17 mm Round Radial Bearing (26 mm OD x 5 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "5972K156",
@@ -857,6 +1097,10 @@
             "type": "RADIAL",
             "size": "MM_25",
             "seal": "SHIELDED"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_37_X_7"
           },
           "name": "25 mm Round Radial Bearing (37 mm OD x 7 mm)",
           "vendor": "McMaster-Carr",
@@ -872,6 +1116,10 @@
             "size": "MM_25",
             "seal": "OPEN"
           },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_37_X_7"
+          },
           "name": "25 mm Round Radial Bearing (37 mm OD x 7 mm, Open)",
           "vendor": "McMaster-Carr",
           "partNumber": "5972K216",
@@ -885,6 +1133,10 @@
             "type": "RADIAL",
             "size": "MM_30",
             "seal": "SHIELDED"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_42_X_7"
           },
           "name": "30 mm Round Radial Bearing (42 mm OD x 7 mm)",
           "vendor": "McMaster-Carr",
@@ -900,6 +1152,10 @@
             "size": "MM_30",
             "seal": "OPEN"
           },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_42_X_7"
+          },
           "name": "30 mm Round Radial Bearing (42 mm OD x 7 mm, Open)",
           "vendor": "McMaster-Carr",
           "partNumber": "5972K217",
@@ -913,6 +1169,11 @@
             "type": "RADIAL",
             "size": "MM_35"
           },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_47_X_7",
+            "seal": "SHIELDED"
+          },
           "name": "35 mm Round Radial Bearing (47 mm OD x 7 mm)",
           "vendor": "McMaster-Carr",
           "partNumber": "6656K216",
@@ -922,10 +1183,303 @@
         },
         {
           "values": {
+            "vendor": "MCMASTER",
+            "type": "THRUST_BALL",
+            "size": "MM_4"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_9_X_4",
+            "seal": "OPEN"
+          },
+          "name": "4 mm Round Thrust Ball Bearing (9 mm OD x 4 mm)",
+          "vendor": "McMaster-Carr",
+          "partNumber": "7806K54",
+          "url": "https://www.mcmaster.com/7806K54/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "MCMASTER",
+            "type": "THRUST_BALL",
+            "size": "MM_5",
+            "dimensions": "MM_12_X_4"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
+          },
+          "name": "5 mm Round Thrust Ball Bearing (12 mm OD x 4 mm)",
+          "vendor": "McMaster-Carr",
+          "partNumber": "7806K57",
+          "url": "https://www.mcmaster.com/7806K57/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "MCMASTER",
+            "type": "THRUST_BALL",
+            "size": "MM_5",
+            "dimensions": "MM_12_X_4_92"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
+          },
+          "name": "5 mm Round Thrust Ball Bearing (12 mm OD x 4.92 mm)",
+          "vendor": "McMaster-Carr",
+          "partNumber": "6655K51",
+          "url": "https://www.mcmaster.com/6655K51/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "MCMASTER",
+            "type": "THRUST_BALL",
+            "size": "MM_6",
+            "dimensions": "MM_12_X_4_5"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
+          },
+          "name": "6 mm Round Thrust Ball Bearing (12 mm OD x 4.5 mm)",
+          "vendor": "McMaster-Carr",
+          "partNumber": "7806K58",
+          "url": "https://www.mcmaster.com/7806K58/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "MCMASTER",
+            "type": "THRUST_BALL",
+            "size": "MM_6",
+            "dimensions": "MM_14_X_4_92"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
+          },
+          "name": "6 mm Round Thrust Ball Bearing (14 mm OD x 4.92 mm)",
+          "vendor": "McMaster-Carr",
+          "partNumber": "6655K52",
+          "url": "https://www.mcmaster.com/6655K52/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "MCMASTER",
+            "type": "THRUST_BALL",
+            "size": "MM_6",
+            "dimensions": "MM_14_X_5"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
+          },
+          "name": "6 mm Round Thrust Ball Bearing (14 mm OD x 5 mm)",
+          "vendor": "McMaster-Carr",
+          "partNumber": "7806K59",
+          "url": "https://www.mcmaster.com/7806K59/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "MCMASTER",
+            "type": "THRUST_BALL",
+            "size": "MM_8",
+            "dimensions": "MM_16_X_4_92"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
+          },
+          "name": "8 mm Round Thrust Ball Bearing (16 mm OD x 4.92 mm)",
+          "vendor": "McMaster-Carr",
+          "partNumber": "6655K54",
+          "url": "https://www.mcmaster.com/6655K54/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "MCMASTER",
+            "type": "THRUST_BALL",
+            "size": "MM_8",
+            "dimensions": "MM_16_X_5"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
+          },
+          "name": "8 mm Round Thrust Ball Bearing (16 mm OD x 5 mm)",
+          "vendor": "McMaster-Carr",
+          "partNumber": "7806K63",
+          "url": "https://www.mcmaster.com/7806K63/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "MCMASTER",
+            "type": "THRUST_BALL",
+            "size": "MM_10"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_21_X_6_35",
+            "seal": "OPEN"
+          },
+          "name": "10 mm Round Thrust Ball Bearing (21 mm OD x 6.35 mm)",
+          "vendor": "McMaster-Carr",
+          "partNumber": "6655K55",
+          "url": "https://www.mcmaster.com/6655K55/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "MCMASTER",
+            "type": "THRUST_BALL",
+            "size": "MM_12"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_24_X_6_35",
+            "seal": "OPEN"
+          },
+          "name": "12 mm Round Thrust Ball Bearing (24 mm OD x 6.35 mm)",
+          "vendor": "McMaster-Carr",
+          "partNumber": "6655K56",
+          "url": "https://www.mcmaster.com/6655K56/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "MCMASTER",
+            "type": "THRUST_BALL",
+            "size": "MM_16"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_28_X_8_74",
+            "seal": "OPEN"
+          },
+          "name": "16 mm Round Thrust Ball Bearing (28 mm OD x 8.74 mm)",
+          "vendor": "McMaster-Carr",
+          "partNumber": "6655K57",
+          "url": "https://www.mcmaster.com/6655K57/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "MCMASTER",
+            "type": "THRUST_BALL",
+            "size": "MM_25"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_41_X_11_11",
+            "seal": "OPEN"
+          },
+          "name": "25 mm Round Thrust Ball Bearing (41 mm OD x 11.11 mm)",
+          "vendor": "McMaster-Carr",
+          "partNumber": "6655K59",
+          "url": "https://www.mcmaster.com/6655K59/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "MCMASTER",
+            "type": "THRUST_NEEDLE",
+            "size": "MM_5"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_15_X_2",
+            "seal": "OPEN"
+          },
+          "name": "5 mm Round Thrust Needle Roller Bearing (15 mm OD x 2 mm)",
+          "vendor": "McMaster-Carr",
+          "partNumber": "5909K2",
+          "url": "https://www.mcmaster.com/5909K2/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "MCMASTER",
+            "type": "THRUST_NEEDLE",
+            "size": "MM_6"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_19_X_2",
+            "seal": "OPEN"
+          },
+          "name": "6 mm Round Thrust Needle Roller Bearing (19 mm OD x 2 mm)",
+          "vendor": "McMaster-Carr",
+          "partNumber": "5909K29",
+          "url": "https://www.mcmaster.com/5909K29/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "MCMASTER",
+            "type": "THRUST_NEEDLE",
+            "size": "MM_8"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_21_X_2",
+            "seal": "OPEN"
+          },
+          "name": "8 mm Round Thrust Needle Roller Bearing (21 mm OD x 2 mm)",
+          "vendor": "McMaster-Carr",
+          "partNumber": "5909K3",
+          "url": "https://www.mcmaster.com/5909K3/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "MCMASTER",
+            "type": "THRUST_NEEDLE",
+            "size": "MM_10"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_24_X_2",
+            "seal": "OPEN"
+          },
+          "name": "10 mm Round Thrust Needle Roller Bearing (24 mm OD x 2 mm)",
+          "vendor": "McMaster-Carr",
+          "partNumber": "5909K11",
+          "url": "https://www.mcmaster.com/5909K11/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "MCMASTER",
+            "type": "THRUST_NEEDLE",
+            "size": "MM_12"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_26_X_2",
+            "seal": "OPEN"
+          },
+          "name": "12 mm Round Thrust Needle Roller Bearing (26 mm OD x 2 mm)",
+          "vendor": "McMaster-Carr",
+          "partNumber": "5909K12",
+          "url": "https://www.mcmaster.com/5909K12/",
+          "material": "Steel"
+        },
+        {
+          "values": {
             "vendor": "GOBILDA",
             "type": "FLANGED",
             "bore": "ROUND",
             "size": "MM_4"
+          },
+          "locked": {
+            "dimensions": "MM_14_X_5",
+            "seal": "SHIELDED"
           },
           "name": "4 mm Round Flanged Bearing (14 mm OD x 5 mm)",
           "vendor": "goBILDA",
@@ -939,6 +1493,10 @@
             "type": "FLANGED",
             "bore": "ROUND",
             "size": "MM_5"
+          },
+          "locked": {
+            "dimensions": "MM_14_X_5",
+            "seal": "SHIELDED"
           },
           "name": "5 mm Round Flanged Bearing (14 mm OD x 5 mm)",
           "vendor": "goBILDA",
@@ -954,6 +1512,9 @@
             "size": "MM_6",
             "dimensions": "MM_12_X_4"
           },
+          "locked": {
+            "seal": "SHIELDED"
+          },
           "name": "6 mm Round Flanged Bearing (12 mm OD x 4 mm)",
           "vendor": "goBILDA",
           "partNumber": "1601-0412-0006",
@@ -968,6 +1529,9 @@
             "size": "MM_6",
             "dimensions": "MM_14_X_5"
           },
+          "locked": {
+            "seal": "SHIELDED"
+          },
           "name": "6 mm Round Flanged Bearing (14 mm OD x 5 mm)",
           "vendor": "goBILDA",
           "partNumber": "1611-0514-0006",
@@ -981,6 +1545,11 @@
             "bore": "ROUND",
             "size": "MM_8"
           },
+          "locked": {
+            "dimensions": "MM_14_X_5",
+            "seal": "SHIELDED"
+          },
+          "common": true,
           "name": "8 mm Round Flanged Bearing (14 mm OD x 5 mm)",
           "vendor": "goBILDA",
           "partNumber": "1611-0514-0008",
@@ -993,6 +1562,10 @@
             "type": "FLANGED",
             "bore": "ROUND",
             "size": "MM_12"
+          },
+          "locked": {
+            "dimensions": "MM_32_X_10",
+            "seal": "SHIELDED"
           },
           "name": "12 mm Round Flanged Bearing (32 mm OD x 10 mm)",
           "vendor": "goBILDA",
@@ -1007,6 +1580,10 @@
             "bore": "ROUND",
             "size": "MM_32"
           },
+          "locked": {
+            "dimensions": "MM_39_X_5",
+            "seal": "SHIELDED"
+          },
           "name": "32 mm Round Flanged Bearing (39 mm OD x 5 mm)",
           "vendor": "goBILDA",
           "partNumber": "1601-0039-0032",
@@ -1019,6 +1596,12 @@
             "type": "FLANGED",
             "bore": "REX"
           },
+          "locked": {
+            "size": "MM_8",
+            "dimensions": "MM_14_X_5",
+            "seal": "SHIELDED"
+          },
+          "common": true,
           "name": "8 mm REX Flanged Bearing (14 mm OD x 5 mm)",
           "vendor": "goBILDA",
           "partNumber": "1611-0514-4008",
@@ -1031,6 +1614,10 @@
             "type": "RADIAL",
             "size": "MM_4",
             "dimensions": "MM_10_X_4"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
           },
           "name": "4 mm Round Radial Bearing (10 mm OD x 4 mm)",
           "vendor": "goBILDA",
@@ -1046,6 +1633,10 @@
             "size": "MM_4",
             "dimensions": "MM_16_X_4"
           },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "SHIELDED"
+          },
           "name": "4 mm Round Radial Bearing (16 mm OD x 4 mm)",
           "vendor": "goBILDA",
           "partNumber": "1600-0416-0004",
@@ -1058,6 +1649,11 @@
             "vendor": "GOBILDA",
             "type": "RADIAL",
             "size": "MM_6"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_16_X_4",
+            "seal": "SHIELDED"
           },
           "name": "6 mm Round Radial Bearing (16 mm OD x 4 mm)",
           "vendor": "goBILDA",
@@ -1072,6 +1668,11 @@
             "type": "RADIAL",
             "size": "MM_8"
           },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_22_X_7",
+            "seal": "SHIELDED"
+          },
           "name": "8 mm Round Radial Bearing (22 mm OD x 7 mm)",
           "vendor": "goBILDA",
           "partNumber": "1600-0722-0008",
@@ -1084,6 +1685,11 @@
             "vendor": "GOBILDA",
             "type": "RADIAL",
             "size": "MM_12"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_32_X_10",
+            "seal": "SEALED"
           },
           "name": "12 mm Round Radial Bearing (32 mm OD x 10 mm, Sealed)",
           "vendor": "goBILDA",
@@ -1098,12 +1704,194 @@
             "type": "RADIAL",
             "size": "MM_120"
           },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_136_X_8",
+            "seal": "SHIELDED"
+          },
           "name": "120 mm Round Radial Bearing (136 mm OD x 8 mm)",
           "vendor": "goBILDA",
           "partNumber": "1600-0001-0120",
           "url": "https://www.gobilda.com/120mm-non-flanged-ball-bearing-136mm-od-8mm-thickness/",
           "material": "Steel",
           "topMateConnector": "mateConnector"
+        },
+        {
+          "values": {
+            "vendor": "GOBILDA",
+            "type": "V_GROOVE",
+            "dimensions": "MM_10_5_X_6"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "size": "MM_4",
+            "seal": "SHIELDED"
+          },
+          "name": "4 mm Round V-Groove Bearing (10.5 mm OD x 6 mm)",
+          "vendor": "goBILDA",
+          "partNumber": "1609-0610-0004",
+          "url": "https://www.gobilda.com/1609-series-v-groove-bearing-4mm-id-x-10-5mm-od-6mm-thickness-2-pack/",
+          "material": "Steel",
+          "topMateConnector": "mateConnector"
+        },
+        {
+          "values": {
+            "vendor": "GOBILDA",
+            "type": "V_GROOVE",
+            "dimensions": "MM_13_X_6"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "size": "MM_4",
+            "seal": "SHIELDED"
+          },
+          "name": "4 mm Round V-Groove Bearing (13 mm OD x 6 mm)",
+          "vendor": "goBILDA",
+          "partNumber": "1609-0613-0004",
+          "url": "https://www.gobilda.com/1609-series-v-groove-bearing-4mm-id-x-13mm-od-6mm-thickness-2-pack/",
+          "material": "Steel",
+          "topMateConnector": "mateConnector"
+        },
+        {
+          "values": {
+            "vendor": "GOBILDA",
+            "type": "LINEAR",
+            "size": "MM_6"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_12_X_35",
+            "seal": "OPEN"
+          },
+          "name": "6 mm Round Linear Bearing (12 mm OD x 35 mm)",
+          "vendor": "goBILDA",
+          "partNumber": "1612-0612-0035",
+          "url": "https://www.gobilda.com/6mm-id-linear-ball-bearing-12mm-od-35mm-length-2-pack/",
+          "material": "Steel",
+          "topMateConnector": "mateConnector"
+        },
+        {
+          "values": {
+            "vendor": "GOBILDA",
+            "type": "LINEAR",
+            "size": "MM_8",
+            "dimensions": "MM_15_X_24"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
+          },
+          "name": "8 mm Round Linear Bearing (15 mm OD x 24 mm)",
+          "vendor": "goBILDA",
+          "partNumber": "1612-0815-0024",
+          "url": "https://www.gobilda.com/8mm-id-linear-ball-bearing-15mm-od-24mm-length-2-pack/",
+          "material": "Steel",
+          "topMateConnector": "mateConnector"
+        },
+        {
+          "values": {
+            "vendor": "GOBILDA",
+            "type": "LINEAR",
+            "size": "MM_8",
+            "dimensions": "MM_15_X_45"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
+          },
+          "name": "8 mm Round Linear Bearing (15 mm OD x 45 mm)",
+          "vendor": "goBILDA",
+          "partNumber": "1612-0815-0045",
+          "url": "https://www.gobilda.com/8mm-id-linear-ball-bearing-15mm-od-45mm-length-2-pack/",
+          "material": "Steel",
+          "topMateConnector": "mateConnector"
+        },
+        {
+          "values": {
+            "vendor": "GOBILDA",
+            "type": "LINEAR",
+            "size": "MM_12",
+            "dimensions": "MM_21_X_30"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
+          },
+          "name": "12 mm Round Linear Bearing (21 mm OD x 30 mm)",
+          "vendor": "goBILDA",
+          "partNumber": "1612-1221-0030",
+          "url": "https://www.gobilda.com/12mm-id-linear-ball-bearing-21mm-od-30mm-length-2-pack/",
+          "material": "Steel",
+          "topMateConnector": "mateConnector"
+        },
+        {
+          "values": {
+            "vendor": "GOBILDA",
+            "type": "LINEAR",
+            "size": "MM_12",
+            "dimensions": "MM_21_X_57"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "seal": "OPEN"
+          },
+          "name": "12 mm Round Linear Bearing (21 mm OD x 57 mm)",
+          "vendor": "goBILDA",
+          "partNumber": "1612-1221-0057",
+          "url": "https://www.gobilda.com/12mm-id-linear-ball-bearing-21mm-od-57mm-length-2-pack/",
+          "material": "Steel",
+          "topMateConnector": "mateConnector"
+        },
+        {
+          "values": {
+            "vendor": "GOBILDA",
+            "type": "THRUST_BALL",
+            "size": "MM_6"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_14_X_5",
+            "seal": "OPEN"
+          },
+          "name": "6 mm Round Thrust Ball Bearing (14 mm OD x 5 mm)",
+          "vendor": "goBILDA",
+          "partNumber": "1613-0514-0006",
+          "url": "https://www.gobilda.com/1613-series-thrust-ball-bearing-6mm-id-x-14mm-od-5mm-thickness/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "GOBILDA",
+            "type": "THRUST_BALL",
+            "size": "MM_8"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_15_5_X_5",
+            "seal": "OPEN"
+          },
+          "name": "8 mm Round Thrust Ball Bearing (15.5 mm OD x 5 mm)",
+          "vendor": "goBILDA",
+          "partNumber": "1613-0516-0008",
+          "url": "https://www.gobilda.com/8mm-id-thrust-ball-bearing-15-5mm-od-5mm-thickness/",
+          "material": "Steel"
+        },
+        {
+          "values": {
+            "vendor": "GOBILDA",
+            "type": "THRUST_BALL",
+            "size": "MM_12"
+          },
+          "locked": {
+            "bore": "ROUND",
+            "dimensions": "MM_21_X_5",
+            "seal": "OPEN"
+          },
+          "name": "12 mm Round Thrust Ball Bearing (21 mm OD x 5 mm)",
+          "vendor": "goBILDA",
+          "partNumber": "1613-0521-0012",
+          "url": "https://www.gobilda.com/12mm-id-thrust-ball-bearing-12mm-id-x-21mm-od-5mm-thickness/",
+          "material": "Steel"
         }
       ]
     }
@@ -1139,7 +1927,7 @@
       "flangeDiameter": 0.024765,
       "seal": "SEALED",
       "partNumber": "am-4489",
-      "url": "https://andymark.com/am-4489"
+      "url": "https://andymark.com/products/3-8-0-375-in-hex-id-7-8-0-875-in-od-sealed-flanged-bearing-fr62rs-hex"
     },
     {
       "vendor": "ANDYMARK",
@@ -2036,6 +2824,227 @@
       "url": "https://www.mcmaster.com/6656K216/"
     },
     {
+      "vendor": "MCMASTER",
+      "type": "THRUST_BALL",
+      "bore": "ROUND",
+      "size": "MM_4",
+      "boreSize": 0.004,
+      "dimensions": "MM_9_X_4",
+      "outerDiameter": 0.009,
+      "width": 0.004,
+      "seal": "OPEN",
+      "partNumber": "7806K54",
+      "url": "https://www.mcmaster.com/7806K54/"
+    },
+    {
+      "vendor": "MCMASTER",
+      "type": "THRUST_BALL",
+      "bore": "ROUND",
+      "size": "MM_5",
+      "boreSize": 0.005,
+      "dimensions": "MM_12_X_4",
+      "outerDiameter": 0.012,
+      "width": 0.004,
+      "seal": "OPEN",
+      "partNumber": "7806K57",
+      "url": "https://www.mcmaster.com/7806K57/"
+    },
+    {
+      "vendor": "MCMASTER",
+      "type": "THRUST_BALL",
+      "bore": "ROUND",
+      "size": "MM_5",
+      "boreSize": 0.005,
+      "dimensions": "MM_12_X_4_92",
+      "outerDiameter": 0.012,
+      "width": 0.00492,
+      "seal": "OPEN",
+      "partNumber": "6655K51",
+      "url": "https://www.mcmaster.com/6655K51/"
+    },
+    {
+      "vendor": "MCMASTER",
+      "type": "THRUST_BALL",
+      "bore": "ROUND",
+      "size": "MM_6",
+      "boreSize": 0.006,
+      "dimensions": "MM_12_X_4_5",
+      "outerDiameter": 0.012,
+      "width": 0.0045,
+      "seal": "OPEN",
+      "partNumber": "7806K58",
+      "url": "https://www.mcmaster.com/7806K58/"
+    },
+    {
+      "vendor": "MCMASTER",
+      "type": "THRUST_BALL",
+      "bore": "ROUND",
+      "size": "MM_6",
+      "boreSize": 0.006,
+      "dimensions": "MM_14_X_4_92",
+      "outerDiameter": 0.014,
+      "width": 0.00492,
+      "seal": "OPEN",
+      "partNumber": "6655K52",
+      "url": "https://www.mcmaster.com/6655K52/"
+    },
+    {
+      "vendor": "MCMASTER",
+      "type": "THRUST_BALL",
+      "bore": "ROUND",
+      "size": "MM_6",
+      "boreSize": 0.006,
+      "dimensions": "MM_14_X_5",
+      "outerDiameter": 0.014,
+      "width": 0.005,
+      "seal": "OPEN",
+      "partNumber": "7806K59",
+      "url": "https://www.mcmaster.com/7806K59/"
+    },
+    {
+      "vendor": "MCMASTER",
+      "type": "THRUST_BALL",
+      "bore": "ROUND",
+      "size": "MM_8",
+      "boreSize": 0.008,
+      "dimensions": "MM_16_X_4_92",
+      "outerDiameter": 0.016,
+      "width": 0.00492,
+      "seal": "OPEN",
+      "partNumber": "6655K54",
+      "url": "https://www.mcmaster.com/6655K54/"
+    },
+    {
+      "vendor": "MCMASTER",
+      "type": "THRUST_BALL",
+      "bore": "ROUND",
+      "size": "MM_8",
+      "boreSize": 0.008,
+      "dimensions": "MM_16_X_5",
+      "outerDiameter": 0.016,
+      "width": 0.005,
+      "seal": "OPEN",
+      "partNumber": "7806K63",
+      "url": "https://www.mcmaster.com/7806K63/"
+    },
+    {
+      "vendor": "MCMASTER",
+      "type": "THRUST_BALL",
+      "bore": "ROUND",
+      "size": "MM_10",
+      "boreSize": 0.01,
+      "dimensions": "MM_21_X_6_35",
+      "outerDiameter": 0.021,
+      "width": 0.00635,
+      "seal": "OPEN",
+      "partNumber": "6655K55",
+      "url": "https://www.mcmaster.com/6655K55/"
+    },
+    {
+      "vendor": "MCMASTER",
+      "type": "THRUST_BALL",
+      "bore": "ROUND",
+      "size": "MM_12",
+      "boreSize": 0.012,
+      "dimensions": "MM_24_X_6_35",
+      "outerDiameter": 0.024,
+      "width": 0.00635,
+      "seal": "OPEN",
+      "partNumber": "6655K56",
+      "url": "https://www.mcmaster.com/6655K56/"
+    },
+    {
+      "vendor": "MCMASTER",
+      "type": "THRUST_BALL",
+      "bore": "ROUND",
+      "size": "MM_16",
+      "boreSize": 0.016,
+      "dimensions": "MM_28_X_8_74",
+      "outerDiameter": 0.028,
+      "width": 0.00874,
+      "seal": "OPEN",
+      "partNumber": "6655K57",
+      "url": "https://www.mcmaster.com/6655K57/"
+    },
+    {
+      "vendor": "MCMASTER",
+      "type": "THRUST_BALL",
+      "bore": "ROUND",
+      "size": "MM_25",
+      "boreSize": 0.025,
+      "dimensions": "MM_41_X_11_11",
+      "outerDiameter": 0.041,
+      "width": 0.01111,
+      "seal": "OPEN",
+      "partNumber": "6655K59",
+      "url": "https://www.mcmaster.com/6655K59/"
+    },
+    {
+      "vendor": "MCMASTER",
+      "type": "THRUST_NEEDLE",
+      "bore": "ROUND",
+      "size": "MM_5",
+      "boreSize": 0.005,
+      "dimensions": "MM_15_X_2",
+      "outerDiameter": 0.015,
+      "width": 0.002,
+      "seal": "OPEN",
+      "partNumber": "5909K2",
+      "url": "https://www.mcmaster.com/5909K2/"
+    },
+    {
+      "vendor": "MCMASTER",
+      "type": "THRUST_NEEDLE",
+      "bore": "ROUND",
+      "size": "MM_6",
+      "boreSize": 0.006,
+      "dimensions": "MM_19_X_2",
+      "outerDiameter": 0.019,
+      "width": 0.002,
+      "seal": "OPEN",
+      "partNumber": "5909K29",
+      "url": "https://www.mcmaster.com/5909K29/"
+    },
+    {
+      "vendor": "MCMASTER",
+      "type": "THRUST_NEEDLE",
+      "bore": "ROUND",
+      "size": "MM_8",
+      "boreSize": 0.008,
+      "dimensions": "MM_21_X_2",
+      "outerDiameter": 0.021,
+      "width": 0.002,
+      "seal": "OPEN",
+      "partNumber": "5909K3",
+      "url": "https://www.mcmaster.com/5909K3/"
+    },
+    {
+      "vendor": "MCMASTER",
+      "type": "THRUST_NEEDLE",
+      "bore": "ROUND",
+      "size": "MM_10",
+      "boreSize": 0.01,
+      "dimensions": "MM_24_X_2",
+      "outerDiameter": 0.024,
+      "width": 0.002,
+      "seal": "OPEN",
+      "partNumber": "5909K11",
+      "url": "https://www.mcmaster.com/5909K11/"
+    },
+    {
+      "vendor": "MCMASTER",
+      "type": "THRUST_NEEDLE",
+      "bore": "ROUND",
+      "size": "MM_12",
+      "boreSize": 0.012,
+      "dimensions": "MM_26_X_2",
+      "outerDiameter": 0.026,
+      "width": 0.002,
+      "seal": "OPEN",
+      "partNumber": "5909K12",
+      "url": "https://www.mcmaster.com/5909K12/"
+    },
+    {
       "vendor": "GOBILDA",
       "type": "FLANGED",
       "bore": "ROUND",
@@ -2224,6 +3233,136 @@
       "seal": "SHIELDED",
       "partNumber": "1600-0001-0120",
       "url": "https://www.gobilda.com/120mm-non-flanged-ball-bearing-136mm-od-8mm-thickness/"
+    },
+    {
+      "vendor": "GOBILDA",
+      "type": "V_GROOVE",
+      "bore": "ROUND",
+      "size": "MM_4",
+      "boreSize": 0.004,
+      "dimensions": "MM_10_5_X_6",
+      "outerDiameter": 0.0105,
+      "width": 0.006,
+      "seal": "SHIELDED",
+      "partNumber": "1609-0610-0004",
+      "url": "https://www.gobilda.com/1609-series-v-groove-bearing-4mm-id-x-10-5mm-od-6mm-thickness-2-pack/"
+    },
+    {
+      "vendor": "GOBILDA",
+      "type": "V_GROOVE",
+      "bore": "ROUND",
+      "size": "MM_4",
+      "boreSize": 0.004,
+      "dimensions": "MM_13_X_6",
+      "outerDiameter": 0.013,
+      "width": 0.006,
+      "seal": "SHIELDED",
+      "partNumber": "1609-0613-0004",
+      "url": "https://www.gobilda.com/1609-series-v-groove-bearing-4mm-id-x-13mm-od-6mm-thickness-2-pack/"
+    },
+    {
+      "vendor": "GOBILDA",
+      "type": "LINEAR",
+      "bore": "ROUND",
+      "size": "MM_6",
+      "boreSize": 0.006,
+      "dimensions": "MM_12_X_35",
+      "outerDiameter": 0.012,
+      "width": 0.035,
+      "seal": "OPEN",
+      "partNumber": "1612-0612-0035",
+      "url": "https://www.gobilda.com/6mm-id-linear-ball-bearing-12mm-od-35mm-length-2-pack/"
+    },
+    {
+      "vendor": "GOBILDA",
+      "type": "LINEAR",
+      "bore": "ROUND",
+      "size": "MM_8",
+      "boreSize": 0.008,
+      "dimensions": "MM_15_X_24",
+      "outerDiameter": 0.015,
+      "width": 0.024,
+      "seal": "OPEN",
+      "partNumber": "1612-0815-0024",
+      "url": "https://www.gobilda.com/8mm-id-linear-ball-bearing-15mm-od-24mm-length-2-pack/"
+    },
+    {
+      "vendor": "GOBILDA",
+      "type": "LINEAR",
+      "bore": "ROUND",
+      "size": "MM_8",
+      "boreSize": 0.008,
+      "dimensions": "MM_15_X_45",
+      "outerDiameter": 0.015,
+      "width": 0.045,
+      "seal": "OPEN",
+      "partNumber": "1612-0815-0045",
+      "url": "https://www.gobilda.com/8mm-id-linear-ball-bearing-15mm-od-45mm-length-2-pack/"
+    },
+    {
+      "vendor": "GOBILDA",
+      "type": "LINEAR",
+      "bore": "ROUND",
+      "size": "MM_12",
+      "boreSize": 0.012,
+      "dimensions": "MM_21_X_30",
+      "outerDiameter": 0.021,
+      "width": 0.03,
+      "seal": "OPEN",
+      "partNumber": "1612-1221-0030",
+      "url": "https://www.gobilda.com/12mm-id-linear-ball-bearing-21mm-od-30mm-length-2-pack/"
+    },
+    {
+      "vendor": "GOBILDA",
+      "type": "LINEAR",
+      "bore": "ROUND",
+      "size": "MM_12",
+      "boreSize": 0.012,
+      "dimensions": "MM_21_X_57",
+      "outerDiameter": 0.021,
+      "width": 0.057,
+      "seal": "OPEN",
+      "partNumber": "1612-1221-0057",
+      "url": "https://www.gobilda.com/12mm-id-linear-ball-bearing-21mm-od-57mm-length-2-pack/"
+    },
+    {
+      "vendor": "GOBILDA",
+      "type": "THRUST_BALL",
+      "bore": "ROUND",
+      "size": "MM_6",
+      "boreSize": 0.006,
+      "dimensions": "MM_14_X_5",
+      "outerDiameter": 0.014,
+      "width": 0.005,
+      "seal": "OPEN",
+      "partNumber": "1613-0514-0006",
+      "url": "https://www.gobilda.com/1613-series-thrust-ball-bearing-6mm-id-x-14mm-od-5mm-thickness/"
+    },
+    {
+      "vendor": "GOBILDA",
+      "type": "THRUST_BALL",
+      "bore": "ROUND",
+      "size": "MM_8",
+      "boreSize": 0.008,
+      "dimensions": "MM_15_5_X_5",
+      "outerDiameter": 0.0155,
+      "width": 0.005,
+      "seal": "OPEN",
+      "partNumber": "1613-0516-0008",
+      "url": "https://www.gobilda.com/8mm-id-thrust-ball-bearing-15-5mm-od-5mm-thickness/"
+    },
+    {
+      "vendor": "GOBILDA",
+      "type": "THRUST_BALL",
+      "bore": "ROUND",
+      "size": "MM_12",
+      "boreSize": 0.012,
+      "dimensions": "MM_21_X_5",
+      "outerDiameter": 0.021,
+      "width": 0.005,
+      "seal": "OPEN",
+      "partNumber": "1613-0521-0012",
+      "url": "https://www.gobilda.com/12mm-id-thrust-ball-bearing-12mm-id-x-21mm-od-5mm-thickness/"
     }
   ]
 }

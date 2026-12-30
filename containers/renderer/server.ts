@@ -1,9 +1,9 @@
 /**
  * The renderer Container's server: renders generated parts' configurations with the same code as `fs render` and the
- * browser, under Node, where OpenCascade's heap fits. Driven by `PartRenderer` in
+ * browser, under Node. Driven by `PartRenderer` in
  * src/backend/features/generated-parts/renderer-container.ts.
  *
- * - `GET /health`: 200. The server listens only once OpenCascade has loaded.
+ * - `GET /health`: 200. The server listens only once brepkit has loaded.
  * - `POST /render`, JSON `{ release, studio, choices, source? }`: renders one configuration. The server holds one
  *   release's evaluator; a `source` replaces it. Without one, a release it doesn't hold is a 409.
  * - 200: the files back to back, in the order and sizes `X-Part-Files` gives (`300x300=1234,70x40=567,…`).
@@ -18,6 +18,7 @@ import type { Evaluator } from "../../fs/src/eval/index.ts";
 import { loadGeometryKernel } from "../../fs/src/eval/geometry-node.ts";
 import {
     PART_FILE_KINDS,
+    RENDERER_VERSION,
     RenderError,
     type RenderSource,
     renderPart,
@@ -26,6 +27,7 @@ import {
 
 const PORT = 8080;
 const PART_FILES_HEADER = "X-Part-Files";
+const RENDERER_VERSION_HEADER = "X-Renderer-Version";
 
 interface RenderRequest {
     release: string;
@@ -100,6 +102,7 @@ function handleRender(text: string): Reply {
             status: 200,
             headers: {
                 "Content-Type": "application/octet-stream",
+                [RENDERER_VERSION_HEADER]: String(RENDERER_VERSION),
                 [PART_FILES_HEADER]: PART_FILE_KINDS.map(
                     (kind) => `${kind}=${files[kind].length}`
                 ).join(",")

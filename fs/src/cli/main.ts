@@ -12,12 +12,24 @@ import * as readline from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { config as loadDotenv } from "dotenv";
 import { BrowserLink, answered, browserApi, pairingCode, usesBrowser } from "./browser.ts";
-import { BranchError, checkHard, checkMainBranch, checkPublishBranch, checkSyncedWithOrigin } from "./branches.ts";
-import { type Config, ConfigError, type Document, type PartSet, Role, loadConfig } from "./config.ts";
-import { commitAll, commitPaths, fetch, fileAt, hasRef, isClean } from "./git.ts";
+import {
+    BranchError,
+    DOCUMENT_VARIABLE,
+    baseline,
+    branchDocument, checkBackendBranch,
+    checkHard,
+    checkMainBranch,
+    checkPublishBranch,
+    checkSyncedWithOrigin
+} from "./branches.ts";
+import { CONFIG_FILE, type Config, ConfigError, type Document, type PartSet, Role, loadConfig } from "./config.ts";
+import { MANIFEST_TAB } from "./frontend.ts";
+import { commitAll, commitPaths, fetch, fileAt, hasRef, headCommit, isClean } from "./git.ts";
 import { Image, Images } from "./images.ts";
 import { splitRecord, stripRecord } from "./push-record.ts";
-import { OnshapeRemote, type Remote, fileNameFor, isLocal } from "./remote.ts";
+import { App, APPS, PostError, RECORDS_FOLDER, parseApp, postRecord, writeRecord, writeRecords } from "./records.ts";
+import type { ReleaseRecord } from "./release-record.ts";
+import { OnshapeRemote, type Remote, type Version, fileNameFor, isLocal } from "./remote.ts";
 import { relativePaths, renamePathImports, renameStudioFiles, renamed } from "./renames.ts";
 import { State, StudioState, countIdImports, loadImageFiles, loadStudioFiles, stateLock, toPathImports } from "./state.ts";
 import { StdMetadata, pullFromMirror, pullFromOnshape } from "./std.ts";
@@ -217,13 +229,18 @@ export function makeParser(): ArgumentParser {
     pullStd.addArgument("-y", "--yes", { action: "store_true", help: "don't ask to confirm API usage" });
     dryRun(pullStd);
 
-    command(
+    const check = command(
         "check",
-        "check FeatureScripts for syntax errors, undefined names, and unused or unknown imports (no API calls)"
-    ).addArgument("--fix", {
+        "check FeatureScripts for syntax errors, undefined names, unused or unknown imports, and wording (no API calls)"
+    );
+    check.addArgument("--wording", {
+        action: "store_true",
+        help: "list the strings whose wording is worth reviewing, which don't fail the check"
+    });
+    check.addArgument("--fix", {
         action: "store_true",
         help:
-            "fix what has one right answer: misspelled annotation keys, unused imports, imports of what one file exports, " +
+            "fix what has one right answer: strings files, misspelled annotation keys, unused imports, imports of what one file exports, " +
             'and editing logic not setting a "Set By" parameter'
     });
     const format = command(
@@ -336,6 +353,11 @@ export function makeParser(): ArgumentParser {
         default: "dark",
         help: "the dialog's Onshape theme (default: dark)"
     });
+    audit.addArgument("--set", {
+        action: "append",
+        metavar: "NAME=VALUE",
+        help: "open its dialog with a parameter set, as fs ui takes it; or, for a part set, build the configuration with an input's option, by their ids"
+    });
     audit.addArgument("--open", {
         action: "store_true",
         help: "also show it in VS Code's feature preview, when run inside VS Code"
@@ -347,7 +369,7 @@ export function makeParser(): ArgumentParser {
 
     const render = command(
         "render",
-        "build part sets' configurations offline, on OpenCascade, and write a PNG, metadata and STEP of each, and a page showing them in 3D (no API calls)",
+        "build part sets' configurations offline, on brepkit, and write a PNG, metadata and STEP of each, and a page showing them in 3D (no API calls)",
         false
     );
     render.addArgument("targets", {
@@ -375,6 +397,32 @@ export function makeParser(): ArgumentParser {
     render.addArgument("--artifact", { action: "store_true", help: "write the page as a claude.ai Artifact's, its data in parts.json beside it" });
     render.addArgument("--no-page", { action: "store_true", help: "don't write the 3D page" });
     render.addArgument("--title", { help: "the page's title" });
+
+    const run = command(
+        "run",
+        "run a feature offline, on brepkit, as someone adding it would, and write a PNG and metadata of what it makes, and a page showing it in 3D (no API calls)",
+        false
+    );
+    run.addArgument("file", { help: "the .fs file defining the feature" });
+    run.addArgument("--feature", { help: "the feature to run, if the file defines several" });
+    run.addArgument("--set", {
+        action: "append",
+        default: [],
+        metavar: "NAME=VALUE",
+        help:
+            "choose a parameter's value, as fs ui does, e.g. length='10 in', or (for selections) a FeatureScript query; " +
+            "its editing logic runs after each, in order; can be repeated"
+    });
+    run.addArgument("--scene", {
+        metavar: "FILE",
+        help: "a .fs file exporting scene(context, id), which builds what the feature goes with and returns a map of its selections"
+    });
+    run.addArgument("--step", { action: "store_true", help: "also write a STEP file" });
+    run.addArgument("--view", { default: "iso", help: "the view to draw from: iso, front, back, right, left, top, bottom, or under" });
+    run.addArgument("--size", { type: "int", default: 640, help: "the PNG's width and height, in pixels" });
+    run.addArgument("-o", "--output", { help: "output folder (default: .fs-render/<feature>)" });
+    run.addArgument("--live", { action: "store_true", help: "also serve the page on this computer, where dragging a manipulator runs the feature again" });
+    run.addArgument("--port", { type: "int", help: "the port --live serves on (default: any free one)" });
 
     const tabs = command(
         "tabs",
@@ -439,6 +487,33 @@ export function makeParser(): ArgumentParser {
         help: "also show each part's configuration usage and part numbers"
     });
 
+    dryRun(
+        command(
+            "libraries",
+            "list FRCDesignLib's and ConfigLib's groups in fs.toml, as the documents part sets release into (no Onshape API calls)",
+            false
+        )
+    );
+
+    const stores = command(
+        "stores",
+        "sync vendors' storefronts (Shopify's products.json, BigCommerce's product pages) to featurescripts/stores, or search them offline (no Onshape API calls)",
+        false
+    );
+    stores.addArgument("action", { choices: ["sync", "search"], help: "sync, or search" });
+    stores.addArgument("words", {
+        nargs: "*",
+        metavar: "word",
+        help: "sync: the vendors to sync (default: every store); search: words every match's title or SKU has"
+    });
+    stores.addArgument("--vendor", { action: "append", help: "search: only this vendor's store (repeatable)" });
+    stores.addArgument("--descriptions", { action: "store_true", help: "search: match descriptions too" });
+    stores.addArgument("--limit", { type: "int", default: 40, help: "search: how many products to list (default: 40)" });
+    stores.addArgument("--full", {
+        action: "store_true",
+        help: "sync: fetch every BigCommerce product page again, not just new ones"
+    });
+
     command(
         "fsdoc",
         "copy Onshape's FeatureScript guide (cad.onshape.com/FsDoc: the guide, language reference, and tutorials) to docs/featurescripts/fsdoc as Markdown (no Onshape API calls)",
@@ -487,23 +562,16 @@ export function makeParser(): ArgumentParser {
 
     const release = command(
         "release",
-        "release a FeatureScript, or a part set with its Part Studios, to its frontend document (on main only), or to a " +
-            "library document to try it out (a test release, from any branch): push what it releases over Onshape's, " +
-            "version the backend, and point the document at that version. A soft release, the default, leaves the " +
+        "release a FeatureScript, or a part set with its Part Studios, to its frontend document (on main only): push " +
+            "what it releases over Onshape's, version the backend, and point the document at that version. A soft release, the default, leaves the " +
             "frontend unversioned (`fs publish` versions it later); a hard one (--hard) versions it too",
         false
     );
     release.addArgument("name", {
         help: "a FeatureScript, by name or file (robotFrame), or a part set in [parts] in fs.toml (fasteners)"
     });
-    bumps(release, "release a new {} version (not to a library, whose releases aren't numbered)");
+    bumps(release, "release a new {} version");
     release.addArgument("-d", "--description", { default: "", help: "a brief, internal-only description of the changes" });
-    release.addArgument("--to", {
-        metavar: "DOC",
-        help:
-            "a test release, to a library document in [documents] in fs.toml instead, to load in a test FRCDesignApp: " +
-            "from any branch, named for the branch and commit, always versioned there, and not numbered or marked released"
-    });
     release.addArgument("--hard", {
         action: "store_true",
         help:
@@ -546,6 +614,25 @@ export function makeParser(): ArgumentParser {
     });
     publish.addArgument("-y", "--yes", { action: "store_true", help: "don't ask to confirm" });
     dryRun(publish);
+
+    const post = command(
+        "post",
+        "make a FeatureScript's or part set's release record again, from its latest release's version, write it to " +
+            ".fs-releases/, and post it to the app with RELEASE_TOKEN_<APP> (a few API calls, and 2 per Part Studio)",
+        false
+    );
+    post.addArgument("name", {
+        nargs: "?",
+        help: "a FeatureScript, by name or file (robotFrame), or a part set in [parts] in fs.toml (fasteners)"
+    });
+    post.addArgument("--all", {
+        action: "store_true",
+        help: "every FeatureScript and part set the app has a release of, deprecated ones too"
+    });
+    post.addArgument("--to", {
+        metavar: "APP",
+        help: "staging, whose records point at the backend's versions, or production, at the frontends'"
+    });
 
     const build = command(
         "build",
@@ -600,7 +687,7 @@ export function parseArgs(argv: string[]): Args {
 }
 
 // Errors `main` reports as a usage error, by class name (some are defined by modules loaded only when needed)
-const USAGE_ERRORS = new Set(["ConfigError", "UsageError", "GenerateError", "UiError", "BranchError"]);
+const USAGE_ERRORS = new Set(["ConfigError", "UsageError", "GenerateError", "UiError", "BranchError", "RenderError"]);
 
 function isUsageError(error: unknown): error is Error {
     if (error instanceof ConfigError || error instanceof UsageError || error instanceof BranchError) return true;
@@ -633,6 +720,21 @@ export async function main(argv: string[] = process.argv.slice(2), remote: Remot
         if (command === "browser") return await browserCommand(args);
         if (command === "notices" || command === "view") return await inBrowserCommand(config, args);
         if (command === "push" && args.notices && !args.to) throw new UsageError("--notices goes with --to.");
+        const writesDocument = command === "push" || command === "build";
+        const toBranchDocument = writesDocument && (args.to === null || args.to === undefined);
+        if (writesDocument && !toBranchDocument && config.findDocument(args.to, Role.BACKEND).equals(config.backendDocument)) {
+            checkBackendBranch(config);
+        }
+        const contributed = toBranchDocument ? contributorDocument(config) : null;
+        if (contributed !== null && command === "push") {
+            if (!args.targets.length) args.targets = changedStudios(config);
+            if (!args.targets.length) {
+                print("This branch changed no FeatureScripts.");
+                return 0;
+            }
+            return await pushTo(config, args, remote ?? onshapeRemote(args.log, contributed), contributed);
+        }
+        if (contributed !== null) args.branch_document = contributed;
         if (command === "push" && args.to !== null && args.to !== undefined) {
             const document = config.findDocument(args.to, Role.BACKEND);
             if (!document.equals(config.backendDocument)) {
@@ -686,6 +788,24 @@ function findDotenv(): string | null {
         if (parent === directory) return null;
         directory = parent;
     }
+}
+
+/** `FS_DOCUMENT` from `.env`, which a push or build on a branch writes in place of the backend. */
+function contributorDocument(config: Config): Document | null {
+    const dotenv = findDotenv();
+    if (dotenv !== null) loadDotenv({ path: dotenv, quiet: true });
+    const document = branchDocument(config);
+    if (document !== null) print(`Writing ${DOCUMENT_VARIABLE} (${document.url}), as this is a branch.`);
+    return document;
+}
+
+/** The FeatureScripts this branch changed since its merge-base with the main branch, as push targets. */
+function changedStudios(config: Config): string[] {
+    return [...baseline(config).changed]
+        .filter((path) => path.endsWith(".fs") && !isLocal(basename(path)))
+        .map((path) => join(config.codeDir, path))
+        .filter((path) => isFile(path))
+        .sort();
 }
 
 /**
@@ -761,7 +881,6 @@ async function runReleases(workspace: Workspace, args: Args): Promise<number> {
         print(`Running ${RELEASES_FOLDER}/${basename(file.path)}:`);
         await release(workspace, {
             name: file.name,
-            to: null,
             bump: file.bump,
             description: file.described,
             hard: file.hard,
@@ -918,7 +1037,7 @@ async function noticesOf(args: Args, document: Document, tabs: string[]): Promis
 
 /** `fs notices` and `fs view`, which only the browser can do without spending API calls, so always use it. */
 async function inBrowserCommand(config: Config, args: Args): Promise<number> {
-    const document = args.to ? config.findDocument(args.to, Role.BACKEND, Role.LIBRARY, Role.FRONTEND) : config.backendDocument;
+    const document = args.to ? config.findDocument(args.to, Role.BACKEND, Role.FRONTEND) : config.backendDocument;
     if (!usesBrowser(document, { FS_BROWSER: "1" })) {
         throw new UsageError(`${document.name} is in an Enterprise, which the browser extension doesn't work on.`);
     }
@@ -1136,18 +1255,27 @@ export async function releasePaths(workspace: Workspace, script: string): Promis
 }
 
 async function stringsCommand(config: Config, args: Args): Promise<number> {
-    const { userStrings } = await import("./strings.ts");
+    const { EVERYTHING, FeatureReader, Reader, pieceText, userStrings } = await import("../lsp/user-strings.ts");
     const project = projectOf(config);
     const selected = selectModules(project, [args.script]);
     if (selected.length !== 1) throw new UsageError(`"${args.script}" should match one FeatureScript, not ${selected.length}.`);
-    for (const module of importedModules(project, selected[0]!)) {
-        const found = userStrings(readText(module.path));
-        if (!found.length) continue;
-        print(module.relative);
-        for (const userString of found) {
-            print(`  ${String(userString.line).padStart(5)}  ${userString.kind.padEnd(20)}  ${userString.text}`);
+    project.snapshot(() => {
+        const reader = new Reader(project);
+        for (const module of importedModules(project, selected[0]!)) {
+            const labels = userStrings(project, module)
+                .filter(({ kind }) => !["error", "warning", "info"].includes(kind))
+                .map(({ token, kind, tokens }) => ({ token, kind, text: pieceText(reader.pieces(module, tokens)) }));
+            const messages = new FeatureReader(project)
+                .messagesIn([[module, EVERYTHING]])
+                .flatMap(({ token, kind, texts }) => texts.map((text) => ({ token, kind, text })));
+            const found = [...labels, ...messages].sort((a, b) => a.token.offset - b.token.offset);
+            if (!found.length) continue;
+            print(module.relative);
+            for (const { token, kind, text } of found) {
+                print(`  ${String(token.line + 1).padStart(5)}  ${kind.padEnd(20)}  ${text}`);
+            }
         }
-    }
+    });
     return 0;
 }
 
@@ -1435,18 +1563,13 @@ function syncedStudios(config: Config, state: State, args: string[]): [string, s
 
 // Releasing
 
-/** `fs release NAME`: a FeatureScript, or a part set with its Part Studios, to its frontend document, or `--to` a library. */
+/** `fs release NAME`: a FeatureScript, or a part set with its Part Studios, to its frontend document. */
 async function release(workspace: Workspace, args: Args): Promise<number> {
     const releaseModule = await import("./release.ts");
     const parts = await import("./parts.ts");
     const config = workspace.config;
     const partSet = config.partSet(args.name);
-    let document: Document;
-    if (args.to !== null && args.to !== undefined) document = config.findDocument(args.to, Role.LIBRARY);
-    else if (partSet !== null) document = parts.frontendOf(partSet);
-    else document = releaseModule.frontendDocument(workspace);
-    // What's refused before anything's pushed
-    releaseModule.checkReleaseDocument(document, args.bump ?? undefined);
+    const document = partSet !== null ? parts.frontendOf(partSet) : releaseModule.frontendDocument(workspace);
     let script: string;
     if (partSet !== null) script = await parts.partSetScript(workspace, partSet);
     else {
@@ -1462,72 +1585,75 @@ async function release(workspace: Workspace, args: Args): Promise<number> {
             }
         }
     }
-    if (document.role === Role.FRONTEND) {
-        const stems = [
-            ...new Set(selectModules(projectOf(config), [script]).map((module) => basename(module.path).replace(/\.fs$/, "")))
-        ].sort();
-        const heldName = [args.name as string, ...stems].find((name) => name in config.held);
-        if (heldName !== undefined) {
-            throw new UsageError(`${args.name} is held back from release ([held] in fs.toml): ${config.held[heldName]}`);
-        }
-        checkMainBranch(config);
-        if (args.hard) checkHard(config);
-        // `fs releases --run` checks once, before its first release commits
-        if (!args.checked) checkSyncedWithOrigin(config, await releasePaths(workspace, script));
+    const stems = [
+        ...new Set(selectModules(projectOf(config), [script]).map((module) => basename(module.path).replace(/\.fs$/, "")))
+    ].sort();
+    const heldName = [args.name as string, ...stems].find((name) => name in config.held);
+    if (heldName !== undefined) {
+        throw new UsageError(`${args.name} is held back from release ([held] in fs.toml): ${config.held[heldName]}`);
     }
+    checkMainBranch(config);
+    if (args.hard) checkHard(config);
+    // `fs releases --run` checks once, before its first release commits
+    if (!args.checked) checkSyncedWithOrigin(config, await releasePaths(workspace, script));
     // What's released, as it is in the repo (on GitHub, for a frontend), over whatever Onshape has
     await pushForRelease(workspace, [script], args.dry_run);
     if (partSet !== null) return releasePartSet(workspace, partSet, document, args);
     const plan = await releaseModule.planRelease(workspace, script, args.bump ?? undefined, document, args.hard);
     const previous = plan.previous ? plan.previous.name : "none";
     print(
-        `${releaseKind(plan.released, args.hard)} of ${plan.studio.path} to ${document.name} as ${plan.versionName} (previous release: ${previous})`
+        `${releaseKind(args.hard)} of ${plan.studio.path} to ${document.name} as ${plan.versionName} (previous release: ${previous})`
     );
     print(`  1. Create version ${plan.versionName} in the backend document`);
     const steps = [`Point ${plan.studio.name} in the ${plan.label} at that version`];
-    if (plan.example === undefined || plan.example === null) {
+    if (plan.exampleFile !== undefined) {
+        steps.push(`Draw its example, ${displayPath(plan.exampleFile)}`);
+    } else if (plan.example === undefined || plan.example === null) {
         steps.push(`Create an empty example Part Studio, ${plan.displayName}, in the ${plan.label}`);
     } else steps.push(`Keep ${plan.example.name} as its example`);
-    steps.push("Write its icon and its entry in featurescripts.json there, for FRCDesignApp");
-    if (args.hard || !plan.released) steps.push(`Create version ${plan.versionName} in the ${plan.label}`);
+    steps.push(`Delete ${MANIFEST_TAB} and its icon tab there, if it has them`);
+    if (args.hard) steps.push(`Create version ${plan.versionName} in the ${plan.label}`);
     steps.forEach((step, index) => print(`  ${index + 2}. ${step}`));
     if (args.dry_run) return 0;
     if (!args.yes) await confirm("Versions can't be deleted.");
     await releaseModule.runRelease(workspace, plan, args.description, args.hard);
     print(`Released ${plan.versionName}.`);
-    if (!plan.released) return 0;
     if (!args.hard) print(SOFT_RELEASED);
     return 0;
 }
 
 async function releasePartSet(workspace: Workspace, partSet: PartSet, document: Document, args: Args): Promise<number> {
-    const { planPartRelease, runPartRelease } = await import("./parts.ts");
+    const { backendStudios, planPartRelease, runPartRelease } = await import("./parts.ts");
     const plan = await planPartRelease(workspace, partSet, args.bump ?? undefined, document);
-    const kind = releaseKind(plan.released, args.hard);
-    if (plan.released) {
-        const previous = plan.previous ? plan.previous.name : "none";
-        print(`${kind} of the ${partSet.name} part set to ${document.name} as ${plan.versionName} (previous release: ${previous})`);
-    } else print(`${kind} of the ${partSet.name} part set to ${document.name} as ${plan.versionName}`);
+    const previous = plan.previous ? plan.previous.name : "none";
+    print(
+        `${releaseKind(args.hard)} of the ${partSet.name} part set to ${document.name} as ${plan.versionName} (previous release: ${previous})`
+    );
     const tabs = plan.definitions.flatMap(([, studios]) => studios.map((studio) => studio.tabName)).join(", ");
+    const built = plan.definitions
+        .flatMap(([, studios]) => backendStudios(partSet, studios).map((studio) => studio.tabName))
+        .join(", ");
     const steps = [
+        `Build ${built} in the backend document`,
         `Create version ${plan.versionName} in the backend document`,
         `Point ${plan.studio.name} in the ${plan.label} at that version`,
-        `Build ${tabs} in the ${plan.label}, and write its manifest there`
+        `Build ${tabs} in the ${plan.label}, and delete its old manifest and render source there, if it has them`,
+        "Record where its Part Studios are beside " +
+            plan.definitions.map(([definition]) => basename(definition)).join(", ") +
+            ", and write their exports again"
     ];
-    if (plan.released) {
-        steps.push(
-            "Record where its Part Studios are beside " +
-                plan.definitions.map(([definition]) => basename(definition)).join(", ") +
-                ", and write their exports again"
-        );
+    const { leavesTabs, leftTabs } = await import("./left-tabs.ts");
+    const { DEPRECATED } = await import("./release.ts");
+    if (plan.definitions.some(([path, studios]) => leavesTabs(leftTabs(path, studios, document.documentId)))) {
+        steps.push(`Delete the tabs it no longer uses, or rename them ${DEPRECATED}... where a frontend's version holds them`);
     }
-    if (args.hard || !plan.released) steps.push(`Create version ${plan.versionName} in the ${plan.label}`);
+    if (args.hard) steps.push(`Create version ${plan.versionName} in the ${plan.label}`);
+    steps.push(`Write its release record${args.hard ? "s" : ""} to ${RECORDS_FOLDER}/`);
     steps.forEach((step, index) => print(`  ${index + 1}. ${step}`));
     if (args.dry_run) return 0;
     if (!args.yes) await confirm("Versions can't be deleted.");
     await runPartRelease(workspace, plan, args.description, args.hard);
     print(`Released ${plan.versionName}.`);
-    if (!plan.released) return 0;
     print("Commit the recorded locations and exports.");
     if (!args.hard) print(SOFT_RELEASED);
     return 0;
@@ -1537,8 +1663,8 @@ const SOFT_RELEASED =
     "It's a soft release: its frontend isn't versioned, so people's documents don't update to it yet. Once it's " +
     "checked there, `fs publish` on the publish branch versions the frontend for it.";
 
-function releaseKind(released: unknown, hard: boolean): string {
-    return released === null || released === undefined ? "Test release" : hard ? "Hard release" : "Soft release";
+function releaseKind(hard: boolean): string {
+    return hard ? "Hard release" : "Soft release";
 }
 
 async function deprecate(workspace: Workspace, args: Args): Promise<number> {
@@ -1552,8 +1678,7 @@ async function deprecate(workspace: Workspace, args: Args): Promise<number> {
     steps.push(
         `Create version ${plan.versionName} in the backend document`,
         `Point ${plan.frontendStudio.name} in the frontend document at that version`,
-        "Take it out of FRCDesignApp: remove its entry from featurescripts.json, and rename its icon and its " +
-            `example (unless another feature's is it too) ${DEPRECATED}...`,
+        `Rename its example (unless another feature's is it too) ${DEPRECATED}..., and delete its icon tab and ${MANIFEST_TAB}, if there`,
         `Rename it ${plan.frontendName}`
     );
     if (args.hard) steps.push(`Create version ${plan.versionName} in the frontend document`);
@@ -1609,7 +1734,192 @@ async function publish(workspace: Workspace, args: Args): Promise<number> {
         await workspace.remoteFor(each.document).createVersion(target, each.version.name, each.version.description);
     }
     print(`Created ${plural(releases.length, "version")}.`);
+    for (const each of releases) {
+        let found;
+        try {
+            found = await recordBuilder(workspace, each.partSet, each.version);
+        } catch (error) {
+            const name = each.partSet?.name ?? `"${versionedFeature(each.version.name)}"`;
+            console.error(`Failed to send production the release record of ${each.version.name}: ${error instanceof Error ? error.message : String(error)}`);
+            console.error(`Run \`fs post ${name} --to production\` to send it again.`);
+            continue;
+        }
+        // Staging's again too: a FeatureScript's example is modeled after its soft release
+        await writeRecords(config, found[0], each.partSet === undefined ? APPS : [App.PRODUCTION], found[1], print);
+    }
     return unmodeled.length ? 1 : 0;
+}
+
+/** The name a release's record is kept under, and how to make the record of a backend version for each app. */
+async function recordBuilder(
+    workspace: Workspace,
+    partSet: PartSet | undefined,
+    backendVersion: Version
+): Promise<[string, (app: App) => Promise<ReleaseRecord | undefined>]> {
+    if (partSet !== undefined) {
+        const { partSetRecordAt } = await import("./parts.ts");
+        return [partSet.name, (app) => partSetRecordAt(workspace, partSet, app, backendVersion)];
+    }
+    const { atVersion, featureScriptRecordAt, versionedFeature } = await import("./release.ts");
+    const feature = versionedFeature(backendVersion.name);
+    // The version still holds a deprecated feature's tab
+    const studio = (await workspace.remote.listStudios(atVersion(workspace.instance, backendVersion))).find(
+        (each) => featureNameFor(each.name) === feature
+    );
+    if (studio === undefined) throw new UsageError(`The backend's ${backendVersion.name} has no studio of ${feature}.`);
+    const studioName = studio.name;
+    return [
+        removeSuffix(studioName, ".fs"),
+        (app) => featureScriptRecordAt(workspace, app, backendVersion, studioName)
+    ];
+}
+
+/** A release to post: the backend version it was made as, and its part set, if it's one. */
+interface Postable {
+    backendVersion: Version;
+    partSet: PartSet | undefined;
+}
+
+/** `fs post NAME --to APP`: a release's record again, from its latest release's version, written and posted. */
+async function post(workspace: Workspace, args: Args): Promise<number> {
+    const app = parseApp(args.to ?? "");
+    if (args.all === Boolean(args.name)) throw new UsageError("Name a FeatureScript or part set to post, or pass --all.");
+    const backendVersions = await workspace.remote.versions(workspace.instance);
+    if (!args.all) {
+        const release = await latestReleaseOf(workspace, app, args.name, backendVersions);
+        try {
+            await postRelease(workspace, app, release);
+        } catch (error) {
+            if (!(error instanceof PostError)) throw error;
+            printError(`fs: ${error.message}`);
+            return 1;
+        }
+        return 0;
+    }
+    const { NoFrontendStudioError } = await import("./release.ts");
+    const releases = await everyLatestRelease(workspace, app, backendVersions);
+    let failed = 0;
+    let skipped = 0;
+    // Part sets released at another commit than HEAD, by that commit
+    const elsewhere = new Map<string, string[]>();
+    for (const release of releases) {
+        try {
+            await postRelease(workspace, app, release);
+        } catch (error) {
+            if (error instanceof OtherCommitError) {
+                elsewhere.set(error.commit, [...(elsewhere.get(error.commit) ?? []), release.partSet!.name]);
+                continue;
+            }
+            if (error instanceof NoFrontendStudioError) {
+                skipped++;
+                print(`Skipped ${release.backendVersion.name}: ${error.message}`);
+                continue;
+            }
+            failed++;
+            printError(`Failed to post ${release.backendVersion.name}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
+    const left = [...elsewhere.values()].flat().length;
+    const posted = releases.length - failed - skipped - left;
+    print(
+        `Posted ${plural(posted, "release")} to ${app}` +
+            (skipped ? `; skipped ${skipped} the frontend no longer has` : "") +
+            (failed ? `; ${failed} failed` : "") +
+            (left ? `; ${left} left to post from the commit each was released at` : "") +
+            "."
+    );
+    if (left) {
+        print("Post those from their commits, then check this one out again:");
+        for (const [commit, names] of elsewhere) {
+            print(`  git checkout ${commit}`);
+            for (const name of names) print(`  npm run fs -- post ${name} --to ${app}`);
+        }
+    }
+    return failed || left ? 1 : 0;
+}
+
+/** A part set's record is built from the checkout, so only at the commit it was released at. */
+class OtherCommitError extends UsageError {
+    constructor(
+        public commit: string,
+        message: string
+    ) {
+        super(message);
+    }
+}
+
+/** The latest release of a FeatureScript, by name or file, or of a part set, that the app has. */
+async function latestReleaseOf(workspace: Workspace, app: App, name: string, backendVersions: Version[]): Promise<Postable> {
+    const { frontendDocument, latestVersionOf } = await import("./release.ts");
+    const { frontendOf } = await import("./parts.ts");
+    const partSet = workspace.config.partSet(name) ?? undefined;
+    const feature = partSet?.title ?? featureNameFor(fileNameFor(basename(name)));
+    const document = partSet !== undefined ? frontendOf(partSet) : frontendDocument(workspace);
+    // Production's latest is the latest its frontend has
+    const latest = latestVersionOf(
+        feature,
+        app === App.STAGING ? backendVersions : await workspace.remoteFor(document).versions(await workspace.instanceOf(document))
+    );
+    const backendVersion = latest && backendVersions.findLast((each) => each.name === latest.name);
+    if (backendVersion === undefined) throw new UsageError(`${name} has no release for ${app} to post.`);
+    return { backendVersion, partSet };
+}
+
+/** The latest release of every FeatureScript and part set the app has, deprecations too. */
+async function everyLatestRelease(workspace: Workspace, app: App, backendVersions: Version[]): Promise<Postable[]> {
+    const { frontendDocument, versionedFeature } = await import("./release.ts");
+    const { frontendOf } = await import("./parts.ts");
+    const config = workspace.config;
+    const lists: Version[][] = [];
+    if (app === App.STAGING) lists.push(backendVersions);
+    else {
+        const documents = [
+            ...(config.frontend !== null ? [frontendDocument(workspace)] : []),
+            ...config.parts.filter((partSet) => partSet.frontend).map(frontendOf)
+        ];
+        for (const document of documents) {
+            lists.push(await workspace.remoteFor(document).versions(await workspace.instanceOf(document)));
+        }
+    }
+    const latest = new Map<string, Version>();
+    for (const versions of lists) {
+        for (const version of versions) {
+            const feature = versionedFeature(version.name);
+            if (feature !== undefined) latest.set(feature, version);
+        }
+    }
+    const releases: Postable[] = [];
+    for (const [feature, version] of latest) {
+        const backendVersion = backendVersions.findLast((each) => each.name === version.name);
+        if (backendVersion === undefined) {
+            printError(`Skipped ${version.name}: the backend has no version of that name.`);
+            continue;
+        }
+        releases.push({ backendVersion, partSet: config.parts.find((partSet) => partSet.title === feature) });
+    }
+    return releases;
+}
+
+/** Makes the release's record, writes it, and posts it. */
+async function postRelease(workspace: Workspace, app: App, { backendVersion, partSet }: Postable): Promise<void> {
+    const { commitOf } = await import("./release.ts");
+    const config = workspace.config;
+    const commit = commitOf(backendVersion);
+    const head = headCommit(config.root);
+    // A part set's catalog, records and render source come from the checkout
+    if (partSet !== undefined && commit !== undefined && head !== commit) {
+        throw new OtherCommitError(
+            commit,
+            `${backendVersion.name} was released at ${commit}, but HEAD is ${head ?? "none"}: a part set's record is ` +
+                `built from the checkout, so check out ${commit} and post again.`
+        );
+    }
+    print(`Making ${app}'s record of ${backendVersion.name}...`);
+    const [name, build] = await recordBuilder(workspace, partSet, backendVersion);
+    const record = await build(app);
+    if (record === undefined) throw new UsageError(`${name} exports no defineFeature, so the app can't add it.`);
+    print(`Wrote ${writeRecord(config, app, record, name)}.`);
+    print(`Posted it to ${await postRecord(config, app, record)}.`);
 }
 
 async function pullStd(workspace: Workspace, args: Args): Promise<number> {
@@ -1670,7 +1980,9 @@ async function check(config: Config, args: Args): Promise<number> {
     const counts = new Map<string, number>();
     let files = 0;
     let fixed = 0;
-    for (let module of selectModules(project, args.targets, true)) {
+    let wording = 0;
+    const modules = selectModules(project, args.targets, true);
+    for (let module of modules) {
         const { code: unrecorded, record } = splitRecord(readText(module.path));
         if (record !== null) {
             if (args.fix) {
@@ -1697,13 +2009,16 @@ async function check(config: Config, args: Args): Promise<number> {
                 problems = project.snapshot(() => project.check(module));
             }
         }
-        files += problems.length ? 1 : 0;
+        const failing = problems.filter((problem) => problem.severity !== "info");
+        files += failing.length ? 1 : 0;
+        wording += problems.length - failing.length;
+        if (!args.wording) problems = failing;
         for (const problem of problems) {
             const [line, character] = module.position(problem.start);
             print(
                 `${displayPath(module.path)}:${line + 1}:${character + 1}: ${problem.severity}: ${problem.message} [${problem.code}]`
             );
-            counts.set(problem.severity, (counts.get(problem.severity) ?? 0) + 1);
+            if (problem.severity !== "info") counts.set(problem.severity, (counts.get(problem.severity) ?? 0) + 1);
         }
     }
     const featureScripts = isDir(config.codeDir)
@@ -1714,6 +2029,33 @@ async function check(config: Config, args: Args): Promise<number> {
         counts.set("error", (counts.get("error") ?? 0) + 1);
         files += group.length;
     }
+    const { orphanedStrings, stringsFiles, unknownWriteupMessages } = await import("./strings.ts");
+    const allStrings = stringsFiles(project, modules);
+    for (const strings of allStrings) {
+        if (!strings.changed) continue;
+        if (args.fix) {
+            writeText(strings.path, strings.text);
+            fixed++;
+            print(`Updated ${displayPath(strings.path)}`);
+            continue;
+        }
+        print(`${displayPath(strings.path)}: error: isn't the strings ${basename(strings.module.path)} shows; \`fs gen\` updates it. [strings]`);
+        counts.set("error", (counts.get("error") ?? 0) + 1);
+        files++;
+    }
+    const unknown = unknownWriteupMessages(project, modules);
+    for (const { path, line, message } of unknown) {
+        print(`${displayPath(path)}:${line}: error: "${message}" isn't a message ${basename(path).replace(/\.md$/, ".fs")} shows. [writeup]`);
+        counts.set("error", (counts.get("error") ?? 0) + 1);
+    }
+    files += new Set(unknown.map(({ path }) => path)).size;
+    if (!args.targets.length) {
+        const orphaned = orphanedStrings(project, allStrings);
+        for (const path of orphaned) print(`${displayPath(path)}: error: has no feature beside it; delete it. [strings]`);
+        if (orphaned.length) counts.set("error", (counts.get("error") ?? 0) + orphaned.length);
+        files += orphaned.length;
+    }
+    if (wording) print(`${plural(wording, "note")} on wording to review${args.wording ? "" : "; `fs check --wording` lists them"}.`);
     if (!counts.size) {
         print(fixed ? "No problems left." : "No problems found.");
         return 0;
@@ -1896,6 +2238,79 @@ async function cotsCommand(_config: Config, args: Args): Promise<number> {
     return 0;
 }
 
+async function librariesCommand(config: Config, args: Args): Promise<number> {
+    const { CotsError } = await import("./cots.ts");
+    const { libraryGroups, setsWithoutGroup, withGroups } = await import("./library-groups.ts");
+    try {
+        const listed = config.documents.filter((document) => document.role === Role.FRONTEND);
+        const groups = await libraryGroups(new Map(listed.map(({ documentId, name }) => [documentId, name])));
+        const stranded = setsWithoutGroup(config, groups);
+        if (stranded.length) {
+            throw new UsageError(`Give these part sets another frontend first; theirs is no longer a group: ${stranded.join(", ")}.`);
+        }
+        const path = join(config.root, CONFIG_FILE);
+        const toml = nodeFiles.readText(path);
+        const updated = withGroups(toml, groups);
+        const names = new Set(listed.map(({ name }) => name));
+        for (const { name, title } of groups) if (!names.has(name)) print(`${name}: ${title}`);
+        if (updated === toml) print(`fs.toml lists all ${groups.length} groups.`);
+        else if (args.dry_run) print("fs.toml is out of date.");
+        else {
+            writeText(path, updated);
+            print(`Listed ${groups.length} groups in fs.toml.`);
+        }
+    } catch (error) {
+        if (error instanceof CotsError) throw new UsageError(error.message);
+        throw error;
+    }
+    return 0;
+}
+
+async function storesCommand(config: Config, args: Args): Promise<number> {
+    const { STORES, StoreError, dumpSnapshot, loadStore, searchStores, snapshotPath, storeOf, syncStore } =
+        await import("./stores.ts");
+    try {
+        if (args.action === "sync") {
+            const stores = args.words.length ? args.words.map(storeOf) : STORES;
+            for (const store of stores) {
+                const snapshot = await syncStore(store, loadStore(nodeFiles, config.codeDir, store.vendor), {
+                    full: args.full,
+                    log: print
+                });
+                const path = snapshotPath(config.codeDir, store.vendor);
+                mkdirs(dirname(path));
+                writeText(path, dumpSnapshot(snapshot));
+                print(`${store.name}: ${snapshot.products.length} products in ${relativeTo(path, config.root)}.`);
+            }
+            return 0;
+        }
+        const vendors: string[] = args.vendor?.length
+            ? args.vendor.map((vendor: string) => storeOf(vendor).vendor)
+            : STORES.map((store) => store.vendor);
+        const snapshots = vendors.flatMap((vendor) => loadStore(nodeFiles, config.codeDir, vendor) ?? []);
+        if (!snapshots.length) throw new UsageError("No stores are synced; run `fs stores sync` first.");
+        const found = searchStores(snapshots, args.words.join(" "), args.descriptions);
+        if (!found.length) {
+            print("No products match.");
+            return 1;
+        }
+        for (const { vendor, product, variants } of found.slice(0, Math.max(0, args.limit))) {
+            print(`${vendor}  ${product.title}  ${product.url}`);
+            for (const variant of variants) {
+                const title = variant.title === "Default Title" ? "" : `  ${variant.title}`;
+                const stock = variant.available ? "" : "  (unavailable)";
+                const price = variant.price ? `  $${variant.price}` : "";
+                print(`    ${variant.sku || "(no SKU)"}${price}${title}${stock}`);
+            }
+        }
+        if (found.length > args.limit) print(`…and ${found.length - args.limit} more; --limit lists more.`);
+    } catch (error) {
+        if (error instanceof StoreError) throw new UsageError(error.message);
+        throw error;
+    }
+    return 0;
+}
+
 async function stepCommand(_config: Config, args: Args): Promise<number> {
     const { StepError, StepFile } = await import("./step.ts");
     let trimmed: string;
@@ -1933,22 +2348,32 @@ async function evaluate(config: Config, args: Args): Promise<number> {
 
 async function audit(config: Config, args: Args): Promise<number> {
     const { auditFeature } = await import("./audit.ts");
+    const { loadFeature } = await import("./ui.ts");
     const { loadPartSetViews } = await import("./configurations-node.ts");
-    const { featurePartsPage } = await import("./render.ts");
+    const { featureParts, featureStudios, parseChoices } = await import("./render.ts");
     const path = args.file as string;
     if (!isFile(path)) throw new UsageError(`${args.file} isn't a file.`);
     const feature: string | null = args.feature ?? null;
-    const { page, summary } = auditFeature(config, projectOf(config), path, {
+    const choices = parseChoices((args.set as string[]) ?? []);
+    // Fails for a file whose feature isn't named before building its parts, which takes a while
+    loadFeature(projectOf(config), config.stdDir, path, feature);
+    const built = await featureParts(config, path, feature, choices);
+    const app = built && (await import("./app-preview.ts").then(async ({ appPreview }) => appPreview(config, await featureStudios(config, path, feature), built.open)));
+    const { page, summary, parts, warnings } = auditFeature(config, projectOf(config), path, {
         feature,
         theme: args.theme,
         artifact: args.artifact,
         views: await loadPartSetViews(config, nodeFiles, path),
-        parts: await featurePartsPage(config, path, feature)
+        parts: built?.parts,
+        open: built?.open ?? { "": choices },
+        app
     });
     const output = args.output ? (args.output as string) : join(config.root, ".fs-audit", `${args.feature || stem(path)}.html`);
     mkdirs(dirname(resolve(output)));
     writeText(output, page);
     print(`Wrote ${displayPath(output)}: ${summary}`);
+    for (const warning of warnings) print(`Warning: ${warning}`);
+    for (const { target, status } of parts) if (status) print(`${status.type === "ERROR" ? "FAILED" : status.type} ${target}: ${status.message}`);
     if (args.open) {
         const { openInVsCode } = await import("./audit-node.ts");
         print(openInVsCode(config.root, resolve(path), feature));
@@ -1973,6 +2398,39 @@ async function render(config: Config, args: Args): Promise<number> {
         noPage: Boolean(args.no_page),
         title: args.title as string | undefined
     });
+}
+
+async function runFeatureCommand(config: Config, args: Args): Promise<number> {
+    const { runCommand } = await import("./run.ts");
+    return runCommand(config, projectOf(config), {
+        file: featureFile(args),
+        feature: (args.feature as string | null) ?? undefined,
+        choices: settings(args),
+        scene: (args.scene as string | null) ?? undefined,
+        step: Boolean(args.step),
+        view: args.view as string,
+        size: args.size as number,
+        output: (args.output as string | null) ?? undefined,
+        live: Boolean(args.live),
+        port: (args.port as number | null) ?? undefined
+    });
+}
+
+function featureFile(args: Args): string {
+    const path = args.file as string;
+    if (!isFile(path)) throw new UsageError(`${args.file} isn't a file.`);
+    return path;
+}
+
+/** `--set`'s values, by name. */
+function settings(args: Args): Map<string, string> {
+    const found = new Map<string, string>();
+    for (const setting of args.set as string[]) {
+        const [name, separator, value] = partition(setting, "=");
+        if (!separator) throw new UsageError(`--set takes NAME=VALUE, not ${pyRepr(setting)}.`);
+        found.set(name.trim(), value.trim());
+    }
+    return found;
 }
 
 async function tableCommand(config: Config, args: Args): Promise<number> {
@@ -2005,14 +2463,8 @@ async function tableCommand(config: Config, args: Args): Promise<number> {
 
 async function uiCommand(config: Config, args: Args): Promise<number> {
     const { renderFeature } = await import("./ui.ts");
-    const path = args.file as string;
-    if (!isFile(path)) throw new UsageError(`${args.file} isn't a file.`);
-    const overrides = new Map<string, string>();
-    for (const setting of args.set as string[]) {
-        const [name, separator, value] = partition(setting, "=");
-        if (!separator) throw new UsageError(`--set takes NAME=VALUE, not ${pyRepr(setting)}.`);
-        overrides.set(name.trim(), value.trim());
-    }
+    const path = featureFile(args);
+    const overrides = settings(args);
     const [page, warnings] = renderFeature(projectOf(config), config.stdDir, path, args.feature ?? null, overrides, {
         theme: args.theme
     });
@@ -2202,7 +2654,9 @@ async function buildCommand(workspace: Workspace, args: Args): Promise<number> {
     const { partSetScript, runBuild, runDiagnose } = await import("./parts.ts");
     const config = workspace.config;
     const partSet = config.findPartSet(args.part_set);
-    const document = args.to ? config.findDocument(args.to, Role.BACKEND) : config.backendDocument;
+    const document = args.to
+        ? config.findDocument(args.to, Role.BACKEND)
+        : ((args.branch_document as Document | undefined) ?? config.backendDocument);
     const remote = workspace.remoteFor(document);
     const instance = await workspace.instanceOf(document);
     const where = document.equals(config.backendDocument) ? "the backend document" : document.name;
@@ -2274,6 +2728,7 @@ const OFFLINE_COMMANDS: Record<string, Command<Config>> = {
     table: tableCommand,
     audit,
     render,
+    run: runFeatureCommand,
     deps,
     strings: stringsCommand,
     unused,
@@ -2283,6 +2738,8 @@ const OFFLINE_COMMANDS: Record<string, Command<Config>> = {
     gen,
     icons: iconsCommand,
     cots: cotsCommand,
+    libraries: librariesCommand,
+    stores: storesCommand,
     fsdoc: fsdocCommand,
     step: stepCommand,
     unlink: unlinkCommand,
@@ -2301,6 +2758,7 @@ const COMMANDS: Record<string, Command<Workspace>> = {
     release,
     deprecate,
     publish,
+    post,
     releases: runReleases,
     tabs: tabsCommand,
     link,

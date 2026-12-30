@@ -14,11 +14,13 @@ import { openUrlInNewTab } from "../../../lib/url";
 import { m } from "../../../paraglide/messages";
 import { RequireSignIn } from "../../auth/components/require-access";
 import { useExampleUrl } from "../queries";
+import { AutoAssemblyNotice } from "./auto-assembly-notice";
 import { FeatureScriptAddButton } from "./featurescript-add-button";
 import { FeatureScriptStatus } from "./featurescript-status";
 import { FeatureScriptMenuItems } from "./featurescript-menu-items";
 import { MenuButton } from "../../../components/app-menu";
-import { FeatureScriptFavoriteButton } from "./featurescript-favorite-button";
+import { FeatureScriptSaveButton } from "./featurescript-save-button";
+import { FeatureScriptTips } from "./featurescript-tips";
 
 /** The stored large thumbnail's side, which the hero shrinks from but never grows past. */
 const HERO_SIZE = 300;
@@ -27,10 +29,13 @@ interface FeatureScriptHeroProps {
     feature: FeatureScriptOut;
 }
 
-/** The example's thumbnail across the top, or the app's empty state without one. */
+/** The example's thumbnail across the top, or the app's empty state without an example. */
 function FeatureScriptHero(props: FeatureScriptHeroProps): ReactNode {
     const { feature } = props;
     if (!feature.thumbnailUrls) {
+        if (feature.exampleElementId) {
+            return undefined;
+        }
         return (
             <SectionNotice
                 icon={
@@ -69,11 +74,15 @@ export function FeatureScriptMenu(props: FeatureScriptMenuProps): ReactNode {
                 <Text style={{ whiteSpace: "pre-line" }}>
                     {feature.description}
                 </Text>
+                {feature.autoAssembly && (
+                    <AutoAssemblyNotice onOpen={modal.close} />
+                )}
+                <FeatureScriptTips featureType={feature.featureType} />
             </AppModalBody>
             <AppModalFooter>
                 <Group gap="sm">
                     <RequireSignIn>
-                        <FeatureScriptFavoriteButton feature={feature} large />
+                        <FeatureScriptSaveButton feature={feature} large />
                     </RequireSignIn>
                     <FeatureScriptStatus feature={feature} />
                     <MenuButton large wide>

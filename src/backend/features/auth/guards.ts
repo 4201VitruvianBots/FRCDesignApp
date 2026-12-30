@@ -4,9 +4,9 @@ import type { AppContext, AppContextEnv } from "../../lib/context";
 import { getLibraryParam } from "../../lib/route-params";
 import { DEFAULT_LIBRARY } from "../library/library-id";
 import { AccessLevel, isWithinAccessLevel } from "./access-level";
-import { isSignedIn } from "./request-auth";
+import { isSessionless, isSignedIn } from "./request-auth";
 
-async function requireSignIn(c: AppContext): Promise<void> {
+export async function requireSignIn(c: AppContext): Promise<void> {
     if (!(await isSignedIn(c))) {
         throw signInRequiredError(
             "You must be signed in to Onshape to use this functionality."
@@ -19,6 +19,17 @@ export const requireSignInMiddleware: MiddlewareHandler<AppContextEnv> = async (
     next
 ) => {
     await requireSignIn(c);
+    await next();
+};
+
+/** For a route that acts in Onshape as the caller, which a sessionless caller can't. */
+export const requireOnshapeSessionMiddleware: MiddlewareHandler<
+    AppContextEnv
+> = async (c, next) => {
+    await requireSignIn(c);
+    if (await isSessionless(c)) {
+        throw signInRequiredError("Sign in to Onshape");
+    }
     await next();
 };
 

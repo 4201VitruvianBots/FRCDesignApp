@@ -4,7 +4,7 @@ import type { RenderThumbnailParams } from "../features/thumbnails/render-workfl
 import type { ClientRelay } from "../features/push/client-relay";
 import type { VersionJobParams } from "../features/version-manager/workflow";
 import type { AssemblyJobParams } from "../features/auto-assembly/workflow";
-import type { LoadFeatureScriptsParams } from "../features/featurescripts/load-claim";
+import type { PushBranchParams } from "../features/featurescript-push/workflow";
 import { type AccessLevel } from "../features/auth/access-level";
 import type { LibraryId } from "../features/library/library-id";
 import { type OAuthApi } from "./onshape/client";
@@ -20,8 +20,9 @@ export interface AppBindings {
     BLOB: R2Bucket;
     /** This environment's parts cache: generated parts' renders, which loads copy into `BLOB`. See `generated-parts/parts-cache.ts`. */
     PARTS: R2Bucket;
-    /** The seed archive, bound in Previews; see `environments/seed.ts`. */
-    SEED?: R2Bucket;
+    /** Staging's `BLOB` and `PARTS`, bound in Previews, which read them for what they lack; see `staging-reads.ts`. */
+    STAGING_BLOB?: R2Bucket;
+    STAGING_PARTS?: R2Bucket;
     /** Where a Preview runs its Workflows' instances; see `lib/preview-workflows/`. */
     PREVIEW_WORKFLOW_RUNNER?: DurableObjectNamespace<PreviewWorkflowRunner>;
     /** One instance per group being loaded at a time; see `load/jobs.ts`. */
@@ -32,10 +33,13 @@ export interface AppBindings {
     VERSION_MANAGER_WORKFLOW: Workflow<VersionJobParams>;
     /** Auto Assembly's inserts, which are chains of Onshape writes; see the workflow. */
     AUTO_ASSEMBLY_WORKFLOW: Workflow<AssemblyJobParams>;
-    LOAD_FEATURESCRIPTS_WORKFLOW: Workflow<LoadFeatureScriptsParams>;
+    /** Push FeatureScripts' build of part sets; bound only in a Preview, by `withPreviewWorkflows`. */
+    PUSH_BRANCH_WORKFLOW?: Workflow<PushBranchParams>;
     /** The event log's Pipelines stream; unbound in local dev and tests. See `event-log.ts`. */
     EVENT_LOG?: EventLog;
-    /** The frontend document the FeatureScripts tab loads; unset loads nothing. */
+    /** Timings, in Workers Analytics Engine; unbound in local dev and tests. See `telemetry.ts`. */
+    PERFORMANCE?: AnalyticsEngineDataset;
+    /** The frontend document FeatureScript records are taken for; unset takes none. */
     FEATURESCRIPTS_DOCUMENT_ID?: string;
     /** Relays pushes to open clients; see `features/push`. */
     CLIENT_RELAY: DurableObjectNamespace<ClientRelay>;
@@ -45,7 +49,7 @@ export interface AppBindings {
     APP_URL: string;
     /** Which deployment this is; see `features/environments/environment.ts`. Unset in dev. */
     ENVIRONMENT?: string;
-    /** A Preview's name, `pr-<number>` or `seed`, which CI sets; see `features/environments/names.ts`. */
+    /** A Preview's name, `pr-<number>`, which CI sets; see `features/environments/names.ts`. */
     PREVIEW_NAME?: string;
     /** On staging, the account's workers.dev subdomain the Previews are served under; unset lists none. */
     WORKERS_SUBDOMAIN?: string;
@@ -53,6 +57,8 @@ export interface AppBindings {
     GITHUB_TOKEN?: string;
     /** Signs render tickets (`generated-parts/render-ticket.ts`); unset, the browser can't upload renders. */
     RENDER_TICKET_SECRET?: string;
+    /** What `POST /api/releases` takes a record with (`features/releases/routes.ts`); unset, it takes none. */
+    RELEASE_TOKEN?: string;
     /** The Onshape user id granted `AccessLevel.OWNER`; unset grants nobody. */
     OWNER_USER_ID?: string;
     /** Dev-only: the access level granted, bypassing Onshape. */
@@ -65,6 +71,11 @@ export interface AppBindings {
     DISCORD_FRC_DESIGN_LIB_WEBHOOK_URL?: string;
     DISCORD_CONFIG_LIB_WEBHOOK_URL?: string;
     DISCORD_FEATURESCRIPTS_WEBHOOK_URL?: string;
+    /** FIRST's Events API credentials the weekly team refresh reads; see `teams/first-teams.ts`. */
+    FIRST_FRC_API_USERNAME?: string;
+    FIRST_FRC_API_TOKEN?: string;
+    FIRST_FTC_API_USERNAME?: string;
+    FIRST_FTC_API_TOKEN?: string;
 }
 
 interface AppVariables {
@@ -75,6 +86,7 @@ interface AppVariables {
     /** Injected by {@link bindAuth}; see {@link RequestAuth}. */
     getOnshapeApi: () => Promise<OAuthApi>;
     getUserId: () => Promise<string>;
+    getUserName: () => Promise<string | undefined>;
     getAccessLevel: (libraryId: LibraryId) => Promise<AccessLevel>;
     isAuthenticated: () => Promise<boolean>;
 }
@@ -90,6 +102,8 @@ export type AppContext = Context<AppContextEnv>;
 interface RequestAuth {
     getOnshapeApi: () => Promise<OAuthApi>;
     getUserId: () => Promise<string>;
+    /** Their full name in Onshape, or undefined where it can't be had. */
+    getUserName: () => Promise<string | undefined>;
     /** The caller's access to one library; the owner's is the same in all. */
     getAccessLevel: (libraryId: LibraryId) => Promise<AccessLevel>;
     isAuthenticated: () => Promise<boolean>;
@@ -106,6 +120,7 @@ export function bindAuth(
         const auth = resolveAuth(c);
         c.set("getOnshapeApi", auth.getOnshapeApi);
         c.set("getUserId", auth.getUserId);
+        c.set("getUserName", auth.getUserName);
         c.set("getAccessLevel", auth.getAccessLevel);
         c.set("isAuthenticated", auth.isAuthenticated);
         await next();

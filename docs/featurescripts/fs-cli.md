@@ -11,10 +11,9 @@ and releases features. Every command takes `--help`. For tests and the evaluator
   synced with `featurescripts/` (`fs push`, `fs pull`), and holds every release's version. Another, like FRCDesign's
   Enterprise document, holds copies of what's pushed to it (`fs push NAME --to DOC`, see
   [Pushing to another backend](#pushing-to-another-backend)) and part sets built there (`fs build SET --to DOC`).
-- **library**: for loading into a test FRCDesignApp. `fs release NAME --to DOC` releases a FeatureScript or a part set
-  there, from any branch, unnumbered (see [Releasing](#releasing)).
 - **frontend**: user facing. Releases go there, numbered, from the main branch: FeatureScripts' to `frontend` in `fs.toml`, and each
-  part set's to its own (`[parts.<set>] frontend`): FRCDesignLib's and ConfigLib's documents, one per part set.
+  part set's to its own (`[parts.<set>] frontend`): FRCDesignLib's and ConfigLib's documents, one per group,
+  which `fs libraries` lists (see [parts.md](parts.md#choosing-its-group)).
 
 ```toml
 backend = "backend"     # the backend synced with featurescripts/
@@ -230,7 +229,7 @@ Every command takes the same kinds of targets as `fs push`, and `--help` lists e
 It names the branch and the content hash of what was pushed, without the line. It's written in the same call as the
 code, so it costs nothing and can't race another push. Pull, `fs diff` and every comparison strip it, so it never
 reaches git; `fs check` reports one that did, and `fs check --fix` removes it. Push FeatureScripts in a Preview
-writes the same line (see [environments.md](../architecture/environments.md#push-featurescripts)).
+writes the same line (see [environments.md](../architecture/environments.md)).
 
 A push sends only what its branch changed: files that differ from the merge-base with `main_branch` (B), uncommitted
 changes, and new files. On `main_branch` or `publish_branch`, without a `main_branch`, or with no merge-base, it
@@ -299,29 +298,30 @@ they fall back to signed calls, which do). The backend and frontend documents ar
   with a document's own keys, its calls count against their account instead.
 - `fs tabs` and `fs link`: just the anonymous listing. `fs tabs --rename`: 1 more per tab renamed (plus an anonymous
   one to read its metadata).
-- `fs release`: what it pushes, then at most 6 to 8 calls, and up to 7 more for FRCDesignApp's side (the document's
-  tabs, an example, its icon, and `featurescripts.json`); 1 more to look up a document's workspace when its url names
-  none. A part set's: 4 to 5 per Part Studio built, and 1 to write its render source. `fs deprecate`: about 12.
+- `fs release`: what it pushes, then at most 6 to 8 calls, and up to 4 more for FRCDesignApp's side (the document's
+  tabs, an example, and deleting the files the app read before release records); 1 more to look up a document's
+  workspace when its url names none. A part set's: 4 to 5 per Part Studio built, in the backend and in the frontend.
+  `fs deprecate`: about 12. Each release record: a few anonymous listings, 1 more to list a frontend's versions for
+  production's, and for a part set's, 1 per Part Studio to read its configuration. A FeatureScript's: up to 3 more to
+  find its example (the frontend's tabs and Part Studios) and 2 for its thumbnails, which `fs publish` spends again for
+  staging's; none for one [in code](#examples).
+- `fs post`: as a release record, plus 1 or 2 to list versions, 1 or 2 to list tabs (the frontend workspace's, and
+  production's version's) and 1 to read a FeatureScript's code. `--all`: that for each release, and 1 to list each frontend's versions for production.
 
 So `fs status`, and `fs push` or `fs pull` with nothing to do, cost nothing: they only make the anonymous listings.
 Failed calls (like a 400) don't count. Commands that only read the repo (`fs check`, `fs gen`, and the others below) make no calls.
 
 ## Branches
 
-Every git branch works in the backend's main workspace: `fs push` from any of them writes it, so what's there is
-whatever was pushed last, from wherever, and a studio someone's still working on may be broken there for a while. That's
-fine, as releases don't take what's there: each pushes what it releases first.
-
-A branch's push sends only the files it changed since its merge-base with the main branch, and each push record names
-the branch (see [How conflicts are detected](#how-conflicts-are-detected)). So a branch overwrites its own pushes freely,
-and another branch's only once asked. On the main and publish branches a push sends everything, as the Onshape
-workflow's `fs push --force` does.
+Only the main and publish branches write the backend's main workspace, as the Onshape workflow's `fs push --force`
+does, sending everything. Every other branch writes its contributor's own document ([Your own document](#your-own-document)).
+fs tells which branch it's on from git, or from `FS_BRANCH`.
 
 - Releasing to a frontend document (`release`, `deprecate`, and `releases --run`) runs only on the main branch
   (`main_branch` in `fs.toml`, here `staging`, the branch pull requests merge into). `release` and `releases --run` also
   run only once it's what GitHub has: they fetch origin, and refuse unless HEAD is origin's main branch and what's
-  released has no changes but what's committed. A release to a library (`release NAME --to DOC`), to try it out, runs
-  from any branch.
+  released has no changes but what's committed. A branch tries a change in its own document instead
+  ([Your own document](#your-own-document)).
 - Releases on the main branch are soft, and `fs publish` runs only on the publish branch (`publish_branch`, here
   `main`): a release becomes hard once it reaches `main`. So `--hard` and a release file's `hard` are refused. Without
   a `publish_branch`, `fs publish`, `--hard` and `hard` all run on the main branch.
@@ -331,6 +331,17 @@ workflow's `fs push --force` does.
   in the version as they are. Their import versions are committed, as `fs push` commits them.
 
 A CI checkout may leave no branch checked out; `FS_BRANCH` names it.
+
+### Your own document
+
+On a branch, `fs push` and `fs build` without `--to` write the document `FS_DOCUMENT` names, by url or id. Set it in
+the repo's git-ignored `.env`, to the FeatureScript document chosen under **Testing** in the app's settings, on staging
+or in a Preview (**Create document** there makes one), so
+a Preview's Push FeatureScripts writes the same one. `fs push` sends the FeatureScripts the branch changed since its
+merge-base with the main branch, or those named, with what they import, overwriting Onshape's copies as `--to` does.
+
+With `FS_DOCUMENT` unset, a branch's `fs push` and `fs build` refuse, as does `--to` the backend. `--to` another
+backend still works. `FS_DOCUMENT` is ignored on the main and publish branches, and where no git branch is checked out.
 
 ### Release files
 
@@ -345,7 +356,8 @@ description = "Adds hubs"   # internal, as --description
 ```
 
 A release from a file is soft (see [Soft and hard releases](#soft-and-hard-releases)): it makes the backend version
-and updates the frontend, but doesn't version the frontend. Check it there, and model a new feature's example; then
+and updates the frontend, but doesn't version the frontend. Check it there, and model a new feature's example unless
+it's [in code](#examples); then
 the push that brings it to `main` publishes it. Without a `publish_branch`, `hard = true` makes it a hard release, but
 never a FeatureScript's first, whose examples need making. `fs releases` (a pull request's check) reports a file
 asking for what it can't do.
@@ -353,21 +365,23 @@ asking for what it can't do.
 They run in name order. Each runs as `fs release NAME` would, to its frontend document, then its file is deleted and
 what the release recorded (`fs-studios.json`, a part set's locations and exports) is committed. Every version a release
 makes ends its description with the file's name and the commit that added it (`[releases/frame-hubs.toml 1a2b3c4d5e6f]`),
+after the commit it was released at (see [Release records](#release-records)),
 so a file whose release Onshape already has, whole or partway, stops `fs releases --run` rather than releasing twice:
 check what it made, finish it by hand, and delete the file. A file added again later, under the same name, is a new
 release. `fs releases` lists and checks the pending files without calling Onshape.
 
 ### The Onshape workflow
 
-`.github/workflows/featurescripts.yml` runs the tests, `fs check`, and `fs releases` on every pull request.
+`.github/workflows/checks.yml` runs the tests, `fs check`, and `fs releases` on every pull request, with the app's checks.
 `.github/workflows/onshape.yml` runs one run at a time, on each push that changes the FeatureScripts or their tooling:
 
-- On `staging`: the same checks, then `fs push --force --yes` to the backend's main workspace, then
+- On `staging`: the same checks, unless these files already passed them, then `fs push --force --yes` to the backend's main workspace, then
   `fs releases --run`, and a push of what they committed to `staging`. The push pairs a tab Push FeatureScripts made in
   a Preview with its file by name, commits its element id to `fs-studios.json`, and deletes the tabs of deleted files
   (see [environments.md](../architecture/environments.md)). A run whose commit isn't origin's `staging` any more (another push came after it) fails its
   releases, and the next run makes them.
-- On `main`: `fs publish --yes`, which makes every soft release hard. A feature whose example is
+- On `main`: once production has deployed the commit, as the app before it would drop what it doesn't know of a record,
+  `fs publish --yes`, which makes every soft release hard. A feature whose example is
   still empty is held back and fails the run; model the example, then run the workflow again (Run workflow, on
   `main`).
 
@@ -386,6 +400,9 @@ alone, so no other branch's workflow can read them. It needs:
   releases are made, and only its push fails (GH013), leaving their files on staging; delete them in a pull request, and
   the import versions the releases took are taken from Onshape again at the next push. A deploy key's push starts the
   workflow again, so runs skip commits it made.
+- `RELEASE_TOKEN_STAGING` and `RELEASE_TOKEN_PRODUCTION`: each app's `RELEASE_TOKEN`, which the release step and the
+  publish step post records with (see [Release records](#release-records)). Only those steps see them, so no test can
+  post.
 
 ## Checking and navigating
 
@@ -398,9 +415,10 @@ These read the repo only (no API calls). Imports between studios are resolved th
 npm run fs -- check              # syntax errors, undefined names, unused or unknown imports, and more
 npm run fs -- check --fix        # ...fixing those with one right answer (misspelled annotation keys, unused imports, ...)
 npm run fs -- check featurescripts/released/belt   # ...or just some files or folders
+npm run fs -- check --wording    # ...listing the strings whose wording is worth reviewing
 npm run fs -- format             # indentation and spacing like std's (--check: list what it would change)
 npm run fs -- deps robotShaft    # what a studio imports, and what imports it
-npm run fs -- strings robotShaft # strings it shows users (names, descriptions, errors), with those of what it imports
+npm run fs -- strings robotShaft # strings in it and what it imports, by line (see Strings files)
 npm run fs -- refs cleanup       # where a function, constant, enum, etc. is defined and used (std's too)
 npm run fs -- rename cleanup tidy  # rename it, and every use (-n to see where first; never a released feature's constant)
 npm run fs -- doc opExtrude       # a name's signature and documentation, as the editor's hover shows it (std's too)
@@ -411,6 +429,7 @@ npm run fs -- eval "getSprocketRadius(0.25 * inch, 16) / inch" -m chain/robotCha
 npm run fs -- table featurescripts/released/shaft --name frcShaft   # lookup tables as rows (--md, or --html page.html)
 npm run fs -- audit featurescripts/released/lighten/robotLighten.fs   # one page: its working dialog, writeup, and problems (--open: in VS Code)
 npm run fs -- cots 'hex shaft' --details   # how often teams use COTS parts, from FRCDesign (see docs/featurescripts/cots-research.md)
+npm run fs -- stores search 3/16 rivet   # vendors' products, from their synced stores (see docs/featurescripts/stores.md)
 npm run fs -- step REV-21-2162.STEP featurescripts/frame/vendor/REV-21-2162.STEP   # keep only a vendor STEP file's cross section
 ```
 
@@ -419,26 +438,27 @@ options, with each level's default marked, the leaf's values in readable units (
 them, else millimeters), and the parameters which use the table (their `"Lookup Table"` annotations). `--html` writes
 one page of every table, with a filter, to audit them in a browser.
 
-`fs audit` writes one page (`.fs-audit/<feature>.html`, or `-o`) to audit a feature by: its dialog, which works,
-the lookup tables its parameters use (every option at once, without their values), its writeup, and its file's
-`fs check` problems. The page draws the dialog itself (`fs/src/cli/live-dialog.ts`): the precondition is compiled to a
+`fs audit` writes one page (`.fs-audit/<feature>.html`, or `-o`) to audit a feature by: its dialog, which works, and,
+closed until they're wanted, its file's `fs check` problems, the lookup tables its parameters use (every option at
+once, without their values), and its writeup. `--set NAME=VALUE` opens the dialog with a parameter set, as `fs ui` takes
+it. The page draws the dialog itself (`fs/src/cli/live-dialog.ts`): the precondition is compiled to a
 tree of its groups, parameters, and `if`s, whose conditions become JavaScript (what doesn't depend on the definition
 is evaluated first, as `fs ui` evaluates it), and each parameter is rendered once for each of its values. The page
 walks the tree with the current settings and lays the dialog out as `fs ui` does, so any combination of choices, and
 typed values, works (a test checks it draws what `fs ui --set` renders, state by state, for several features). Setting
 a parameter back to its default (like unchecking a checkbox) unsets it. Hovering a parameter (or by touch, a long press)
-shows its description, default, and UI hints. Array items can't be added there (`fs ui --set` renders any state).
+shows its description, default, and UI hints. Arrays start with two items there, to see what's in them, though a new
+feature's are empty; items can be added and removed.
 
 VS Code's feature preview is the same page, with the language server drawing the dialog instead (so it follows unsaved
-edits, and array items can be added): it has tabs for the lookup tables, writeup, and problems (`auditSections` in
+edits, and arrays start empty): it has tabs for the lookup tables, writeup, and problems (`auditSections` in
 `fs/src/cli/audit.ts`), and `fs/src/cli/dialog-page.js` makes both dialogs' controls and tooltips work. Run from VS Code (its
 terminal, or Claude Code in it), `fs audit --open` shows the feature's preview there: it writes `.fs-audit/open.json`,
 which the extension watches for.
 
 A part set's feature (see [docs/featurescripts/parts.md](parts.md)) is used through its Part Studios' configurations, not its own
 dialog, so for a Feature Studio in a part set's folder the page and the preview show those in the dialog's place: a
-panel for each Part Studio using one of its features (on the page each in turn; in VS Code's preview each chosen as a
-file's features are), with Onshape's styles and its inputs as dropdowns (a checkbox's as a checkbox). Choosing options
+panel for each Part Studio using one of its features, one shown at a time, with Onshape's styles and its inputs as dropdowns (a checkbox's as a checkbox). Choosing options
 shows what the configuration shows with them: an option shows while a rule controlling it holds, and an input shows
 while its condition holds and it has an option shown; a hidden input keeps its value, which later conditions read.
 Where a choice is hidden, the panel shows the first option shown (what Onshape shows there isn't documented).
@@ -448,9 +468,25 @@ what it shows (`Configuration.state`), and the page's script (its `RUNTIME`) doe
 alike, and another that every configuration a part set's manifest lists shows its own choices. The panels are read
 from the definitions as they are on disk, as `fs build` would build them.
 
+The page opens on the app instead, though, as that's where people choose a part: **In the app** is FRCDesignApp's own
+insert menu, for the studio picked, and **In Onshape** is the panels. The menu is the app's code from the same checkout
+(`src/frontend/part-preview`), given the studios as a release would record them, so its groups, list, options, preview
+and errors are what the app will show. It builds whatever is chosen in it, in the page, with the renderer the app uses;
+beside it is what the part is. Nothing is inserted or saved: Insert says so, and the menu reopens. `fs audit` builds it
+with Vite and packs it, brepkit and the FeatureScript it renders from into the page, which makes the page about 10 MB
+(`fs/src/cli/app-preview.ts`). VS Code's preview shows the panels alone.
+
+Beside each panel, the page has pictures of its part from several sides, and what the part is (`featureParts` in
+`fs/src/cli/render.ts`, built offline; see [rendering.md](rendering.md)). It has each studio's default configuration,
+and with `--set INPUT=OPTION`, the one chosen, which its panel then opens at. Choosing one the page doesn't have dims
+the picture and says it isn't built.
+
 `fs audit --artifact` writes the page as a claude.ai Artifact's, to publish (Claude Code's Artifact tool) so people can
 comment on it: without the document around it (publishing adds one), its colors following the viewer's theme (`--theme`
-then sets only the dialog's), and its side gutter clearing a phone's system bars.
+then sets only the dialog's), and its side gutter clearing a phone's system bars. An Artifact which declares the `db`
+capability saves what's set in each dialog and in the app's menu, to run `fs audit --set` with: `choices/<target>` (the studio's target, or the
+Feature Studio's path, with `-` for `/`) holds `{file, target, values, at}`. Without it, an unbuilt part's **Copy for
+Claude** button copies the choice.
 
 `fs ui` renders a feature's dialog as Onshape shows it, from its precondition: parameters take their defaults (or the
 values given with `--set`), predicates are inlined, and `if`s are decided the way Onshape decides them. Editing logic
@@ -475,6 +511,8 @@ featurescripts/uiTestBench/uiTestBench.local.fs --set items=2`). To capture how 
 paste `fs/src/cli/ui-capture.js` into DevTools' console: it downloads the dialog as a self-contained HTML file, with what's
 typed and checked in it, the CSS rules which apply to it, and the icons it uses. It only reads the page.
 
+`fs run` runs a feature offline and draws what it makes: see [rendering.md](rendering.md#running-a-feature).
+
 `fs format` formats like the std library (see `fs/src/lsp/formatter.ts`): it keeps line breaks,
 indents blocks (Allman style, 4 spaces), keeps continuation lines where they are relative to their statement's first
 line (std indents those several ways), and fixes spacing (`f(a, b)`, `if (x)`, `a == b`, `{ "key" : value }`). Only
@@ -484,7 +522,28 @@ their lines, mostly where std's indentation is inconsistent. `--check` exits wit
 `fs check` also refuses two FeatureScripts with the same file name, in any folders: a new tab is paired with its
 file by name.
 
-`fs check` exits with 1 if it finds anything. A comment on a problem's line, or alone on the line before it, ignores it:
+### Strings files
+
+`fs gen` writes each feature's strings file beside it (`robotShaft.strings.txt`): its labels, options, descriptions and
+messages, to review wording as a diff. It lists only what the feature shows: the parameters its precondition declares,
+and the messages in the code it reaches, under the file they're in. A message shows its values by name (`The <name> has
+no length.`), a choice as `<long|short>`, and text only there sometimes in brackets. `message:` is one whose kind isn't
+plain from the code. `fs check` reports a strings file which is out of date.
+
+A part set's messages are left out, of its strings file, the wording notes, and the check of its writeup: its
+configuration is meant to offer only what builds, so that nobody sees one. Everything else is checked as usual.
+
+Some wording is worth a second look: `wording-...` notes, whose rules are in the style guide's "What `fs check`
+enforces". They're for the user to review, and never fail `fs check`, which only counts them. `fs check --wording` lists
+them, each saying whether its string is an error, warning, info message, label or description, and `fs audit` lists a file's under **Wording to review**. Many are fine as they are:
+
+- For a string you add or change, reword it if the note's right, or leave it and show the user the note.
+- Don't reword other strings unasked.
+- `// fs check: ignore wording (why)` stops flagging a string the user has said is fine. It's optional.
+
+### Ignoring a problem
+
+`fs check` exits with 1 if it finds anything but notes on wording. A comment on a problem's line, or alone on the line before it, ignores it:
 `// fs check: ignore keyword-key (std's hole attributes name it "type")`, with the problem's code (in brackets after
 its message) and why. Undefined names are checked against the file, everything it imports
 (following `export import`), and the std library. Imports of other documents' Part Studios or Feature Studios (by
@@ -528,7 +587,10 @@ Lookup tables and sketch profiles (the `*.gen.fs` files) are generated from Type
 `featurescripts/released/belt/robotBeltTables.ts` generates `featurescripts/released/belt/robotBeltTables.gen.fs`. Each definition
 exports `CONTENTS`, a list of items:
 
-- `Enum`s and `Table`s (lookup tables) from [`fs/src/cli/tables.ts`](../../fs/src/cli/tables.ts)
+- `Enum`s and `Table`s (lookup tables) from [`fs/src/cli/tables.ts`](../../fs/src/cli/tables.ts), with each level's
+  default written out, and for each flag options show (`new Value("Custom", {}, null, "customBelt")`), a function of a
+  path, `showsCustomBelt(path)`, for a hidden parameter's "Set By" function (see
+  [featurescript-style.md](featurescript-style.md))
 - `Sketch`es and `SketchMap`s of profiles (`SketchDataArray`s, see `core/sketchData.fs`) built from lines, arcs,
   and fit splines with [`fs/src/cli/sketches.ts`](../../fs/src/cli/sketches.ts), e.g. `released/splineProfile/splineProfiles.ts`. A
   profile can also be read from a vendor's STEP model with [`fs/src/cli/step.ts`](../../fs/src/cli/step.ts), which turns the
@@ -545,18 +607,32 @@ FRCDesignApp reads for its library fasteners).
 
 ### Configured Part Studios
 
-A Part Studio can expose a feature through its configuration: an input per parameter (a List, or for a boolean a
-checkbox or a `switch`, a List of `false` and `true`), each configuring that parameter, with a List's options shown
-only for some combinations of the inputs before it (a lookup table, laid out as a configuration). A whole input can be
-shown only for some combinations too; hidden, it's left out of `combinations()`, and keeps whatever value it was last
-set to. A List of one option is fixed: it's left out of the configuration, and its parameter set to that option when
-the feature's inserted.
+A Part Studio can expose a feature through its configuration: an input per parameter, each configuring that
+parameter. An input is one of:
+
+- a List, of enum values or lengths, its options shown only for some combinations of the inputs before it (a lookup
+  table, laid out as a configuration);
+- for a boolean, a checkbox, or a `switch`: a List of `false` and `true`;
+- a variable, typed in: an integer from `min` to `max` (`kind: "variable"`), a length or angle from `min` to `max` in
+  its `unit` (`kind: "quantity"`), or text (`kind: "text"`). Onshape names it a configuration variable. The feature's
+  parameter reads it by expression (`#teeth`), an `isAnything` parameter for text.
+
+A whole input can be shown only for some combinations too; hidden, it's left out of `combinations()`, and keeps
+whatever value it was last set to. A variable is left out of `combinations()` too, as it has no options: what reads
+the studio outside Onshape lists records that hold any value of it. A List of one option is fixed: it's left out of
+the configuration, and its parameter set to that option when the feature's inserted.
+
+A studio with many inputs puts them in `groups`, each a heading and the inputs under it, which FRCDesignApp shows as an
+Onshape dialog's groups; Onshape's own configuration panel has none. A group's `driver`, a checkbox first in it, becomes
+the heading's checkbox, and the rest show only with it checked. Inputs in no group come before every group. The custom
+pulleys have groups; a studio with half a dozen inputs doesn't need them.
 
 A `LookupTable` lays a table out by these rules, from what's made, each thing a combination of its inputs' options
 (the fasteners' `SCREW_TABLE`, say, of vendor, size, head, finish, and length):
 
 - An input shows where more than one of its options is made with the choices shown before it, offering those, and is
-  hidden where only one is. An input never shown is fixed, as the nut's Vendor is (McMaster-Carr makes every nut).
+  hidden where only one is. An input never shown is fixed, as the FTC retainers' Type is (all are e-clips). One whose
+  other options were `dropped` still shows, with one.
 - A condition names an input only where it shows: where it's hidden, Onshape and FRCDesign read its value
   differently, so the options after it show by the choices before it alone. The studio checks this.
 - The feature resolves a hidden input to the one option made there, whatever value its parameter holds, and builds
@@ -565,6 +641,12 @@ A `LookupTable` lays a table out by these rules, from what's made, each thing a 
   record per configuration, holding those choices alone.
 - Its default is shown wherever its input shows at the other inputs' defaults, and every option is controlled by a
   rule (below).
+
+A Generic vendor offers everything any other vendor makes, so a part can be chosen before who it's bought from. A studio
+with one is given everything it makes (`made`, usually its `LookupTable`), and `fs gen` fails, naming the vendor and the
+part, when Generic lacks any (`genericProblems`). It reads that table, not the configuration, which leaves out an input
+with one choice. An input whose options are ranges (`range`: the rivets' Grip) needs only Generic's ranges to cover each
+vendor's.
 
 `ConfiguredStudio.problems()` checks the configuration as it's written against these rules and the shape Onshape takes
 conditions in (below); `fs build` and `fs release` refuse a set with any before they send Onshape anything, and
@@ -579,7 +661,8 @@ has ("The change would result in the feature list becoming invalid"). It then re
 definition's, which must keep the inputs' ids, inserts the feature from the Feature Studio in the same document as it
 is now, with each input's default, and configures it, by the id the insert answered: a feature list read just after
 the insert has been seen to fail as though it named the feature deleted before it, so the build reads it again, a second
-apart, until it lists the new one, and stops after five reads. The configured feature keeps the namespaces
+apart, until it lists the new one, and stops after five reads. It does the same when Onshape answers that the feature
+to delete isn't there. The configured feature keeps the namespaces
 Onshape stored on insert, for it and each of its enums: a feature from a Feature Studio re-exporting another
 document's (as a release's is) is stored under another namespace than it's inserted with, and Onshape refuses an
 update naming any other, "Feature does not match". A refusal names the
@@ -591,10 +674,11 @@ an option are factored by input, earliest first (or by `factorFirst`), into such
 the options it shows: an option shows while a rule controlling it holds. As Onshape's UI does, a last rule shows the
 rest always, since Onshape hides an option no rule controls. Onshape also refuses a List whose default is hidden while
 the inputs before it are at theirs, as the studio checks. A List with none of its options shown is
-hidden, so a List's own visibility is folded into its options'. A checkbox has no options, and shows by a single
-condition, which the studio checks; one needing more is a `switch`. `fs build SET --diagnose` finds a part of a
+hidden, so a List's own visibility is folded into its options'. A checkbox or a variable has no options, and shows by a
+single condition, which the studio checks; a checkbox needing more is a `switch`. A condition can name a checkbox too,
+by the one state it shows for. `fs build SET --diagnose` finds a part of a
 configuration Onshape refuses (see [docs/featurescripts/parts.md](parts.md)). `ConfiguredStudio.manifest()` gives what FRCDesign reads of
-a studio outside Onshape: its feature and the id the feature gives its mate connector. FRCDesign reads the configuration
+a studio outside Onshape: its feature, the id the feature gives its mate connector, and its groups. FRCDesign reads the configuration
 from the tab.
 
 Feature icons are generated the same way: a definition which exports `ICON` (an `Icon` from `fs/src/cli/icons.ts`, drawn
@@ -620,15 +704,13 @@ takes an `order` to keep the order a profile was released with.
 ## Releasing
 
 `fs release NAME` releases a FeatureScript, or a part set with its Part Studios (see [docs/featurescripts/parts.md](parts.md)), to its
-frontend document, as a soft release (see [Soft and hard releases](#soft-and-hard-releases)); with
-`--to DOC`, a test release, to a library instead. NAME is a part set's name in `[parts]`, or
+frontend document, as a soft release (see [Soft and hard releases](#soft-and-hard-releases)). NAME is a part set's name in `[parts]`, or
 else a FeatureScript, by name or file (a part set's own FeatureScript is released with its part set, so naming it is
 refused).
 
 ```
 npm run fs -- release robotFrame --minor -d "Added a thing"   # 1.2.3 -> 1.3.0
 npm run fs -- release robotFrame --minor --dry-run            # show the plan without changing anything
-npm run fs -- release robotFrame --to library                 # release it to the library, for a test FRCDesignApp
 npm run fs -- release fasteners --minor                       # a part set, to its own frontend document
 ```
 
@@ -645,7 +727,7 @@ skips the prompt).
 A release to a frontend is soft or hard, the same for FeatureScripts and part sets:
 
 - A **soft release**, every release on `staging`, stops short of versioning the frontend: it updates the frontend's
-  workspace (its studio, a part set's Part Studios and manifest, FRCDesignApp's entry), but people's documents update
+  workspace (its studio, a part set's Part Studios, a new feature's example), but people's documents update
   only to the frontend's versions, so they don't get it yet. Check it in the frontend (and model a new feature's
   example).
 - A **hard release** also creates the version in the frontend document (named as the backend's, `Robot frame -
@@ -661,7 +743,7 @@ API calls. Without a `publish_branch`, it diffs against the backend version of t
 `fs publish` creates the release versions the backend has that their frontends don't: each FeatureScript's and part
 set's newest (a version made now holds the frontend as it is, so older ones are left out), and a FeatureScript's
 deprecation (see [Deprecating](#deprecating)). It holds back a FeatureScript whose example in the frontend has no
-features (one anonymous call each), publishes the rest, and fails, so an empty example is never in a frontend version.
+features (one anonymous call each) and that has none in code, publishes the rest, and fails, so an empty example is never in a frontend version.
 
 ```
 npm run fs -- publish                # on main: version the frontends for every soft release
@@ -681,17 +763,7 @@ robotBearingRetention = "Robot bearing hat's rework hasn't been tried in Onshape
 ```
 
 `fs release` refuses it, and a release file naming it fails `fs releases`, the pull request check. `fs publish` leaves
-out a soft release of it, made before it was held, so main doesn't make it hard. A test release to a library still
-runs, to try it. Delete its line to release it.
-
-### Test releases
-
-A test release, to a library (`--to DOC`, a library document), does the same there, from any branch, but isn't
-numbered: the versions it makes, in the backend and the library, are named for the branch and commit (`Robot frame
-test - my-branch 1a2b3c4`), which aren't taken for releases, so the next release's number is untouched. The library is
-always versioned, so FRCDesignApp can load it (`--hard` changes nothing), and the entry it writes for the app (below)
-has the last release's version with the commit as its build (`1.3.0+test.1a2b3c4`). Nothing is marked released,
-and it takes no `--major`, `--minor`, or `--patch`.
+out a soft release of it, made before it was held, so main doesn't make it hard. Delete its line to release it.
 
 The frontend studio's header links its source: the backend document, and with `github` set in `fs.toml`, the
 repo on GitHub (the repo, not the file, so the link doesn't break when files move). It's written when the studio's
@@ -699,31 +771,110 @@ released, so each FeatureScript gets the GitHub link at its next release.
 
 ### FRCDesignApp
 
-FRCDesignApp's FeatureScripts tab lists what `featurescripts.json`, a file tab in the frontend document (or for a test
-FRCDesignApp, a library), names, and takes the rest from the document's layout: a feature's category is the folder its frontend studio is in, and its
-example is a Part Studio. It reads all of that from the frontend workspace, and adds each feature from the latest
-frontend version, so the manifest, examples, and icons can be edited by hand there without a version, and show on the
-app's next load. A release keeps that side of the frontend document (`fs/src/cli/frontend.ts`):
+FRCDesignApp's FeatureScripts tab lists each feature from its [release record](#release-records), example included,
+and reads nothing from Onshape. Its categories and their order are in the app's source,
+`src/backend/features/featurescripts/categories.ts`: add a new feature there. A release keeps the frontend document's
+side (`fs/src/cli/frontend.ts`):
 
-- **The example**: a Part Studio named for the feature, its Feature Type Name in any case (`Multi extrude`), preferring
+- **The example**, unless it's [in code](#examples): a Part Studio named for the feature, its Feature Type Name in any case (`Multi extrude`), preferring
   one after its studio in the same folder; otherwise the first Part Studio after its studio in its folder, so features
-  sharing an example sit before it in one folder. Deprecated tabs and folders are skipped, and the app finds examples
-  the same way. A feature with none gets an empty one, named for it, at the top level, and `fs publish` holds it back until
-  the example has features, so an empty example is never in a frontend version.
-- **The icon**: the `.svg` its `"Icon"` imports, itself or through a studio it imports (as `core/robotFeature.fs`
-  exports `RobotIcon`, the robot icon of features without their own), written to `<Feature Type Name> icon.svg`.
-  A feature with none gets `default_icon` in `fs.toml` (here `core/robotIcon.svg`, the robot icon); only with
-  neither is its entry's `iconElementId` null, which the app shows as a generic icon.
-- **Its entry in `featurescripts.json`**, replacing the one for the same frontend studio: the exported constant, the
-  name, the description (the `"Feature Type Description"` literal, so `~ CREDIT` is cut, with each `<br>` a line break),
-  the version, the icon tab, whether it declares parts for Auto Assembly and allows simplification (`autoAssembly`
-  and `simplification`, from its `"Auto Assembly"` and `"Simplification"` annotation keys; see
-  [auto-assembly.md](auto-assembly.md)), and with `github` set, the file on GitHub's `main` (the latest code
-  people have). A studio exporting no `defineFeature` gets none.
+  sharing an example sit before it in one folder. Deprecated tabs and folders are skipped. A feature with none gets an
+  empty one, named for it, at the top level, and `fs publish` holds it back until the example has features, so an empty
+  example is never in a frontend version. Its record names the example, with both its thumbnails unless the release just made it.
+- **The icon**, which its record holds: the `.svg` its `"Icon"` imports, itself or through a studio it imports (as
+  `core/robotFeature.fs` exports `RobotIcon`, the robot icon of features without their own). A feature with none
+  gets `default_icon` in `fs.toml` (here `core/robotIcon.svg`, the robot icon); only with neither has it none,
+  which the app shows as a generic icon.
+- **What the app shows of it**, which its record holds too: the exported constant, the name, the description (the
+  `"Feature Type Description"` literal, so `~ CREDIT` is cut, with each `<br>` a line break), the version, whether it
+  declares parts for Auto Assembly and allows simplification (`autoAssembly` and `simplification`, from its
+  `"Auto Assembly"` and `"Simplification"` annotation keys; see [auto-assembly.md](auto-assembly.md)), and with
+  `github` set, the file on GitHub's `main` (the latest code people have). A studio exporting no `defineFeature` gets
+  no record.
+- **No file tab.** A release deletes `featurescripts.json` and the feature's `<Feature Type Name> icon.svg` where
+  the document has them: the app reads neither.
 
 The API can't make or move folders, so a first release's studio and example land at the top level until they're filed
-by hand. `fs deprecate` takes a feature back out: its entry goes, and its icon and its example (unless another
-feature's example is it too) are renamed `DEPRECATED ...`.
+by hand. The folders are for people browsing the document; the app doesn't read them. `fs deprecate` renames its example `DEPRECATED ...` (unless another feature's example is it too), and deletes
+its icon tab and `featurescripts.json` where they're left.
+
+### Examples
+
+A feature's example is best in code: a scene (see [rendering.md](rendering.md#running-a-feature)) in
+`<feature>.example.local.fs` beside its `.fs`. `fs release`, `fs publish` and `fs post` run the feature on it offline,
+draw its two thumbnails from the isometric view, and send them in the release record. No Part Studio is made for it or
+read, `fs publish` doesn't wait for one, and the app has none to open. Return any parameter the example sets from the
+scene, not only selections. Being `.local`, it's never pushed. Show one use of the feature, big enough to read at 70 by
+40 pixels. What the feature draws while its dialog is open is drawn too, so set `showPreview` in one that declares parts for
+Auto Assembly. To see one:
+
+```
+npm run fs -- run featurescripts/released/bearing/robotBearing.fs --scene featurescripts/released/bearing/robotBearing.example.local.fs
+```
+
+`run-features.test.ts` draws every one, so a change that breaks one fails its tests. A feature using what the evaluator
+doesn't model (see [rendering.md](rendering.md#how-it-works)) needs a Part Studio, made by hand in the frontend.
+
+### Release records
+
+A release also makes the **release record** the app is to be sent of it, which is all the app reads of a release
+(see [releases.md](../architecture/releases.md)). `fs/src/cli/release-record.ts` defines it, and the app checks
+one with its `parseReleaseRecord`. Each is written to a git-ignored file,
+`.fs-releases/<app>/<kind>/<name>.json` (`parts/fasteners.json`, `featurescripts/robotFrame.json`), replacing the last.
+Then it's posted to the app's `POST /api/releases`. `[apps]` in `fs.toml` names each app's origin, and
+`RELEASE_TOKEN_STAGING` or `RELEASE_TOKEN_PRODUCTION` (in `.env`, or the workflow's secrets) its token. A project
+with no `[apps]` only writes the file. Each app's records point at a different version:
+
+- **staging**'s at the backend's version. `fs release` and `fs deprecate` write them.
+- **production**'s at the frontend's. `fs publish` writes them, and a hard release writes both.
+
+Every record has a `schemaVersion`, bumped when a field's meaning changes, and the app refuses one it doesn't know. It
+names the git `commit` the release was made at. A release writes that into its backend version's description too
+(`Adds hubs [commit 3f2a…]`), and `fs publish` copies it to the frontend's. So a record made later, by publishing or
+posting, names the release's commit, not HEAD. A version whose description names none gets HEAD, with a warning.
+
+Its `releasedAt` is when Onshape made the version it points at, from the response that version came in: creating
+it, or listing the document's versions. So posting a release again gives the same date.
+
+A part set's record holds, for each studio:
+
+- its tab in the frontend, and in the version it points at;
+- its configuration as Onshape stores it, read back from that version;
+- the id of its feature there, which a fasten mate names its mate connector by;
+- its name, feature, mate connectors and records, from the manifest.
+
+It also holds the manifest's catalog and the render source. For staging to insert from the backend's version, a release
+first builds the set's Part Studios in the backend's main workspace (see [parts.md](parts.md#releasing)).
+
+A FeatureScript's record holds what the app shows of it (above), its Feature Studio in the frontend and in the
+version, its icon's SVG, and its example: the thumbnails of one [in code](#examples), or the Part Studio's tab and microversion, and its small and large thumbnails as
+Onshape renders them. Staging's example is the frontend workspace's, and production's the frontend version's, falling
+back to the workspace's thumbnail where the version's fails. The empty example a first
+release makes goes without thumbnails, taken from Onshape's answer to making it, as the list of tabs can lag behind.
+One Onshape has no thumbnail of goes without too, and `fs` says so. `fs publish` posts each feature's record to staging again
+too, so staging shows the example as modeled since its soft release. A deprecation's says `deprecated: true`, with no
+example.
+
+The release is done in Onshape before its record is made, so a record that fails to be made or posted is reported,
+with the command that sends it again, and the release still succeeds. That command, `fs post`, makes the record again
+from NAME's latest release (production's: the latest its frontend has), writes it, and posts it. `--all` does that for
+every FeatureScript and part set the app has a release of, deprecated ones too, going on past one that fails; it's
+how the apps were given the releases made before posting. It skips a FeatureScript whose Feature Studio the frontend's
+workspace no longer has, under that release's name: one renamed or taken out since, even if the version it was released
+at holds it. The app can't list it.
+
+```
+npm run fs -- post fasteners --to staging
+npm run fs -- post robotFrame --to production
+npm run fs -- post --all --to production
+```
+
+It reads from Onshape, and writes only the file and the app. Without the app's token, or when the app refuses the
+record, it fails, having written the file. The app refuses a record older than the one it holds of the same feature or
+set. A FeatureScript's code is read from its version. A part set's catalog,
+records and render source come from the checkout, so `fs post` refuses a part set unless HEAD is the commit its version
+names, and says which to check out. `--all` posts none of those, and ends by listing each one's `git checkout` and
+`fs post`, by commit. A version naming no commit, from before records, is built from HEAD. `fs publish` builds a part set's record from the checkout too, without checking.
 
 ### Released FeatureScripts
 
@@ -733,7 +884,7 @@ update to newer versions of it from the same tab, and `fs release` finds its fro
 deleting the tab of a released file you deleted, and won't recreate a released tab deleted in Onshape (restore it
 from the document's history). Other tabs can be deleted and recreated freely.
 
-`fs release` marks what it releases (to a frontend; a library's release marks nothing). Otherwise:
+`fs release` marks what it releases. Otherwise:
 
 ```
 npm run fs -- mark-released                  # list released FeatureScripts

@@ -1,0 +1,10 @@
+Generated from tensioners.fs by `fs gen` -- DO NOT EDIT
+
+Chain tensioner
+===============
+A chain tensioner.
+FeatureScript by Alex Kempen.
+
+Dialog
+    Vendor: WCP | REV | ThriftyBot
+    Tensioner: #25 Spartan | #35 Spartan | #25 Turnbuckle | #25 Mini Turnbuckle | #35 Turnbuckle

@@ -1,9 +1,10 @@
 import { modals } from "@mantine/modals";
-import { Text } from "@mantine/core";
+import { FocusTrap, Text } from "@mantine/core";
 import { AppTitle } from "./app-title";
 import { Status } from "../lib/status";
 import { IconSize, StatusColor } from "../lib/style-constants";
 import { StatusIcon } from "./status-icon";
+import { m } from "../paraglide/messages";
 
 interface OpenWarningAlertProps {
     title: string;
@@ -25,11 +26,11 @@ function openWarningAlert(props: OpenWarningAlertProps): void {
             />
         ),
         children: (
-            // Takes focus from Close, which would look pre-selected. No outline, which
-            // would make the text look editable.
-            <Text data-autofocus tabIndex={-1} style={{ outline: "none" }}>
-                {props.text}
-            </Text>
+            <>
+                {/* Takes focus from Close, which would look pre-selected. */}
+                <FocusTrap.InitialFocus />
+                <Text>{props.text}</Text>
+            </>
         ),
         labels: { confirm: "Close", cancel: null },
         cancelProps: { display: "none" },
@@ -77,7 +78,7 @@ export function openCannotDeriveAssemblyAlert(): void {
 
 export function openCannotReorderAlert(): void {
     openWarningAlert({
-        title: "Cannot reorder favorites",
-        text: "To prevent confusion, favorites cannot be reordered while filters are active."
+        title: m.savedPartsCannotReorder(),
+        text: m.savedPartsCannotReorderBody()
     });
 }

@@ -3,13 +3,19 @@ import {
     CONTENT_SHA256_HEADER,
     PartFileKind,
     RENDER_TICKET_HEADER,
+    RENDERER_VERSION,
+    RenderFailureStage,
     type RenderTicketOut
 } from "@backend/features/generated-parts/render-contract";
+import type { PageMesh } from "../../../../fs/src/cli/page-mesh";
 import { apiPost } from "../../lib/api-client";
-import { renderMissing } from "./renderer";
-import { renderInWorker } from "./worker-client";
+import { loadMesh, renderMissing } from "./renderer";
+import { renderInWorker, UnbuildableError } from "./worker-client";
 
-vi.mock("../../lib/api-client", () => ({ apiPost: vi.fn() }));
+vi.mock("../../lib/api-client", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    apiPost: vi.fn()
+}));
 
 vi.mock("./worker-client", async (importOriginal) => ({
     ...(await importOriginal<object>()),
@@ -23,8 +29,8 @@ const TICKET: RenderTicketOut = {
     choices: { size: "10_32", length: "0_5" },
     rendererVersion: 1,
     missing: [PartFileKind.LARGE, PartFileKind.STEP],
-    sourceUrl: "/api/generated-parts/source/screws/3",
-    wasmUrl: "https://assets.example/opencascade.full.wasm"
+    meshUrl: "/api/generated-parts/mesh?release=screws%2F3&studio=button&key=k",
+    sourceUrl: "/api/generated-parts/source/screws/3"
 };
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -33,7 +39,8 @@ const RENDERED = {
     [PartFileKind.LARGE]: bytes("large"),
     [PartFileKind.SMALL]: bytes("small"),
     [PartFileKind.STEP]: bytes("step"),
-    [PartFileKind.JSON]: bytes("{}")
+    [PartFileKind.JSON]: bytes("{}"),
+    [PartFileKind.MESH]: bytes('{"primitives":[]}')
 };
 
 async function sha256(text: string): Promise<string> {
@@ -70,6 +77,12 @@ interface Upload {
 
 let uploads: Upload[];
 
+/** Uploads run on after a render answers; once done, the configuration can be asked for again. */
+async function untilUploaded(count: number): Promise<void> {
+    await vi.waitFor(() => expect(uploads).toHaveLength(count));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 beforeEach(() => {
     uploads = [];
     vi.mocked(apiPost).mockResolvedValue(TICKET);
@@ -100,14 +113,18 @@ describe("renderMissing", () => {
         await renderMissing("ins", { size: "10_32" });
 
         expect(apiPost).toHaveBeenCalledWith("/generated-parts/render-ticket", {
-            body: { insertableId: "ins", selection: { size: "10_32" } }
+            body: {
+                insertableId: "ins",
+                selection: { size: "10_32" },
+                rendererVersion: RENDERER_VERSION
+            }
         });
         expect(renderInWorker).toHaveBeenCalledWith({
             sourceUrl: TICKET.sourceUrl,
-            wasmUrl: TICKET.wasmUrl,
             studio: "button",
             choices: TICKET.choices
         });
+        await untilUploaded(2);
         expect(uploads).toEqual(
             expect.arrayContaining([
                 {
@@ -124,7 +141,15 @@ describe("renderMissing", () => {
                 }
             ])
         );
-        expect(uploads).toHaveLength(2);
+    });
+
+    it("renders without uploading when signed out, and hands back what it rendered", async () => {
+        vi.mocked(apiPost).mockResolvedValue({ ...TICKET, ticket: undefined });
+
+        const files = await renderMissing("ins", { size: "10_32" });
+
+        expect(files[PartFileKind.LARGE]).toEqual(bytes("large"));
+        expect(uploads).toEqual([]);
     });
 
     it("renders nothing when the server already has every file", async () => {
@@ -145,6 +170,7 @@ describe("renderMissing", () => {
 
         expect(apiPost).toHaveBeenCalledTimes(1);
         expect(renderInWorker).toHaveBeenCalledTimes(1);
+        await untilUploaded(2);
     });
 
     it("asks again for another configuration, or once the first is done", async () => {
@@ -152,7 +178,9 @@ describe("renderMissing", () => {
             renderMissing("ins", { size: "10_32" }),
             renderMissing("ins", { size: "1_4_20" })
         ]);
+        await untilUploaded(4);
         await renderMissing("ins", { size: "10_32" });
+        await untilUploaded(6);
 
         expect(apiPost).toHaveBeenCalledTimes(3);
     });
@@ -161,11 +189,12 @@ describe("renderMissing", () => {
         const kept = fakeCaches();
 
         await renderMissing("ins", { size: "10_32" });
+        await untilUploaded(2);
         await renderMissing("ins", { size: "10_32" });
+        await untilUploaded(4);
 
-        expect(kept.size).toBe(4);
+        expect(kept.size).toBe(Object.keys(RENDERED).length);
         expect(renderInWorker).toHaveBeenCalledTimes(1);
-        expect(uploads).toHaveLength(4);
     });
 
     it("still renders and uploads when Cache Storage refuses", async () => {
@@ -176,12 +205,173 @@ describe("renderMissing", () => {
         await renderMissing("ins", { size: "10_32" });
 
         expect(renderInWorker).toHaveBeenCalledTimes(1);
-        expect(uploads).toHaveLength(2);
+        await untilUploaded(2);
     });
 
-    it("fails when the server refuses an upload", async () => {
+    it("hands back what it rendered without waiting for its uploads", async () => {
+        const answers: ((response: Response) => void)[] = [];
+        vi.mocked(fetch).mockImplementation(
+            () => new Promise((resolve) => answers.push(resolve))
+        );
+
+        const files = await renderMissing("ins", { size: "10_32" });
+
+        expect(files[PartFileKind.LARGE]).toEqual(bytes("large"));
+        await vi.waitFor(() => expect(answers).toHaveLength(2));
+        for (const answer of answers) {
+            answer(new Response(null, { status: 201 }));
+        }
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    it("reports an upload the server refuses", async () => {
         vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 403 }));
 
-        await expect(renderMissing("ins", { size: "10_32" })).rejects.toThrow();
+        const files = await renderMissing("ins", { size: "10_32" });
+
+        expect(files[PartFileKind.LARGE]).toEqual(bytes("large"));
+        await vi.waitFor(() =>
+            expect(reports()).toEqual([
+                expect.objectContaining({
+                    insertableId: "ins",
+                    selection: { size: "10_32" },
+                    stage: RenderFailureStage.UPLOAD,
+                    retried: false
+                })
+            ])
+        );
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+});
+
+/** What was reported to `/generated-parts/render-failure`. */
+function reports(): unknown[] {
+    return vi
+        .mocked(apiPost)
+        .mock.calls.filter(
+            ([path]) => path === "/generated-parts/render-failure"
+        )
+        .map(([, options]) => options?.body);
+}
+
+describe("loadMesh", () => {
+    it("hands back the mesh it rendered, without fetching it", async () => {
+        vi.mocked(apiPost).mockResolvedValue({
+            ...TICKET,
+            ticket: undefined,
+            missing: [PartFileKind.LARGE, PartFileKind.MESH]
+        });
+
+        expect(await loadMesh("ins", { size: "10_32" })).toEqual({
+            primitives: []
+        });
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("fetches the server's mesh when it has every file", async () => {
+        vi.mocked(apiPost).mockResolvedValue({ ...TICKET, missing: [] });
+        vi.mocked(fetch).mockResolvedValue(
+            Response.json({ primitives: [], edges: "" })
+        );
+
+        expect(await loadMesh("ins", { size: "10_32" })).toEqual({
+            primitives: [],
+            edges: ""
+        });
+        expect(renderInWorker).not.toHaveBeenCalled();
+        expect(fetch).toHaveBeenCalledWith(TICKET.meshUrl, {
+            signal: undefined
+        });
+    });
+});
+
+describe("renderMissing failures", () => {
+    it("reports a crash and renders once more", async () => {
+        vi.mocked(renderInWorker)
+            .mockRejectedValueOnce(new Error("RuntimeError: unreachable"))
+            .mockResolvedValueOnce(RENDERED);
+
+        await renderMissing("ins", { size: "8_32" });
+
+        expect(renderInWorker).toHaveBeenCalledTimes(2);
+        await untilUploaded(2);
+        expect(reports()).toEqual([
+            expect.objectContaining({
+                insertableId: "ins",
+                selection: { size: "8_32" },
+                stage: RenderFailureStage.CRASHED,
+                message: "RuntimeError: unreachable",
+                retried: false
+            })
+        ]);
+    });
+
+    it("fails after a second crash, reporting both", async () => {
+        vi.mocked(renderInWorker).mockRejectedValue(new Error("Aborted()"));
+
+        await expect(renderMissing("ins", { size: "8_32" })).rejects.toThrow(
+            "Aborted()"
+        );
+
+        expect(renderInWorker).toHaveBeenCalledTimes(2);
+        expect(reports()).toEqual([
+            expect.objectContaining({ retried: false }),
+            expect.objectContaining({ retried: true })
+        ]);
+    });
+
+    it("reports a configuration that doesn't build, without rendering it again", async () => {
+        vi.mocked(renderInWorker).mockRejectedValue(
+            new UnbuildableError("length=IN_9 isn't an offered option")
+        );
+
+        await expect(
+            renderMissing("ins", { size: "8_32" })
+        ).rejects.toBeInstanceOf(UnbuildableError);
+
+        expect(renderInWorker).toHaveBeenCalledTimes(1);
+        expect(reports()).toEqual([
+            expect.objectContaining({
+                stage: RenderFailureStage.UNBUILDABLE,
+                message: "length=IN_9 isn't an offered option"
+            })
+        ]);
+    });
+
+    it("hands back what a feature shows of its own error, reporting nothing and rendering it once", async () => {
+        const refusal: PageMesh = {
+            primitives: [],
+            edges: "",
+            status: {
+                type: "ERROR",
+                message: "Bore cuts into the teeth.",
+                parameters: ["boreDiameter"]
+            },
+            mateConnectors: [],
+            bounds: [
+                [0, 0, 0],
+                [1, 1, 1]
+            ],
+            metallic: 0
+        };
+        vi.mocked(renderInWorker).mockRejectedValue(
+            new UnbuildableError("pulley: too big", refusal)
+        );
+
+        expect(await loadMesh("ins", { bore: "2 in" })).toBe(refusal);
+        // The thumbnail's render, begun once the model's has ended
+        await expect(renderMissing("ins", { bore: "2 in" })).rejects.toThrow(
+            UnbuildableError
+        );
+
+        expect(renderInWorker).toHaveBeenCalledTimes(1);
+        expect(reports()).toEqual([]);
+
+        vi.mocked(apiPost).mockResolvedValue({
+            ...TICKET,
+            choices: { bore: "3 in" }
+        });
+        await loadMesh("ins", { bore: "3 in" });
+        expect(renderInWorker).toHaveBeenCalledTimes(2);
     });
 });

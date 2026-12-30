@@ -19,6 +19,10 @@ export function testEveryBearingsProfileFitsAroundItsBore()
     {
         for (var type, bores in types)
         {
+            if (isThrustBearing(type))
+            {
+                continue;
+            }
             for (var bore, sizes in bores)
             {
                 for (var sizeId, dimensions in sizes)
@@ -28,6 +32,10 @@ export function testEveryBearingsProfileFitsAroundItsBore()
                     {
                         for (var seal, bearing in seals)
                         {
+                            if (bearing.section != undefined)
+                            {
+                                continue;
+                            }
                             const isFlanged = type == BearingType.FLANGED;
                             const points = bearingProfile(bearing, radius, type);
                             // Closed, on the axis
@@ -44,6 +52,63 @@ export function testEveryBearingsProfileFitsAroundItsBore()
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+export function testSectionsFillTheirBearings()
+{
+    var checked = 0;
+    for (var _, types in BEARINGS)
+    {
+        for (var type in [BearingType.NEEDLE_ROLLER, BearingType.V_GROOVE, BearingType.LINEAR])
+        {
+            for (var sizeId, dimensions in (types[type] == undefined ? {} : types[type][BearingBore.ROUND]))
+            {
+                const radius = boreRadius(BEARING_BORES[BearingBore.ROUND][sizeId]);
+                for (var _, seals in dimensions)
+                {
+                    for (var _, bearing in seals)
+                    {
+                        const points = sectionProfile(bearing);
+                        expectTolerantEquals(points[0], points[size(points) - 1]);
+                        const radii = mapArray(points, function(point is Vector) { return point[0]; });
+                        const heights = mapArray(points, function(point is Vector) { return point[1]; });
+                        expectTolerantEquals(min(radii), radius);
+                        expectTolerantEquals(max(radii), bearing.outerDiameter / 2);
+                        expectTolerantEquals(min(heights), -bearing.width);
+                        expectTolerantEquals(max(heights), 0 * meter);
+                        checked += 1;
+                    }
+                }
+            }
+        }
+    }
+    expectTrue(checked > 0, "No bearing has a section");
+}
+
+export function testThrustBearingsLieOnTheOrigin()
+{
+    for (var _, types in BEARINGS)
+    {
+        for (var type in [BearingType.THRUST_BALL, BearingType.THRUST_NEEDLE])
+        {
+            for (var sizeId, dimensions in (types[type] == undefined ? {} : types[type][BearingBore.ROUND]))
+            {
+                const radius = boreRadius(BEARING_BORES[BearingBore.ROUND][sizeId]);
+                for (var _, seals in dimensions)
+                {
+                    const bearing = seals[BearingSeal.OPEN];
+                    const points = thrustProfile(bearing, radius, type);
+                    expectTolerantEquals(points[0], points[size(points) - 1]);
+                    const radii = mapArray(points, function(point is Vector) { return point[0]; });
+                    const heights = mapArray(points, function(point is Vector) { return point[1]; });
+                    expectTolerantEquals(min(radii), radius);
+                    expectTolerantEquals(max(radii), bearing.outerDiameter / 2);
+                    expectTolerantEquals(min(heights), 0 * meter);
+                    expectTolerantEquals(max(heights), bearing.width);
                 }
             }
         }

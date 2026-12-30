@@ -27,16 +27,20 @@ import { markHintSeen } from "../hints/queries";
 import { clearFastenPicks, useFastenPicks } from "./fasten-picks";
 import { toSelectedEntities } from "../../lib/selection";
 import { SelectionMode } from "@backend/features/auto-assembly/contract";
+import { ClientTiming } from "@backend/features/performance/contract";
+import { timed } from "../../lib/timing";
 import { HoldScope, unlessHeld } from "../../lib/rate-limit-holds";
 
 /** Most inserts answer within 10 s; a slower one shouldn't look stuck. */
 const SLOW_INSERT_MS = 15_000;
 
 interface InsertArgs {
-    /** Whether the part is favorited — see `source` for where the insert began. */
-    isFavorite: boolean;
+    /** Whether the part is saved — see `source` for where the insert began. */
+    isSaved: boolean;
     source: UseSource;
     isQuickInsert?: boolean;
+    /** Picked from the insert menu's list. */
+    fromList?: boolean;
 }
 
 /** Pinned to the microversion, so it never refetches mid-configuration. */
@@ -90,8 +94,9 @@ export function useInsertMutation(
         const common = {
             targetPath,
             selection,
-            isFavorite: insertArgs.isFavorite,
+            isSaved: insertArgs.isSaved,
             isQuickInsert: insertArgs.isQuickInsert ?? false,
+            fromList: insertArgs.fromList ?? false,
             source: insertArgs.source
         };
         // Read at the click, since picks land as Onshape reports them.
@@ -100,6 +105,7 @@ export function useInsertMutation(
         const isFaces = fastenSelectionMode === SelectionMode.FACES;
         return elementType === ElementType.ASSEMBLY
             ? {
+                  timing: ClientTiming.INSERT,
                   endpoint: "/add-to-assembly",
                   body: {
                       ...common,
@@ -111,14 +117,18 @@ export function useInsertMutation(
                           fasten && isFaces ? toSelectedEntities(excluded) : []
                   }
               }
-            : { endpoint: "/add-to-part-studio", body: common };
+            : {
+                  timing: ClientTiming.DERIVE,
+                  endpoint: "/add-to-part-studio",
+                  body: common
+              };
     };
 
     return useMutation({
         mutationKey: ["insert", insertable.id],
         mutationFn: (fasten: boolean) =>
             unlessHeld(HoldScope.INSERT, async () => {
-                const { endpoint, body } = toRequest(fasten);
+                const { timing, endpoint, body } = toRequest(fasten);
                 await queryClient.cancelQueries({
                     queryKey: renderQueryPrefix()
                 });
@@ -135,9 +145,11 @@ export function useInsertMutation(
                     SLOW_INSERT_MS
                 );
                 try {
-                    return await apiPost<InsertOut>(
-                        endpoint + toInsertablePath(insertable.id),
-                        { body }
+                    return await timed(timing, () =>
+                        apiPost<InsertOut>(
+                            endpoint + toInsertablePath(insertable.id),
+                            { body }
+                        )
                     );
                 } finally {
                     clearTimeout(slow);
