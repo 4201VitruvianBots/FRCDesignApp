@@ -159,11 +159,17 @@ export function cableParts(
         })
     );
 
+    const keyOf = (tie: Frame) =>
+        tie.origin.map((each) => each.toFixed(1)).join();
+    const keys = laid.map(({ ties }) => ties.map(keyOf));
+    const trunk = trunksOf(laid, keys);
+
     // Wires through one zip tie or hole lie side by side in it, each on the side it comes from and goes to
     const bundles = new Map<string, { at: number; tie: number }[]>();
     laid.forEach(({ ties }, at) =>
-        ties.forEach((tie, i) => {
-            const key = tie.origin.map((each) => each.toFixed(1)).join();
+        ties.forEach((_, i) => {
+            const key = keys[at][i];
+            if (trunk.nodes.has(key)) return;
             bundles.set(key, [...(bundles.get(key) ?? []), { at, tie: i }]);
         })
     );
@@ -225,6 +231,34 @@ export function cableParts(
         }
     }
 
+    for (const node of trunk.nodes.values()) {
+        const [owner, i] = node.first;
+        const first = laid[owner];
+        const place = labelOf(first.through[i].replace(/[.#].*$/, ""));
+        if (node.isHole) {
+            const hole = first.holes[i]!;
+            const isBack =
+                i > 0 &&
+                first.holes[i - 1] &&
+                first.through[i - 1].replace(/[.#].*$/, "") ===
+                    first.through[i].replace(/[.#].*$/, "");
+            const diameter = hole.diameter * MM_IN[hole.units];
+            if (!isBack && Math.max(node.width, node.height) > diameter) {
+                tight[owner].push({ place, diameter });
+            }
+            continue;
+        }
+        bands[owner].push({
+            tie: first.ties[i],
+            width: node.width,
+            height: node.height
+        });
+        const across = acrossOf(first.through[i]);
+        if (across !== undefined && node.width > across + 0.01) {
+            crowded[owner].push({ place, width: node.width, across });
+        }
+    }
+
     return laid.map(
         (
             { id, file, folder, cable, ends, from, ties, to, wire, holes },
@@ -249,24 +283,23 @@ export function cableParts(
                           halfWidth: TIE_WIDTH / 2
                       }
             );
-            const key = JSON.stringify([
-                "cable",
-                cable.wire,
-                cable.gauge,
-                from,
+            const route = routeOf(
+                operations,
+                trunk,
+                at,
+                keys[at],
+                wire,
+                { at: from.origin, along: from.z },
                 mounts,
-                to,
-                bands[at]
-            ]);
-            let route: WireRoute | undefined;
-            const model = modelOf(key, () => {
-                route = operations.wireRoute(
-                    { at: from.origin, along: from.z },
-                    mounts,
-                    { at: to.origin, along: scale(to.z, -1) },
-                    wire.bend
-                );
-                return cableModel(
+                { at: to.origin, along: scale(to.z, -1) }
+            );
+            const key = `cable ${cable.wire} ${cable.gauge} ${hashOf(
+                JSON.stringify([route.legs, bands[at]], (_, v: unknown) =>
+                    typeof v === "number" ? Math.round(v * 100) : v
+                )
+            )}`;
+            const model = modelOf(key, () =>
+                cableModel(
                     key,
                     file.units,
                     wire,
@@ -277,9 +310,8 @@ export function cableParts(
                     to,
                     bands[at],
                     isDrawn
-                );
-            });
-            route ??= (model as CableModel).route;
+                )
+            );
             const partOf = (reference: string) =>
                 folder + reference.replace(/[.#].*$/, "");
             const entry: Entry = {
@@ -317,6 +349,318 @@ export function cableParts(
             };
         }
     );
+}
+
+interface Laid {
+    from: Frame;
+    ties: Frame[];
+    to: Frame;
+    wire: Wire;
+    holes: unknown[];
+}
+
+/** Where wires that run together between two ties are tied: they're one round bundle there. */
+interface TrunkNode {
+    center: Vec3;
+    run: Vec3;
+    side: Vec3;
+    up: Vec3;
+    isHole: boolean;
+    /** Each wire's middle, across and up from `center`, by `cable:tie`. */
+    slots: Map<string, [number, number]>;
+    width: number;
+    height: number;
+    /** The first wire in it, and which of its ties this is. */
+    first: [number, number];
+}
+
+interface Trunks {
+    nodes: Map<string, TrunkNode>;
+    /** Between two nodes that two or more wires run between, by `edgeOf`. */
+    edges: Map<string, { a: string; b: string; bend: number }>;
+}
+
+const edgeOf = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+/** The stretches that two or more wires run along together, from tie to tie, and where each wire lies in them. */
+function trunksOf(laid: Laid[], keys: string[][]): Trunks {
+    const counts = new Map<string, { a: string; b: string; at: Set<number> }>();
+    keys.forEach((each, at) =>
+        each.forEach((key, i) => {
+            const next = each[i + 1];
+            if (next === undefined || next === key) return;
+            const edge = edgeOf(key, next);
+            const [a, b] = key < next ? [key, next] : [next, key];
+            const counted = counts.get(edge) ?? { a, b, at: new Set() };
+            counted.at.add(at);
+            counts.set(edge, counted);
+        })
+    );
+    const edges: Trunks["edges"] = new Map();
+    for (const [edge, { a, b, at }] of counts) {
+        if (at.size < 2) continue;
+        const bend = Math.max(...[...at].map((k) => laid[k].wire.bend));
+        edges.set(edge, { a, b, bend });
+    }
+    const isKept = (a: string, b: string) => edges.has(edgeOf(a, b));
+    const members = new Map<string, [number, number][]>();
+    for (const { a, b } of edges.values()) {
+        members.set(a, []);
+        members.set(b, []);
+    }
+    keys.forEach((each, at) =>
+        each.forEach((key, i) => members.get(key)?.push([at, i]))
+    );
+
+    const nodes: Trunks["nodes"] = new Map();
+    const order = [...members.entries()].sort(
+        ([, a], [, b]) => b.length - a.length
+    );
+    for (const [key, list] of order) {
+        const [owner, i] = list[0];
+        const tie = laid[owner].ties[i];
+        const isHole = Boolean(laid[owner].holes[i]);
+        const run = isHole ? tie.z : tie.x;
+        const flat: Vec3 = sub([0, 0, 1], scale(run, run[2]));
+        const up = isHole ? (norm(flat) > 0.1 ? unit(flat) : tie.x) : tie.z;
+        const side = cross(up, run);
+        const circles = list.map(([at, k]) => {
+            const { from, ties, to, wire } = laid[at];
+            const points = [from, ...ties, to].map(({ origin }) => origin);
+            let back = k;
+            while (back > 0 && isKept(keys[at][back - 1], keys[at][back]))
+                back--;
+            let ahead = k;
+            while (
+                ahead < ties.length - 1 &&
+                isKept(keys[at][ahead], keys[at][ahead + 1])
+            )
+                ahead++;
+            const lean = [points[back], points[ahead + 2]]
+                .map((point) => dot(unit(sub(point, tie.origin)), side))
+                .reduce((x, y) => x + y, 0);
+            const known = [k - 1, k + 1]
+                .map((j) => {
+                    const near = nodes.get(keys[at][j]);
+                    const slot = near?.slots.get(`${at}:${j}`);
+                    return (
+                        near &&
+                        slot && [
+                            slot[0] * Math.sign(dot(near.side, side) || 1),
+                            slot[1]
+                        ]
+                    );
+                })
+                .find(Boolean);
+            return {
+                id: `${at}:${k}`,
+                lean,
+                radius: (widthOf(wire) + BUNDLE_GAP) / 2,
+                at: known ?? [0, 0]
+            };
+        });
+        const area = circles.reduce((sum, { radius }) => sum + radius ** 2, 0);
+        const reach = Math.sqrt(area / 0.8);
+        circles.forEach((circle, n) => {
+            if (circle.at[0] || circle.at[1]) return;
+            const angle = n * 2.4;
+            circle.at = [
+                circle.lean * reach * 0.35 + Math.cos(angle) * 0.01,
+                Math.sin(angle) * 0.01
+            ];
+        });
+        for (let pass = 0; pass < 400; pass++) {
+            if (pass < 300) {
+                for (const circle of circles) {
+                    const goal = [circle.lean * reach * 0.35, 0];
+                    circle.at = [
+                        circle.at[0] + (goal[0] - circle.at[0]) * 0.05,
+                        circle.at[1] + (goal[1] - circle.at[1]) * 0.05
+                    ];
+                }
+            }
+            for (let m = 0; m < circles.length; m++) {
+                for (let n = m + 1; n < circles.length; n++) {
+                    const [p, q] = [circles[m], circles[n]];
+                    const du = q.at[0] - p.at[0];
+                    const dv = q.at[1] - p.at[1];
+                    const apart = Math.hypot(du, dv) || 1e-6;
+                    const overlap = p.radius + q.radius - apart;
+                    if (overlap <= 0) continue;
+                    const [eu, ev] = [du / apart, dv / apart];
+                    p.at = [
+                        p.at[0] - (eu * overlap) / 2,
+                        p.at[1] - (ev * overlap) / 2
+                    ];
+                    q.at = [
+                        q.at[0] + (eu * overlap) / 2,
+                        q.at[1] + (ev * overlap) / 2
+                    ];
+                }
+            }
+        }
+        const lows = circles.map(({ at, radius }) => [
+            at[0] - radius,
+            at[1] - radius
+        ]);
+        const highs = circles.map(({ at, radius }) => [
+            at[0] + radius,
+            at[1] + radius
+        ]);
+        const [u0, v0] = [0, 1].map((d) => Math.min(...lows.map((l) => l[d])));
+        const [u1, v1] = [0, 1].map((d) => Math.max(...highs.map((h) => h[d])));
+        const [width, height] = [u1 - u0, v1 - v0];
+        const [mu, mv] = [(u0 + u1) / 2, (v0 + v1) / 2];
+        nodes.set(key, {
+            center: isHole
+                ? tie.origin
+                : add(tie.origin, scale(up, height / 2 + LIFT)),
+            run,
+            side,
+            up,
+            isHole,
+            slots: new Map(
+                circles.map(({ id, at }) => [id, [at[0] - mu, at[1] - mv]])
+            ),
+            width: width - BUNDLE_GAP,
+            height: height - BUNDLE_GAP,
+            first: [owner, i]
+        });
+    }
+    return { nodes, edges };
+}
+
+const routes = new Map<string, WireRoute>();
+
+function routeOnce(
+    operations: Operations,
+    start: { at: Vec3; along: Vec3 },
+    mounts: { at: Vec3; run: Vec3; halfWidth: number }[],
+    end: { at: Vec3; along: Vec3 },
+    bend: number
+): WireRoute {
+    const key = JSON.stringify([start, mounts, end, bend], (_, v: unknown) =>
+        typeof v === "number" ? Math.round(v * 1000) : v
+    );
+    let route = routes.get(key);
+    if (!route) {
+        route = operations.wireRoute(start, mounts, end, bend);
+        routes.set(key, route);
+    }
+    return route;
+}
+
+/** A wire's route: on its own between its ends and the bundles it joins, and in its place in each bundle. */
+function routeOf(
+    operations: Operations,
+    trunk: Trunks,
+    at: number,
+    keys: string[],
+    wire: Wire,
+    start: { at: Vec3; along: Vec3 },
+    mounts: { at: Vec3; run: Vec3; halfWidth: number }[],
+    end: { at: Vec3; along: Vec3 }
+): WireRoute {
+    const n = mounts.length;
+    const points = [start.at, ...mounts.map(({ at }) => at), end.at];
+    const nodeAt = (i: number) => trunk.nodes.get(keys[i]);
+    const slotAt = (i: number): Vec3 => {
+        const node = nodeAt(i)!;
+        const [u, v] = node.slots.get(`${at}:${i}`)!;
+        return add(add(node.center, scale(node.side, u)), scale(node.up, v));
+    };
+    const travelAt = (i: number): Vec3 => {
+        const { run } = nodeAt(i)!;
+        return scale(
+            run,
+            Math.sign(dot(run, sub(points[i + 2], points[i]))) || 1
+        );
+    };
+    const isTrunk = (s: number) =>
+        s >= 1 && s <= n - 1 && trunk.edges.has(edgeOf(keys[s - 1], keys[s]));
+    const legs: Vec3[][] = [];
+    const problems: WireRoute["problems"] = [];
+    let s = 0;
+    while (s <= n) {
+        if (isTrunk(s)) {
+            const edge = trunk.edges.get(edgeOf(keys[s - 1], keys[s]))!;
+            const [a, b] = [trunk.nodes.get(edge.a)!, trunk.nodes.get(edge.b)!];
+            const way = sub(b.center, a.center);
+            const [signA, signB] = [a, b].map(
+                ({ run }) => Math.sign(dot(run, way)) || 1
+            );
+            const route = routeOnce(
+                operations,
+                { at: a.center, along: scale(a.run, signA) },
+                [],
+                { at: b.center, along: scale(b.run, signB) },
+                edge.bend
+            );
+            const isForward = keys[s - 1] === edge.a;
+            const [ia, ib] = isForward ? [s - 1, s] : [s, s - 1];
+            const [ua, va] = a.slots.get(`${at}:${ia}`)!;
+            const [ub, vb] = b.slots.get(`${at}:${ib}`)!;
+            const line = route.legs.flatMap((leg, i) =>
+                i ? leg.slice(1) : leg
+            );
+            const runs = line.map((_, j) =>
+                j ? norm(sub(line[j], line[j - 1])) : 0
+            );
+            const total = runs.reduce((x, y) => x + y, 0) || 1;
+            let gone = 0;
+            const placed = line.map((point, j) => {
+                gone += runs[j];
+                const t = gone / total;
+                const tangent = unit(
+                    sub(
+                        line[Math.min(j + 1, line.length - 1)],
+                        line[Math.max(j - 1, 0)]
+                    )
+                );
+                const up = unit(add(scale(a.up, 1 - t), scale(b.up, t)));
+                const side = unit(cross(up, tangent));
+                const lifted = cross(tangent, side);
+                const u = ua * signA * (1 - t) + ub * signB * t;
+                const v = va * (1 - t) + vb * t;
+                return add(add(point, scale(side, u)), scale(lifted, v));
+            });
+            legs[s] = isForward ? placed : placed.reverse();
+            if (route.problems.length) {
+                problems.push({ leg: s, reason: route.problems[0].reason });
+            }
+            s++;
+            continue;
+        }
+        let e = s;
+        while (e + 1 <= n && !nodeAt(e)) e++;
+        const route = routeOnce(
+            operations,
+            s === 0 ? start : { at: slotAt(s - 1), along: travelAt(s - 1) },
+            mounts.slice(s, e),
+            e === n ? end : { at: slotAt(e), along: travelAt(e) },
+            wire.bend
+        );
+        route.legs.forEach((leg, i) => (legs[s + i] = leg));
+        problems.push(
+            ...route.problems.map((problem) => ({
+                ...problem,
+                leg: problem.leg + s
+            }))
+        );
+        s = e + 1;
+    }
+    const length = legs
+        .flatMap((leg) => leg.map((p, j) => (j ? norm(sub(p, leg[j - 1])) : 0)))
+        .reduce((x, y) => x + y, 0);
+    return { length, legs, problems };
+}
+
+function hashOf(text: string): string {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+        hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+    }
+    return (hash >>> 0).toString(16);
 }
 
 /** The way along a line whose largest part is positive, so that two frames on one line agree. */
