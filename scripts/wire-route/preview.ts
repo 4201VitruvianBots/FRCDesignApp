@@ -56,8 +56,8 @@ const cases = ROUTE_SCENARIOS.map((scenario) => {
 
 const here = dirname(fileURLToPath(import.meta.url));
 const page = readFileSync(join(here, "page.html"), "utf8").replace(
-    "/*DATA*/[]",
-    JSON.stringify(cases).replace(/</g, "\\u003c")
+    /\/\*DATA\*\/\s*\[\]/,
+    () => JSON.stringify(cases).replace(/</g, "\\u003c")
 );
 writeFileSync(out, page);
 console.log(`Wrote ${out}: ${cases.length} cases`);
