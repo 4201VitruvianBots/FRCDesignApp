@@ -222,66 +222,47 @@
     "cables": {
         "Front Left Drive Power": {
             "wire": "power",
-            "from": "Front Left Module.drivePower",
-            "to": "Electronics/Power Distribution Hub.channel10",
+            "gauge": 12,
+            "from": "Electronics/Power Distribution Hub.channel10",
+            "to": "Front Left Module.drivePower",
             "through": [
-                "Electronics/Belly Pan.powerTies#1",
-                "Electronics/Belly Pan.powerTies#2"
+                "Electronics/Belly Pan.harness#1",
+                "Electronics/Belly Pan.harness#2",
+                "Electronics/Belly Pan.harness#3",
+                "Electronics/Belly Pan.edge#1"
             ]
         },
         "Front Left Steer Power": {
             "wire": "power",
-            "from": "Front Left Module.steerPower",
-            "to": "Electronics/Power Distribution Hub.channel11",
+            "gauge": 12,
+            "from": "Electronics/Power Distribution Hub.channel11",
+            "to": "Front Left Module.steerPower",
             "through": [
-                "Electronics/Belly Pan.powerTies#3",
-                "Electronics/Belly Pan.powerTies#4"
-            ]
-        },
-        "Front Right Drive Power": {
-            "wire": "power",
-            "from": "Front Right Module.drivePower",
-            "to": "Electronics/Power Distribution Hub.channel13",
-            "through": [
-                "Electronics/Belly Pan.powerTies#5",
-                "Electronics/Belly Pan.powerTies#6"
+                "Electronics/Belly Pan.harness#1",
+                "Electronics/Belly Pan.harness#2",
+                "Electronics/Belly Pan.harness#3",
+                "Electronics/Belly Pan.edge#3"
             ]
         },
         "Front Right Steer Power": {
             "wire": "power",
-            "from": "Front Right Module.steerPower",
-            "to": "Electronics/Power Distribution Hub.channel12",
+            "gauge": 12,
+            "from": "Electronics/Power Distribution Hub.channel13",
+            "to": "Front Right Module.steerPower",
             "through": [
-                "Electronics/Belly Pan.powerTies#7",
-                "Electronics/Belly Pan.powerTies#8"
+                "Electronics/Belly Pan.pair#1",
+                "Electronics/Belly Pan.edge#4"
             ]
         },
-        "Drivetrain CAN 1": {
-            "wire": "can",
-            "from": "Electronics/SystemCore.can1",
-            "to": "Front Left Module.driveCan",
-            "through": []
-        },
-        "Drivetrain CAN 2": {
-            "wire": "can",
-            "from": "Front Left Module.driveCan",
-            "to": "Front Left Module.steerCan",
-            "through": []
-        },
-        "Drivetrain CAN 3": {
-            "wire": "can",
-            "from": "Front Left Module.steerCan",
-            "to": "Front Right Module.driveCan",
+        "Front Right Drive Power": {
+            "wire": "power",
+            "gauge": 12,
+            "from": "Electronics/Power Distribution Hub.channel14",
+            "to": "Front Right Module.drivePower",
             "through": [
-                "Electronics/Belly Pan.canTies#12",
-                "Electronics/Belly Pan.canTies#13"
+                "Electronics/Belly Pan.pair#1",
+                "Electronics/Belly Pan.edge#2"
             ]
-        },
-        "Drivetrain CAN 4": {
-            "wire": "can",
-            "from": "Front Right Module.driveCan",
-            "to": "Front Right Module.steerCan",
-            "through": []
         }
     },
     "accept": [
@@ -318,7 +299,7 @@
                 "Electronics/Belly Pan"
             ],
             "why": "This season's field is flat, and these mount the ordinary way, with screws from above",
-            "state": "d8e47954"
+            "state": "6e3c1e98"
         }
     ]
 }

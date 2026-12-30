@@ -460,6 +460,9 @@ A loop of parts, such as a four bar, needs one more thing: which connectors its 
   electronics have connectors for each wire: `power` and `can` on a Kraken, `drivePower`, `driveCan`, `steerPower` and
   `steerCan` on a swerve module, `channel0` to `channel23` and `can` on a PDH, `power` and `can0` to `can4` on a SystemCore.
   A wire needs room to bend, more the thicker it is: a check says where it hasn't. It's drawn only where it is at the start.
+  Wires that go through the same tie or hole lie side by side in one bundle, so make a tie's `across` and a hole's
+  `diameter` wide enough for all of them: a check says where they aren't. CAN is one bus: chain it from device to device,
+  each cable from one's `can` to the next's, and end it at the PDH's `can`, where it's terminated.
 - The battery isn't in the robot's weight, as FIRST weighs a robot without it, and comes out to get a tool to what's behind it.
 - The library's electronics know what they do, where their power terminals are (connectors such as `batteryPositive`, which
   `show` lists), and the room their wires need. For one it doesn't have, use a `box` of the right size with `buy`, and

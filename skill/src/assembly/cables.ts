@@ -34,6 +34,8 @@ const LIFT = 0.3;
 const TIE_BAND = 1;
 /** How far a wire runs straight through a drilled hole, in millimeters. */
 const HOLE_RUN = 3;
+/** Between wires side by side in a zip tie, in millimeters. */
+const BUNDLE_GAP = 0.3;
 const SIDES = 12;
 const NYLON: Color = [0.12, 0.12, 0.13, 1];
 
@@ -60,6 +62,8 @@ export interface CablePlace {
     line: Vec3[];
     /** The holes it's drawn through that it's too wide for, by what they're in. */
     tight: { place: string; diameter: number }[];
+    /** The zip ties it's first in that hold more than fit between their holes, in millimeters. */
+    crowded: { place: string; width: number; across: number }[];
 }
 
 export function isCable(part: Part): part is CablePart {
@@ -103,8 +107,22 @@ export function cableParts(
                 : undefined;
         return hole && { diameter: hole.diameter, units: inside.file.units };
     };
-    return files.flatMap(({ file, folder }) =>
-        Object.entries(file.cables ?? {}).map(([name, cable]): CablePart => {
+    /** A zip tie's `across`, in millimeters. */
+    const acrossOf = (reference: string): number | undefined => {
+        const [path, connector = ""] = reference.split(".");
+        const word = connector.split("#")[0];
+        const slash = path.lastIndexOf("/");
+        const inside = files.find(
+            ({ folder }) => folder === path.slice(0, slash + 1)
+        );
+        const entry = inside?.file.parts[path.slice(slash + 1)];
+        if (!entry || !("shape" in entry)) return undefined;
+        if (entry.shape !== "plate" && entry.shape !== "tube") return undefined;
+        const tie = entry.ties?.[word];
+        return tie && tie.across * MM_IN[inside.file.units];
+    };
+    const laid = files.flatMap(({ file, folder }) =>
+        Object.entries(file.cables ?? {}).map(([name, cable]) => {
             const id = folder + name;
             const one = (reference: string): Held => {
                 const held = heldAt(id, folder, reference);
@@ -121,16 +139,111 @@ export function cableParts(
             );
             const to = ties.pop()!;
             const wire = operations.wire(cable.wire, cable.gauge);
-            const holes = (cable.through ?? []).map((reference) =>
-                holeOf(folder + reference)
+            const through = (cable.through ?? []).map(
+                (reference) => folder + reference
             );
+            const holes = through.map(holeOf);
+            return {
+                id,
+                file,
+                folder,
+                cable,
+                ends,
+                from,
+                ties,
+                to,
+                wire,
+                through,
+                holes
+            };
+        })
+    );
+
+    // Wires through one zip tie or hole lie side by side in it, each on the side it comes from and goes to
+    const bundles = new Map<string, { at: number; tie: number }[]>();
+    laid.forEach(({ ties }, at) =>
+        ties.forEach((tie, i) => {
+            const key = tie.origin.map((each) => each.toFixed(1)).join();
+            bundles.set(key, [...(bundles.get(key) ?? []), { at, tie: i }]);
+        })
+    );
+    const offsets = laid.map(({ ties }) => ties.map(() => 0));
+    const bands = laid.map(() => [] as Band[]);
+    const crowded = laid.map(
+        () => [] as { place: string; width: number; across: number }[]
+    );
+    const tight = laid.map(() => [] as { place: string; diameter: number }[]);
+    for (const members of bundles.values()) {
+        const [{ at: owner, tie: i }] = members;
+        const first = laid[owner];
+        const tie = first.ties[i];
+        const hole = first.holes[i];
+        const side = canonical(hole ? tie.x : cross(tie.z, tie.x));
+        const along = ({ at, tie: k }: { at: number; tie: number }) => {
+            const points = [laid[at].from, ...laid[at].ties, laid[at].to].map(
+                ({ origin }) => dot(sub(origin, tie.origin), side)
+            );
+            const ends = points[0] + points[points.length - 1];
+            return points[k] + points[k + 2] + ends / 100;
+        };
+        const sorted = [...members].sort(
+            (a, b) => along(a) - along(b) || a.at - b.at
+        );
+        const widths = sorted.map(({ at }) => widthOf(laid[at].wire));
+        const width =
+            widths.reduce((a, b) => a + b, 0) +
+            BUNDLE_GAP * (widths.length - 1);
+        let past = -width / 2;
+        sorted.forEach(({ at, tie: k }, n) => {
+            offsets[at][k] = dot(
+                scale(side, past + widths[n] / 2),
+                hole ? tie.x : cross(tie.z, tie.x)
+            );
+            past += widths[n] + BUNDLE_GAP;
+        });
+        const place = labelOf(first.through[i].replace(/[.#].*$/, ""));
+        if (hole) {
+            // A hole through both walls is named at each
+            const isBack =
+                i > 0 &&
+                first.holes[i - 1] &&
+                first.through[i - 1].replace(/[.#].*$/, "") ===
+                    first.through[i].replace(/[.#].*$/, "");
+            const diameter = hole.diameter * MM_IN[hole.units];
+            if (!isBack && width > diameter) {
+                tight[owner].push({ place, diameter });
+            }
+            continue;
+        }
+        const height = Math.max(
+            ...sorted.map(({ at }) => laid[at].wire.conductor)
+        );
+        bands[owner].push({ tie, width, height });
+        const across = acrossOf(first.through[i]);
+        if (across !== undefined && width > across + 0.01) {
+            crowded[owner].push({ place, width, across });
+        }
+    }
+
+    return laid.map(
+        (
+            { id, file, folder, cable, ends, from, ties, to, wire, holes },
+            at
+        ): CablePart => {
             const mounts = ties.map((tie, i) =>
                 holes[i]
-                    ? { at: tie.origin, run: tie.z, halfWidth: HOLE_RUN / 2 }
+                    ? {
+                          at: add(tie.origin, scale(tie.x, offsets[at][i])),
+                          run: tie.z,
+                          halfWidth: HOLE_RUN / 2
+                      }
                     : {
                           at: add(
-                              tie.origin,
-                              scale(tie.z, wire.conductor / 2 + LIFT)
+                              add(
+                                  tie.origin,
+                                  scale(tie.z, wire.conductor / 2 + LIFT)
+                              ),
+                              scale(cross(tie.z, tie.x), offsets[at][i])
                           ),
                           run: tie.x,
                           halfWidth: TIE_WIDTH / 2
@@ -142,7 +255,8 @@ export function cableParts(
                 cable.gauge,
                 from,
                 mounts,
-                to
+                to,
+                bands[at]
             ]);
             let route: WireRoute | undefined;
             const model = modelOf(key, () => {
@@ -161,6 +275,7 @@ export function cableParts(
                     ties,
                     holes.map(Boolean),
                     to,
+                    bands[at],
                     isDrawn
                 );
             });
@@ -196,34 +311,30 @@ export function cableParts(
                     line: route.legs.flatMap((leg, i) =>
                         i ? leg.slice(1) : leg
                     ),
-                    tight: holes.flatMap((hole, i) => {
-                        // A hole through both walls is named at each
-                        if (
-                            i &&
-                            hole &&
-                            holes[i - 1] &&
-                            partOf(cable.through![i - 1]) ===
-                                partOf(cable.through![i])
-                        )
-                            return [];
-                        if (!hole) return [];
-                        const diameter = hole.diameter * MM_IN[hole.units];
-                        const across =
-                            wire.conductor +
-                            (wire.colors.length === 2 ? wire.spacing : 0);
-                        return across > diameter
-                            ? [
-                                  {
-                                      place: labelOf(partOf(cable.through![i])),
-                                      diameter
-                                  }
-                              ]
-                            : [];
-                    })
+                    tight: tight[at],
+                    crowded: crowded[at]
                 }
             };
-        })
+        }
     );
+}
+
+/** The way along a line whose largest part is positive, so that two frames on one line agree. */
+function canonical(side: Vec3): Vec3 {
+    const largest = side.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
+    return largest < 0 ? scale(side, -1) : side;
+}
+
+/** How wide a wire is, lying flat. */
+function widthOf(wire: Wire): number {
+    return wire.conductor + (wire.colors.length === 2 ? wire.spacing : 0);
+}
+
+/** A zip tie's band around the wires in it: `width` across them, `height` the thickest. */
+interface Band {
+    tie: Frame;
+    width: number;
+    height: number;
 }
 
 /** Where a routed wire is: fixed in the robot's axes, as it's routed there. */
@@ -242,24 +353,14 @@ function cableModel(
     ties: Frame[],
     isHole: boolean[],
     to: Frame,
+    held: Band[],
     isDrawn: boolean
 ): CableModel {
     const conductors = alongside(route.legs, from, ties, isHole, to, wire);
     const tubes = conductors.map(({ line, color }) =>
         tube(line, wire.conductor / 2, color)
     );
-    const bands = ties
-        .filter((_, i) => !isHole[i])
-        .map((tie) => {
-            const across = wire.conductor + wire.spacing;
-            const at = add(tie.origin, scale(tie.z, wire.conductor / 2 + LIFT));
-            const half = scale(tie.x, TIE_WIDTH / 2);
-            return tube(
-                [sub(at, half), add(at, half)],
-                across / 2 + TIE_BAND,
-                NYLON
-            );
-        });
+    const bands = held.map(band);
     const gauge = wire.gauge ? `${wire.gauge} ` : "";
     return {
         key,
@@ -396,6 +497,29 @@ function tube(line: Vec3[], radius: number, color: Color): Tube {
     return { color, rings, normals };
 }
 
+/** A zip tie's flat band around its wires, `TIE_WIDTH` wide along them. */
+function band({ tie, width, height }: Band): Tube {
+    const side = cross(tie.z, tie.x);
+    const middle = add(tie.origin, scale(tie.z, height / 2 + LIFT));
+    const [a, b] = [width / 2 + TIE_BAND, height / 2 + TIE_BAND];
+    const around = Array.from({ length: SIDES }, (_, s) => {
+        const angle = (2 * Math.PI * s) / SIDES;
+        return [Math.cos(angle), Math.sin(angle)] as const;
+    });
+    const normals = around.map(([cos, sin]) =>
+        unit(add(scale(side, cos * b), scale(tie.z, sin * a)))
+    );
+    const rings = [-1, 1].map((end) =>
+        around.map(([cos, sin]) =>
+            add(
+                add(middle, scale(tie.x, (end * TIE_WIDTH) / 2)),
+                add(scale(side, cos * a), scale(tie.z, sin * b))
+            )
+        )
+    );
+    return { color: NYLON, rings, normals: [normals, normals] };
+}
+
 /** Each quad between two rings, as two triangles: corner indices of ring `i - 1` and `i`. */
 function quads(count: number): [number, number][][] {
     const out: [number, number][][] = [];
@@ -493,8 +617,18 @@ export function checkCables(
                 severity: "error",
                 parts: [cable.id],
                 message: `${own} doesn't fit through its hole in ${place}.`,
-                fix: `Make the hole ${length(cable.wire.conductor + (cable.wire.colors.length === 2 ? cable.wire.spacing : 0), file.units)} or more across. It's ${length(diameter, file.units)}.`,
+                fix: `Make the hole ${length(widthOf(cable.wire), file.units)} or more across. It's ${length(diameter, file.units)}.`,
                 inFile: "Change that hole's diameter"
+            });
+        }
+        for (const { place, width, across } of cable.crowded) {
+            findings.push({
+                check: "wire-route",
+                severity: "error",
+                parts: [cable.id],
+                message: `A zip tie on ${place} holds more wires than fit between its holes.`,
+                fix: `Space its holes ${length(width, file.units)} or more apart. They're ${length(across, file.units)}.`,
+                inFile: "Change that tie's across, or move a wire to a tie of its own"
             });
         }
         for (const { leg, reason } of cable.problems) {

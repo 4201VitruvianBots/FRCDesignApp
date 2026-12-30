@@ -5262,20 +5262,60 @@ describe("a routed wire", () => {
     });
 
     it("mustn't pass through what it's tied to", () => {
-        console.log(
-            allOf(wired({ at: [[10, 3, 0]], under: true })).map((f) =>
-                [f.check, ...f.parts, f.message].join(" ")
-            ),
-            wired({ at: [[10, 3, 0]], under: true })
-                .parts.find(isCable)!
-                .cable.line.map((p) =>
-                    p.map((v) => (v / 25.4).toFixed(2)).join(",")
-                )
-                .filter((_, i) => i % 10 == 0)
-        );
         expect(about(wired({ at: [[10, 3, 0]], under: true }))).toContain(
             "overlap Wire Pan Wire runs through Pan."
         );
+    });
+
+    it("shares a zip tie with another wire, side by side", () => {
+        const bundled = (across: number) =>
+            load(
+                {
+                    Start: end(0.5, 1),
+                    End: end(18.5, -1),
+                    Other: { ...end(0.5, 1), at: [0.5, 4.5, 0.09] },
+                    Far: { ...end(18.5, -1), at: [18.5, 4.5, 0.09] },
+                    Pan: pan({ at: [[10, 3, 0]], across })
+                },
+                {
+                    cables: {
+                        Wire: {
+                            wire: "power",
+                            gauge: 12,
+                            from: "Start.w",
+                            to: "End.w",
+                            through: ["Pan.t"]
+                        },
+                        Second: {
+                            wire: "power",
+                            gauge: 12,
+                            from: "Other.w",
+                            to: "Far.w",
+                            through: ["Pan.t"]
+                        }
+                    }
+                }
+            );
+        const roomy = bundled(0.8);
+        const [first, second] = roomy.parts
+            .filter(isCable)
+            .map(({ cable }) =>
+                cable.line.reduce((a, b) =>
+                    Math.abs(a[0] - 254) < Math.abs(b[0] - 254) ? a : b
+                )
+            );
+        expect(Math.abs(first[1] - second[1]) / 25.4).toBeCloseTo(0.27, 1);
+        expect(
+            allOf(roomy).filter(({ parts }) =>
+                parts.some((part) => part == "Wire" || part == "Second")
+            )
+        ).toEqual([]);
+        expect(
+            allOf(bundled(0.3)).map(({ check, message }) => [check, message])
+        ).toContainEqual([
+            "wire-route",
+            "A zip tie on Pan holds more wires than fit between its holes."
+        ]);
     });
 
     it("goes through a drilled hole, if it fits", () => {
