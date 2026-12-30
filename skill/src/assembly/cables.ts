@@ -475,7 +475,7 @@ function trunksOf(laid: Laid[], keys: string[][]): Trunks {
                     const goal = [circle.lean * reach * 0.35, 0];
                     circle.at = [
                         circle.at[0] + (goal[0] - circle.at[0]) * 0.05,
-                        circle.at[1] + (goal[1] - circle.at[1]) * 0.05
+                        circle.at[1] + (goal[1] - circle.at[1]) * 0.15
                     ];
                 }
             }
