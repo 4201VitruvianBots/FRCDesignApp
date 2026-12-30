@@ -177,15 +177,31 @@ function terminalPort(name is string, wireType is WireType, terminals is array, 
 }
 
 /**
+ * A Kraken X60's or X44's leads: ring terminals on its back (black, yellow, green, red from -x), leaving flat along it
+ * past its edge at the bump (-y). Estimated from a photo of the motor.
+ */
+function krakenPorts() returns array
+{
+    const back = 78 * millimeter;
+    var power = terminalPort("Power", WireType.POWER, [vector(14.8 * millimeter, -7.5 * millimeter, back), vector(-15 * millimeter, -8.5 * millimeter, back)],
+        vector(0, -1, 0), 0 * inch, 1 * inch);
+    power.deviceLead = 12 * inch;
+    var can = terminalPort("CAN", WireType.CAN, [vector(-7.5 * millimeter, -13.6 * millimeter, back), vector(5.5 * millimeter, -13.6 * millimeter, back)],
+        vector(0, -1, 0), 0 * inch, 1 * inch);
+    can.deviceLead = 12 * inch;
+    return [power, can];
+}
+
+/**
  * The PDH's channels, from its model (`buildPowerDistributionHub`): each a pair of lever terminals, + above -, its wire
- * leaving sideways. Channels 0 to 9 are on +x, 10 to 19 on -x, nearest the battery terminals first; 20 to 23 are its
- * small ones, beside its CAN. The numbering is assumed.
+ * leaving sideways. Seen from above with the battery terminals nearest: 0 to 9 run up the
+ * right (+x) from the battery end, 10 to 19 back down the left, and the small 20 to 23 run down toward the CAN.
  */
 function pdhChannels() returns array
 {
     var channels = [];
     // Each side's levers: two blocks of ten, 7.5 mm apart, from REV's STEP file
-    for (var side in [{ "x" : 45.1, "out" : 1, "offset" : 0, "first" : 0 }, { "x" : -45.1, "out" : -1, "offset" : 0.7, "first" : 10 }])
+    for (var side in [{ "x" : 45.1, "out" : 1, "offset" : 0, "first" : 0, "step" : 1 }, { "x" : -45.1, "out" : -1, "offset" : 0.7, "first" : 19, "step" : -1 }])
     {
         var channel = side.first;
         for (var blockStart in [-54.21, 23.79])
@@ -195,7 +211,7 @@ function pdhChannels() returns array
                 const negative = blockStart + side.offset + 3.55 + 15 * pair;
                 const terminals = [vector(side.x, negative + 7.5, 22) * millimeter, vector(side.x, negative, 22) * millimeter];
                 channels = append(channels, terminalPort("Channel " ~ channel, WireType.POWER, terminals, vector(side.out, 0, 0), 0.5 * inch, 0.5 * inch));
-                channel += 1;
+                channel += side.step;
             }
         }
     }
@@ -203,7 +219,7 @@ function pdhChannels() returns array
     {
         const negative = -86.4 + 1.45 + 7 * pair;
         const terminals = [vector(-49.5, negative + 3.5, 18) * millimeter, vector(-49.5, negative, 18) * millimeter];
-        channels = append(channels, terminalPort("Channel " ~ (20 + pair), WireType.POWER, terminals, vector(-1, 0, 0), 0.5 * inch, 0.5 * inch));
+        channels = append(channels, terminalPort("Channel " ~ (23 - pair), WireType.POWER, terminals, vector(-1, 0, 0), 0.5 * inch, 0.5 * inch));
     }
     return channels;
 }
@@ -265,22 +281,16 @@ export const ELECTRONICS_DEVICES = {
                 "holes" : boltCircle(2 * inch, KRAKEN_ANGLES),
                 "screw" : "#10",
                 "pilotDiameter" : 0.75 * inch,
-                "ports" : [
-                    port("Power", WireType.POWER, vector(0, -1.2, 2.6) * inch, vector(0, -1, 0), 0 * inch, 1 * inch, 12 * inch),
-                    port("CAN", WireType.CAN, vector(0.4, -1.2, 2.6) * inch, vector(0, -1, 0), 0 * inch, 1 * inch, 12 * inch)
-                ]
+                "ports" : krakenPorts()
             },
         ElectronicsDevice.KRAKEN_X44 : {
                 "name" : "Kraken X44",
                 "holes" : boltCircle(1.375 * inch, KRAKEN_ANGLES),
                 "screw" : "#10",
                 "pilotDiameter" : 0.75 * inch,
-                "ports" : [
-                    port("Power", WireType.POWER, vector(0, -1, 2) * inch, vector(0, -1, 0), 0 * inch, 1 * inch, 12 * inch),
-                    port("CAN", WireType.CAN, vector(0.4, -1, 2) * inch, vector(0, -1, 0), 0 * inch, 1 * inch, 12 * inch)
-                ]
+                "ports" : krakenPorts()
             },
-        // From `buildSystemCore`: its connectors face up. Which takes power is assumed: the STEP file doesn't say
+        // From `buildSystemCore`: its connectors face up. It takes power on its 2x2 PWR/BRIDGE connector
         ElectronicsDevice.SYSTEMCORE : {
                 "name" : "SystemCore",
                 "holes" : rectangle(128 * millimeter, 64 * millimeter),
