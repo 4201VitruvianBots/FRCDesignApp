@@ -228,7 +228,7 @@
             "through": [
                 "Electronics/Belly Pan.harness#1",
                 "Electronics/Belly Pan.harness#2",
-                "Electronics/Belly Pan.harness#3",
+                "Electronics/Belly Pan.pair#8",
                 "Electronics/Belly Pan.edge#1"
             ]
         },
@@ -240,7 +240,7 @@
             "through": [
                 "Electronics/Belly Pan.harness#1",
                 "Electronics/Belly Pan.harness#2",
-                "Electronics/Belly Pan.harness#3",
+                "Electronics/Belly Pan.pair#8",
                 "Electronics/Belly Pan.edge#3"
             ]
         },
@@ -299,7 +299,7 @@
                 "Electronics/Belly Pan"
             ],
             "why": "This season's field is flat, and these mount the ordinary way, with screws from above",
-            "state": "6e3c1e98"
+            "state": "43f43683"
         }
     ]
 }
