@@ -223,7 +223,7 @@
         "Front Left Drive Power": {
             "wire": "power",
             "gauge": 12,
-            "from": "Electronics/Power Distribution Hub.channel10",
+            "from": "Electronics/Power Distribution Hub.channel0",
             "to": "Front Left Module.drivePower",
             "through": [
                 "Electronics/Belly Pan.harness#1",
@@ -235,7 +235,7 @@
         "Front Left Steer Power": {
             "wire": "power",
             "gauge": 12,
-            "from": "Electronics/Power Distribution Hub.channel11",
+            "from": "Electronics/Power Distribution Hub.channel1",
             "to": "Front Left Module.steerPower",
             "through": [
                 "Electronics/Belly Pan.harness#1",
@@ -247,7 +247,7 @@
         "Front Right Steer Power": {
             "wire": "power",
             "gauge": 12,
-            "from": "Electronics/Power Distribution Hub.channel13",
+            "from": "Electronics/Power Distribution Hub.channel3",
             "to": "Front Right Module.steerPower",
             "through": [
                 "Electronics/Belly Pan.pair#1",
@@ -257,7 +257,7 @@
         "Front Right Drive Power": {
             "wire": "power",
             "gauge": 12,
-            "from": "Electronics/Power Distribution Hub.channel14",
+            "from": "Electronics/Power Distribution Hub.channel4",
             "to": "Front Right Module.drivePower",
             "through": [
                 "Electronics/Belly Pan.pair#1",
@@ -299,7 +299,7 @@
                 "Electronics/Belly Pan"
             ],
             "why": "This season's field is flat, and these mount the ordinary way, with screws from above",
-            "state": "43f43683"
+            "state": "9b3d9082"
         }
     ]
 }
