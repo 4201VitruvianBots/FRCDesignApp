@@ -5,7 +5,6 @@ import type {
     Primitive
 } from "../../../fs/src/cli/part-mesh.ts";
 import { PartsError } from "../library.ts";
-import type { Units } from "./file.ts";
 import {
     add,
     cross,
@@ -13,6 +12,7 @@ import {
     type Frame,
     frame,
     norm,
+    pointFrom,
     scale,
     sub,
     unit,
@@ -21,7 +21,17 @@ import {
 } from "./frames.ts";
 import type { Geometry } from "./geometry.ts";
 import type { Assembly, Entry, Model, Part } from "./load.ts";
-import { framesOf, type Held, type Position } from "./motion.ts";
+import type { EnergyChainPlace } from "./energy-chains.ts";
+import {
+    framesOf,
+    type Held,
+    lengthOfLine,
+    loopLine,
+    type LoopPath,
+    loopRun,
+    type Place,
+    type Position
+} from "./motion.ts";
 import { eachFile } from "./names.ts";
 import type { Operations, Wire, WireRoute } from "./operations.ts";
 import { type Finding, labelOf } from "./report.ts";
@@ -49,9 +59,28 @@ const LEAST_FAN = 6;
 const FAN_STEPS = 12;
 const NYLON: Color = [0.12, 0.12, 0.13, 1];
 
-/** A routed wire. It's drawn where it runs at the start, in the robot's own axes. */
+/** How many straight pieces a loop is drawn as, and how much each laps the next, for how long it is. */
+const LOOP_PIECES = 32;
+const LAP = 0.04;
+/** How far apart a loop's ends can move before something has to carry it, in millimeters. */
+const STRAY = 200;
+
+/** What of a routed wire is on one thing, drawn where that starts, in the robot's own axes. */
 export interface CablePart extends Part {
     cable: CablePlace;
+    /** Which of its wire's this is. The first has all that's found of the wire. */
+    stretch: number;
+}
+
+/** One piece of a wire's loop between two things that move apart. */
+export interface LoopPart extends Part {
+    loop: string;
+    index: number;
+}
+
+/** An energy chain, and what each of its links looks like. */
+interface Carrier extends EnergyChainPlace {
+    link: Model;
 }
 
 export interface CablePlace {
@@ -66,8 +95,10 @@ export interface CablePlace {
     /** What's between each pair of places it goes, first its start. */
     places: string[];
     problems: WireRoute["problems"];
-    /** Whether any of its ends or ties moves, which it doesn't follow. */
-    moves: boolean;
+    /** How much further apart its loops' ends can be than they're ever near, in millimeters. */
+    strays: number;
+    /** The energy chains it's first in that hold more than fit. */
+    overfull: string[];
     /** Where its middle runs, in the robot's axes, in millimeters. */
     line: Vec3[];
     /** The holes it's drawn through that it's too wide for, by what they're in. */
@@ -75,7 +106,13 @@ export interface CablePlace {
     /** The zip ties it's first in that hold more than fit between their holes, in millimeters. */
     crowded: { place: string; width: number; across: number }[];
     /** Its half of its joint's connector, in the robot's axes. */
-    housing?: { id: string; part: Housing; at: Frame; on: string };
+    housing?: {
+        id: string;
+        part: Housing;
+        at: Frame;
+        on: string;
+        joint?: number;
+    };
     /** Its joint: whether another wire plugs into it, or it into another's, and whether the two halves match. */
     plug?: {
         kind: JointKind;
@@ -166,15 +203,22 @@ export function isCable(part: Part): part is CablePart {
     return "cable" in part;
 }
 
-/** Every routed wire, as a part where it runs, with its route's problems. */
+export function isLoop(part: Part): part is LoopPart {
+    return "loop" in part;
+}
+
+/** Every routed wire, as a part for each thing it's on, with its route's problems. What's in an energy chain is drawn in its links. */
 export function cableParts(
     assembly: Pick<Assembly, "file" | "assemblies">,
     heldAt: (from: string, folder: string, reference: string) => Held[],
-    start: Position,
+    /** Everywhere it goes that a loop has to reach, first where it starts. */
+    positions: readonly Position[],
+    carriers: readonly Carrier[],
     operations: Operations,
     modelOf: (key: string, make: () => Model) => Model,
     isDrawn: boolean
-): CablePart[] {
+): { part: CablePart | LoopPart; place: Place }[] {
+    const [start] = positions;
     const files = eachFile(assembly);
     /** What a reference names: its part as its file has it, and the connector's name. */
     const named = (reference: string) => {
@@ -280,9 +324,29 @@ export function cableParts(
                 folder + cable.to.slice(0, -".joint".length);
             const fromEnd = endAt(cable.from);
             const toEnd = cable.to && !plugsInto ? endAt(cable.to) : undefined;
-            const tied = (cable.through ?? []).map(one);
             const from = fromEnd.at;
-            const ties = tied.map((held) => framesOf(held, start)[0]);
+            const mounts: Mount[] = [];
+            for (const reference of cable.through ?? []) {
+                const carrier = carriers.find(
+                    (each) => each.id === folder + reference
+                );
+                if (carrier) {
+                    const last = mounts.at(-1) ?? {
+                        at: from,
+                        held: fromEnd.held[0]
+                    };
+                    mounts.push(...inCarrier(carrier, start, last));
+                    continue;
+                }
+                const held = one(reference);
+                mounts.push({
+                    through: folder + reference,
+                    held,
+                    at: framesOf(held, start)[0],
+                    hole: openingOf(folder + reference)
+                });
+            }
+            const ties = mounts.map(({ at }) => at);
             if (!cable.to) {
                 if (!cable.joint) {
                     throw new PartsError(
@@ -300,24 +364,25 @@ export function cableParts(
                       gramsPerMm: pair.gramsPerMm / pair.colors.length
                   }
                 : pair;
-            const through = (cable.through ?? []).map(
-                (reference) => folder + reference
-            );
-            const holes = through.map(openingOf);
             return {
                 id,
                 file,
                 folder,
                 cable,
-                ends: [...fromEnd.held, ...tied, ...(toEnd?.held ?? [])],
+                movers: [
+                    fromEnd.held[0],
+                    ...mounts.map(({ held }) => held)
+                ].map(({ joint }) => joint),
+                toMover: toEnd?.held[0].joint,
+                carried: mounts.map(({ carrier }) => carrier),
                 from,
                 ties,
                 own: toEnd?.at,
                 fans: [fromEnd.fan, toEnd?.fan],
                 plugsInto: plugsInto || undefined,
                 wire,
-                through,
-                holes
+                through: mounts.map(({ through }) => through),
+                holes: mounts.map(({ hole }) => hole)
             };
         })
     );
@@ -438,7 +503,9 @@ export function cableParts(
     const keyOf = (tie: Frame) =>
         tie.origin.map((each) => each.toFixed(1)).join();
     const keys = resolved.map(({ ties }) => ties.map(keyOf));
-    const trunk = trunksOf(resolved, keys);
+    const chained = chainedIn(resolved, keys);
+    const trunk = trunksOf(resolved, keys, chained.nodes);
+    const strays = resolved.map(() => 0);
 
     // Wires through one zip tie or hole lie side by side in it, each on the side it comes from and goes to
     const bundles = new Map<string, { at: number; tie: number }[]>();
@@ -506,6 +573,7 @@ export function cableParts(
         );
         bands[owner].push({
             tie,
+            at: i + 1,
             width,
             height,
             rib: ribOf(first.through[i])
@@ -558,6 +626,7 @@ export function cableParts(
         const [owner, i] = node.first;
         const first = resolved[owner];
         const place = labelOf(first.through[i].replace(/[.#].*$/, ""));
+        if (node.outward) continue;
         if (node.isHole) {
             const hole = first.holes[i]!;
             const isBack =
@@ -574,6 +643,7 @@ export function cableParts(
         }
         bands[owner].push({
             tie: first.ties[i],
+            at: i + 1,
             width: node.width,
             height: node.height,
             rib: ribOf(first.through[i])
@@ -584,14 +654,18 @@ export function cableParts(
         }
     }
 
-    return resolved.map(
+    const inside = new Map<Carrier, { width: Wire; slot: Slot }[]>();
+    const made = resolved.flatMap(
         (
             {
                 id,
                 file,
                 folder,
                 cable,
-                ends,
+                movers: own,
+                toMover,
+                carried,
+                through,
                 from,
                 ties,
                 to,
@@ -605,18 +679,26 @@ export function cableParts(
                 isNear
             },
             at
-        ): CablePart => {
-            const own = cable.joint ? housings.get(root) : undefined;
+        ): { part: CablePart | LoopPart; place: Place }[] => {
+            // A joint goes with what its wire is tied to last
+            const movers = [
+                ...own,
+                plugsInto || !cable.to
+                    ? resolved.find((each) => each.id === root)!.movers.at(-1)
+                    : toMover
+            ];
+            const housed = cable.joint ? housings.get(root) : undefined;
             const housing =
-                own && !cable.beside
+                housed && !cable.beside
                     ? {
                           id: `${id} ${JOINTS[cable.joint!].name}`,
-                          part: own.part,
+                          part: housed.part,
+                          joint: movers.at(-1),
                           // Each half's body runs back from where they meet, toward its own wires
                           at: frame(
-                              own.at.origin,
-                              scale(own.at.z, isNear ? -1 : 1),
-                              own.at.x
+                              housed.at.origin,
+                              scale(housed.at.z, isNear ? -1 : 1),
+                              housed.at.x
                           ),
                           // What holds its wire last
                           on: (cable.through?.at(-1) ?? cable.from).replace(
@@ -626,7 +708,7 @@ export function cableParts(
                       }
                     : undefined;
             const reaches =
-                own &&
+                housed &&
                 (housing?.id ?? `${plugsInto} ${JOINTS[cable.joint!].name}`);
             const mounts = ties.map((tie, i) =>
                 holes[i]
@@ -647,6 +729,79 @@ export function cableParts(
                           halfWidth: TIE_WIDTH / 2
                       }
             );
+            const isCarried = (leg: number) =>
+                leg > 0 &&
+                carried[leg - 1] &&
+                carried[leg - 1] === carried[leg];
+            /** Each leg that isn't routed: where it runs, given its ends. */
+            const given = new Map<number, Given>();
+            const loops: {
+                leg: number;
+                ends: [Frame, Frame];
+                path: LoopPath;
+            }[] = [];
+            for (let leg = 0; leg <= ties.length; leg++) {
+                if (isCarried(leg)) {
+                    const slot = chained.slots.get(`${at}:${leg - 1}`)!;
+                    const carrier = carried[leg]!;
+                    inside.set(carrier, [
+                        ...(inside.get(carrier) ?? []),
+                        { width: wire, slot }
+                    ]);
+                    given.set(leg, () => {
+                        const line = carriedLine(carrier, start, slot);
+                        return through[leg - 1].endsWith(".from")
+                            ? line
+                            : line.toReversed();
+                    });
+                } else if (movers[leg] !== movers[leg + 1]) {
+                    given.set(leg, (a, b) => {
+                        const sides = [leg, leg + 1].map((k) =>
+                            k === 0
+                                ? from.x
+                                : k > ties.length
+                                  ? to.x
+                                  : holes[k - 1]
+                                    ? ties[k - 1].x
+                                    : cross(ties[k - 1].z, ties[k - 1].x)
+                        );
+                        const ends = [a, b].map((end, k) =>
+                            frame(end.at, end.along, flat(sides[k], end.along))
+                        ) as [Frame, Frame];
+                        const held = ends.map((each, k) => ({
+                            joint: movers[leg + k],
+                            at: each
+                        }));
+                        const far = positions.map((position) => {
+                            const [first, last] = held.map(
+                                (each) => framesOf(each, position)[0]
+                            );
+                            const apart = norm(sub(last.origin, first.origin));
+                            const reach = Math.max(
+                                apart * 0.4,
+                                1.5 * wire.bend
+                            );
+                            return {
+                                apart,
+                                length: lengthOfLine(
+                                    loopLine(first, last, reach, LOOP_PIECES)
+                                )
+                            };
+                        });
+                        const aparts = far.map(({ apart }) => apart);
+                        strays[at] = Math.max(
+                            strays[at],
+                            Math.max(...aparts) - Math.min(...aparts)
+                        );
+                        const path = {
+                            pieces: LOOP_PIECES,
+                            length: Math.max(...far.map(({ length }) => length))
+                        };
+                        loops.push({ leg, ends, path });
+                        return loopRun(...ends, path);
+                    });
+                }
+            }
             const route = routeOf(
                 operations,
                 trunk,
@@ -655,80 +810,383 @@ export function cableParts(
                 wire,
                 { at: from.origin, along: from.z },
                 mounts,
-                { at: to.origin, along: scale(to.z, -1) }
+                { at: to.origin, along: scale(to.z, -1) },
+                given
             );
-            const key = `cable ${cable.wire} ${cable.gauge} ${cable.joint} ${hashOf(
-                JSON.stringify(
-                    [route.legs, bands[at], fans],
-                    (_, v: unknown) =>
-                        typeof v === "number" ? Math.round(v * 100) : v
+            const strands = alongside(
+                route.legs,
+                from,
+                ties,
+                holes.map(Boolean),
+                to,
+                wire
+            );
+            const [startFan, endFan] = fans.map((fan, end) =>
+                strands.map(({ line }, k) =>
+                    !fan
+                        ? []
+                        : end
+                          ? fanned(fan[k], line.at(-1)!, to.z).toReversed()
+                          : fanned(fan[k], line[0], from.z)
                 )
-            )}`;
-            const model = modelOf(key, () =>
-                cableModel(
-                    key,
-                    file.units,
-                    wire,
-                    route,
-                    from,
-                    ties,
-                    holes.map(Boolean),
-                    to,
-                    fans,
-                    bands[at],
-                    plug && !plug.mate && !JOINTS[plug.kind].part
-                        ? plug.kind
-                        : undefined,
-                    isDrawn
+            );
+            const total = Math.max(
+                ...strands.map(({ line }, k) =>
+                    lengthOfLine([...startFan[k], ...line, ...endFan[k]])
                 )
-            ) as CableModel;
-            const partOf = (reference: string) =>
-                folder + reference.replace(/[.#].*$/, "");
-            const entry: Entry = {
+            );
+            // Where each place it goes is along its line
+            const points = [0];
+            for (const leg of route.legs) {
+                points.push(points.at(-1)! + leg.length - 1);
+            }
+            const stretches: { first: number; last: number }[] = [
+                { first: 0, last: 0 }
+            ];
+            for (let leg = 0; leg <= ties.length; leg++) {
+                if (given.has(leg)) {
+                    stretches.push({ first: leg + 1, last: leg + 1 });
+                } else stretches.at(-1)!.last = leg + 1;
+            }
+            const gauge = wire.gauge ? `${wire.gauge} ` : "";
+            const name = `${gauge}${wire.name} wire, ${length(total, file.units)}`;
+            const entryOf = (model: Model): Entry => ({
                 id,
                 folder,
                 entry: cable,
                 units: file.units,
                 model,
                 connectors: new Map()
-            };
-            return {
+            });
+            const partOf = (reference: string) =>
+                folder + reference.replace(/[.#].*$/, "");
+            const middle = route.legs.flatMap((leg, i) =>
+                i ? leg.slice(1) : leg
+            );
+            const place: CablePlace = {
                 id,
-                entry,
-                model,
-                cable: {
-                    id,
-                    from: partOf(cable.from),
-                    to: reaches ?? (cable.to ? partOf(cable.to) : id),
-                    through: [
-                        ...(cable.through ?? []).map(partOf),
-                        ...restsOn.map((reference) =>
-                            reference.replace(/[.#].*$/, "")
-                        )
-                    ],
-                    wire,
-                    length: model.length,
-                    places: [
-                        ...[cable.from, ...(cable.through ?? [])].map(
-                            (reference) => labelOf(partOf(reference))
-                        ),
-                        cable.to
-                            ? labelOf(partOf(cable.to))
-                            : `its ${JOINTS[cable.joint!].name}`
-                    ],
-                    problems: route.problems,
-                    moves: ends.some(({ joint }) => joint !== undefined),
-                    line: route.legs.flatMap((leg, i) =>
-                        i ? leg.slice(1) : leg
+                from: partOf(cable.from),
+                to: reaches ?? (cable.to ? partOf(cable.to) : id),
+                through: [
+                    ...(cable.through ?? []).map(partOf),
+                    ...restsOn.map((reference) =>
+                        reference.replace(/[.#].*$/, "")
+                    )
+                ],
+                wire,
+                length: total,
+                places: [
+                    labelOf(partOf(cable.from)),
+                    ...through.map((each) =>
+                        labelOf(each.replace(/[.#].*$/, ""))
                     ),
-                    tight: tight[at],
-                    crowded: crowded[at],
-                    plug,
-                    housing
-                }
+                    cable.to
+                        ? labelOf(partOf(cable.to))
+                        : `its ${JOINTS[cable.joint!].name}`
+                ],
+                problems: route.problems,
+                strays: strays[at],
+                overfull: chained.overfull[at],
+                line: middle,
+                tight: tight[at],
+                crowded: crowded[at],
+                plug,
+                housing
             };
+            // What's in an energy chain or a loop weighs on its first stretch
+            const drawnLength = (first: number, last: number) =>
+                lengthOfLine(middle.slice(points[first], points[last] + 1));
+            const elsewhere =
+                total -
+                stretches
+                    .slice(1)
+                    .reduce(
+                        (sum, { first, last }) =>
+                            sum + drawnLength(first, last),
+                        0
+                    );
+            const parts = stretches.map(({ first, last }, stretch) => {
+                const isLast = last > ties.length;
+                const lines = strands.map(({ line, color }, k) => ({
+                    color,
+                    line: [
+                        ...(first === 0 ? startFan[k] : []),
+                        ...line.slice(points[first], points[last] + 1),
+                        ...(isLast ? endFan[k] : [])
+                    ]
+                }));
+                const own = bands[at].filter(
+                    (each) => each.at >= first && each.at <= last
+                );
+                const sleeve =
+                    isLast && plug && !plug.mate && !JOINTS[plug.kind].part
+                        ? sleeveOf(
+                              plug.kind,
+                              middle.at(-1)!,
+                              to,
+                              wire,
+                              ties.at(-1),
+                              Boolean(holes.at(-1))
+                          )
+                        : undefined;
+                const mass = stretch ? drawnLength(first, last) : elsewhere;
+                const key = `cable ${name} ${hashOf(
+                    JSON.stringify(
+                        [lines, own, sleeve, mass],
+                        (_, v: unknown) =>
+                            typeof v === "number" ? Math.round(v * 100) : v
+                    )
+                )}`;
+                const model = modelOf(key, () =>
+                    cableModel(
+                        key,
+                        name,
+                        wire.gramsPerMm * mass,
+                        lines
+                            .filter(({ line }) => line.length > 1)
+                            .map(({ line, color }) =>
+                                tube(line, wire.conductor / 2, color)
+                            ),
+                        [...own.map(band), ...(sleeve ? [sleeve] : [])],
+                        isDrawn
+                    )
+                );
+                const joint = movers[first];
+                const part: CablePart = {
+                    id: stretch ? `${id}#${stretch + 1}` : id,
+                    entry: entryOf(model),
+                    model,
+                    stretch,
+                    cable: stretch
+                        ? {
+                              ...place,
+                              line: middle.slice(
+                                  points[first],
+                                  points[last] + 1
+                              ),
+                              housing: undefined
+                          }
+                        : {
+                              ...place,
+                              line: middle.slice(0, points[last] + 1)
+                          }
+                };
+                return { part, place: { joint, at: WORLD } };
+            });
+            const hanging = loops.flatMap(({ leg, ends, path }, n) => {
+                const key = `loop ${cable.wire} ${wire.gauge} ${cable.conductor ?? ""}`;
+                const model = modelOf(key, () =>
+                    cableModel(
+                        key,
+                        `${gauge}${wire.name} wire's loop`,
+                        undefined,
+                        sideBySide(wire).map(({ off, color }) =>
+                            tube(
+                                [
+                                    [-LAP, off, 0],
+                                    [1 + LAP, off, 0]
+                                ],
+                                wire.conductor / 2,
+                                color
+                            )
+                        ),
+                        [],
+                        isDrawn
+                    )
+                );
+                const place: Place = {
+                    loop: [
+                        { joint: movers[leg], at: ends[0] },
+                        { joint: movers[leg + 1], at: ends[1] }
+                    ],
+                    path
+                };
+                return Array.from({ length: LOOP_PIECES }, (_, index) => ({
+                    part: {
+                        id: `${id} loop${n ? ` ${n + 1}` : ""}`,
+                        entry: entryOf(model),
+                        model,
+                        loop: id,
+                        index
+                    },
+                    place
+                }));
+            });
+            return [...parts, ...hanging];
         }
     );
+    if (isDrawn) {
+        for (const [carrier, wires] of inside) fillLinks(carrier, wires);
+    }
+    return made;
+}
+
+/** Something a wire goes through: a zip tie, a hole, or an energy chain's end. */
+interface Mount {
+    through: string;
+    held: Held;
+    at: Frame;
+    hole?: number;
+    carrier?: Carrier;
+}
+
+/** Across and up from the middle of an energy chain's links. */
+type Slot = [number, number];
+interface Heading {
+    at: Vec3;
+    along: Vec3;
+}
+type Given = (from: Heading, to: Heading) => Vec3[];
+
+const roundOf = ({ path: { link, pitch } }: Carrier) => (link - pitch) / 2;
+
+/** Along an energy chain from its first pin to its last: each one, and the link it's in. */
+function pinsOf(carrier: Carrier, start: Position): { pin: Vec3; at: Frame }[] {
+    const { ends, path } = carrier;
+    const links = framesOf({ chain: ends, path }, start);
+    const back = roundOf(carrier);
+    const last = links.at(-1)!;
+    return [
+        ...links.map((at) => ({ pin: pointFrom(at, [back, 0, 0]), at })),
+        { pin: pointFrom(last, [back + path.pitch, 0, 0]), at: last }
+    ];
+}
+
+function carriedLine(carrier: Carrier, start: Position, [u, v]: Slot): Vec3[] {
+    return pinsOf(carrier, start).map(({ pin, at }) =>
+        add(pin, add(scale(at.y, u), scale(at.z, v)))
+    );
+}
+
+/** An energy chain's two ends, first the one a wire comes to: on what it was last on, or else the nearer. */
+function inCarrier(
+    carrier: Carrier,
+    start: Position,
+    last: Pick<Mount, "at" | "held">
+): Mount[] {
+    const pins = pinsOf(carrier, start);
+    const ends = [pins[0], pins.at(-1)!].map(
+        ({ pin, at }, i): Mount => ({
+            through: `${carrier.id}.${i ? "to" : "from"}`,
+            held: { joint: carrier.ends[i].joint, at: at },
+            at: frame(pin, at.x, at.y),
+            hole: carrier.inside[1],
+            carrier
+        })
+    );
+    const [first, second] = ends.map(({ at, held }) =>
+        held.joint === last.held.joint
+            ? 0
+            : norm(sub(at.origin, last.at.origin))
+    );
+    return first <= second ? ends : ends.toReversed();
+}
+
+/** Where each wire lies in the energy chains it goes through: flat, in rows as wide as fit. */
+function chainedIn(
+    laid: (Laid & { carried: (Carrier | undefined)[]; through: string[] })[],
+    keys: string[][]
+) {
+    const inside = new Map<Carrier, { at: number; ties: number[] }[]>();
+    laid.forEach(({ carried }, at) => {
+        for (const carrier of new Set(carried)) {
+            if (!carrier) continue;
+            const ties = carried.flatMap((each, i) =>
+                each === carrier ? [i] : []
+            );
+            inside.set(carrier, [...(inside.get(carrier) ?? []), { at, ties }]);
+        }
+    });
+    const nodes: Trunks["nodes"] = new Map();
+    const slots = new Map<string, Slot>();
+    const overfull = laid.map(() => [] as string[]);
+    for (const [carrier, wires] of inside) {
+        const [across, high] = carrier.inside;
+        const rows: { width: number; height: number; at: number[] }[] = [];
+        const widest = wires.toSorted(
+            (a, b) => widthOf(laid[b.at].wire) - widthOf(laid[a.at].wire)
+        );
+        for (const { at } of widest) {
+            const { wire } = laid[at];
+            const width = widthOf(wire) + BUNDLE_GAP;
+            let row = rows.find((each) => each.width + width <= across);
+            if (!row) rows.push((row = { width: 0, height: 0, at: [] }));
+            row.at.push(at);
+            row.width += width;
+            row.height = Math.max(row.height, wire.conductor + BUNDLE_GAP);
+        }
+        const height = rows.reduce((sum, row) => sum + row.height, 0);
+        const width = Math.max(...rows.map((row) => row.width));
+        if (height > high || width > across) {
+            overfull[wires[0].at].push(labelOf(carrier.id));
+        }
+        const placed = new Map<number, Slot>();
+        let up = -height / 2;
+        for (const row of rows) {
+            let past = -row.width / 2;
+            for (const at of row.at) {
+                const own = widthOf(laid[at].wire) + BUNDLE_GAP;
+                placed.set(at, [past + own / 2, up + row.height / 2]);
+                past += own;
+            }
+            up += row.height;
+        }
+        for (const { at, ties } of wires) {
+            for (const i of ties) {
+                const { origin, x, z } = laid[at].ties[i];
+                const node: TrunkNode = nodes.get(keys[at][i]) ?? {
+                    center: origin,
+                    run: z,
+                    side: x,
+                    up: cross(z, x),
+                    isHole: true,
+                    slots: new Map(),
+                    width,
+                    height,
+                    first: [at, i],
+                    outward: laid[at].through[i].endsWith(".from") ? -1 : 1
+                };
+                node.slots.set(`${at}:${i}`, placed.get(at)!);
+                nodes.set(keys[at][i], node);
+                slots.set(`${at}:${i}`, placed.get(at)!);
+            }
+        }
+    }
+    return { nodes, slots, overfull };
+}
+
+/** Draws the wires in an energy chain in its links, which they bend with. */
+function fillLinks(carrier: Carrier, wires: { width: Wire; slot: Slot }[]) {
+    const { link, path } = carrier;
+    const back = roundOf(carrier);
+    const drawn = drawnOf(
+        wires.flatMap(({ width: wire, slot: [u, v] }) =>
+            sideBySide(wire).map(({ off, color }) =>
+                tube(
+                    [
+                        [back - LAP * path.pitch, u + off, v],
+                        [back + (1 + LAP) * path.pitch, u + off, v]
+                    ],
+                    wire.conductor / 2,
+                    color
+                )
+            )
+        )
+    );
+    const { mesh } = link.drawn!;
+    const filled: PartMesh = {
+        ...mesh,
+        primitives: [...mesh.primitives, ...drawn.mesh.primitives]
+    };
+    link.key += ` ${hashOf(JSON.stringify(wires))}`;
+    link.drawn = { mesh: filled, page: pageMesh(filled) };
+}
+
+/** Each conductor's color, and how far across its wire it lies. */
+function sideBySide(wire: Wire): { off: number; color: Color }[] {
+    const offs =
+        wire.colors.length === 2 ? [wire.spacing / 2, -wire.spacing / 2] : [0];
+    return wire.colors.map((rgb, k) => ({ off: offs[k], color: [...rgb, 1] }));
 }
 
 interface Laid {
@@ -752,6 +1210,8 @@ interface TrunkNode {
     height: number;
     /** The first wire in it, and which of its ties this is. */
     first: [number, number];
+    /** Which way along its run is out of the energy chain it's an end of. */
+    outward?: 1 | -1;
 }
 
 interface Trunks {
@@ -763,7 +1223,11 @@ interface Trunks {
 const edgeOf = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
 /** The stretches that two or more wires run along together, from tie to tie, and where each wire lies in them. */
-function trunksOf(laid: Laid[], keys: string[][]): Trunks {
+function trunksOf(
+    laid: Laid[],
+    keys: string[][],
+    known: Trunks["nodes"]
+): Trunks {
     const counts = new Map<string, { a: string; b: string; at: Set<number> }>();
     keys.forEach((each, at) =>
         each.forEach((key, i) => {
@@ -792,11 +1256,12 @@ function trunksOf(laid: Laid[], keys: string[][]): Trunks {
         each.forEach((key, i) => members.get(key)?.push([at, i]))
     );
 
-    const nodes: Trunks["nodes"] = new Map();
+    const nodes: Trunks["nodes"] = new Map(known);
     const order = [...members.entries()].sort(
         ([, a], [, b]) => b.length - a.length
     );
     for (const [key, list] of order) {
+        if (nodes.has(key)) continue;
         const [owner, i] = list[0];
         const tie = laid[owner].ties[i];
         const isHole = Boolean(laid[owner].holes[i]);
@@ -939,19 +1404,25 @@ function routeOf(
     keys: string[],
     wire: Wire,
     start: { at: Vec3; along: Vec3 },
-    mounts: { at: Vec3; run: Vec3; halfWidth: number }[],
-    end: { at: Vec3; along: Vec3 }
+    mounts: { at: Vec3; run: Vec3; halfWidth: number; outward?: undefined }[],
+    end: { at: Vec3; along: Vec3 },
+    given: ReadonlyMap<number, Given>
 ): WireRoute {
     const n = mounts.length;
     const points = [start.at, ...mounts.map(({ at }) => at), end.at];
     const nodeAt = (i: number) => trunk.nodes.get(keys[i]);
     const slotAt = (i: number): Vec3 => {
-        const node = nodeAt(i)!;
+        const node = nodeAt(i);
+        if (!node) return mounts[i].at;
         const [u, v] = node.slots.get(`${at}:${i}`)!;
         return add(add(node.center, scale(node.side, u)), scale(node.up, v));
     };
     const travelAt = (i: number): Vec3 => {
-        const { run } = nodeAt(i)!;
+        const { run, outward } = nodeAt(i) ?? mounts[i];
+        if (outward) {
+            const isIn = given.has(i + 1) && nodeAt(i + 1)?.outward;
+            return scale(run, isIn ? -outward : outward);
+        }
         return scale(
             run,
             Math.sign(dot(run, sub(points[i + 2], points[i]))) || 1
@@ -963,12 +1434,23 @@ function routeOf(
     const problems: WireRoute["problems"] = [];
     let s = 0;
     while (s <= n) {
+        const leaves =
+            s === 0 ? start : { at: slotAt(s - 1), along: travelAt(s - 1) };
+        const own = given.get(s);
+        if (own) {
+            legs[s] = own(
+                leaves,
+                s === n ? end : { at: slotAt(s), along: travelAt(s) }
+            );
+            s++;
+            continue;
+        }
         if (isTrunk(s)) {
             const edge = trunk.edges.get(edgeOf(keys[s - 1], keys[s]))!;
             const [a, b] = [trunk.nodes.get(edge.a)!, trunk.nodes.get(edge.b)!];
             const way = sub(b.center, a.center);
-            const [signA, signB] = [a, b].map(
-                ({ run }) => Math.sign(dot(run, way)) || 1
+            const [signA, signB] = [a, b].map(({ run, outward }, k) =>
+                outward ? outward * (k ? -1 : 1) : Math.sign(dot(run, way)) || 1
             );
             const route = routeOnce(
                 operations,
@@ -1013,10 +1495,10 @@ function routeOf(
             continue;
         }
         let e = s;
-        while (e + 1 <= n && !nodeAt(e)) e++;
+        while (e + 1 <= n && !nodeAt(e) && !given.has(e + 1)) e++;
         const route = routeOnce(
             operations,
-            s === 0 ? start : { at: slotAt(s - 1), along: travelAt(s - 1) },
+            leaves,
             mounts.slice(s, e),
             e === n ? end : { at: slotAt(e), along: travelAt(e) },
             wire.bend
@@ -1030,9 +1512,7 @@ function routeOf(
         );
         s = e + 1;
     }
-    const length = legs
-        .flatMap((leg) => leg.map((p, j) => (j ? norm(sub(p, leg[j - 1])) : 0)))
-        .reduce((x, y) => x + y, 0);
+    const length = legs.reduce((sum, leg) => sum + lengthOfLine(leg), 0);
     return { length, legs, problems };
 }
 
@@ -1058,19 +1538,12 @@ function widthOf(wire: Wire): number {
 /** A zip tie's band around the wires in it: `width` across them, `height` the thickest. */
 interface Band {
     tie: Frame;
+    /** Which of the places its wire goes it's at, its start being the first. */
+    at: number;
     width: number;
     height: number;
     /** What it goes around with them, where it isn't through a plate's holes. */
     rib?: { across: number; thickness: number; turn: number };
-}
-
-/** Where a routed wire is: fixed in the robot's axes, as it's routed there. */
-export const CABLE_PLACE: Held = { at: WORLD };
-
-interface CableModel extends Model {
-    route: WireRoute;
-    /** With what its conductors run past it to their own terminals, in millimeters. */
-    length: number;
 }
 
 /** Where a wire's end is, and its two terminals where it has them: its first conductor's, then its second's. */
@@ -1119,65 +1592,39 @@ function fanned(terminal: Frame, end: Vec3, along: Vec3): Vec3[] {
     });
 }
 
-const lengthOf = (line: Vec3[]) =>
-    line.reduce((sum, p, i) => (i ? sum + norm(sub(p, line[i - 1])) : 0), 0);
+/** A joint's sleeve from its wire's end through the far half, resting on what its wire is tied to. */
+function sleeveOf(
+    joint: JointKind,
+    end: Vec3,
+    to: Frame,
+    wire: Wire,
+    last: Frame | undefined,
+    isHole: boolean
+): Tube {
+    const { half, lift, color } = JOINTS[joint];
+    const from =
+        last && !isHole
+            ? add(end, scale(last.z, lift - wire.conductor / 2))
+            : end;
+    return tube([from, add(from, scale(to.z, -2 * half))], lift, color!);
+}
 
 function cableModel(
     key: string,
-    units: Units,
-    wire: Wire,
-    route: WireRoute,
-    from: Frame,
-    ties: Frame[],
-    isHole: boolean[],
-    to: Frame,
-    [start, finish]: (Fan | undefined)[],
-    held: Band[],
-    joint: JointKind | undefined,
+    name: string,
+    massGrams: number | undefined,
+    tubes: Tube[],
+    bands: Tube[],
     isDrawn: boolean
-): CableModel {
-    const conductors = alongside(route.legs, from, ties, isHole, to, wire).map(
-        ({ line, color }, k) => ({
-            color,
-            line: [
-                ...(start ? fanned(start[k], line[0], from.z) : []),
-                ...line,
-                ...(finish
-                    ? fanned(finish[k], line.at(-1)!, to.z).toReversed()
-                    : [])
-            ]
-        })
-    );
-    const past = Math.max(...conductors.map(({ line }) => lengthOf(line)));
-    const total = start || finish ? past : route.length;
-    const tubes = conductors.map(({ line, color }) =>
-        tube(line, wire.conductor / 2, color)
-    );
-    const bands = held.map(band);
-    if (joint) {
-        const { half, lift, color } = JOINTS[joint];
-        // A sleeve from its wire's end through the far half, resting on what its wire is tied to
-        const last = ties.at(-1);
-        const end =
-            last && !isHole.at(-1)
-                ? add(
-                      route.legs.at(-1)!.at(-1)!,
-                      scale(last.z, lift - wire.conductor / 2)
-                  )
-                : route.legs.at(-1)!.at(-1)!;
-        bands.push(tube([end, add(end, scale(to.z, -2 * half))], lift, color!));
-    }
-    const gauge = wire.gauge ? `${wire.gauge} ` : "";
+): Model {
     return {
         key,
-        name: `${gauge}${wire.name} wire, ${length(total, units)}`,
+        name,
         isStandIn: false,
-        massGrams: wire.gramsPerMm * total,
+        massGrams,
         geometry: geometryOfTubes(tubes),
         connectors: new Map(),
         taps: [],
-        route,
-        length: total,
         ...(isDrawn && { drawn: drawnOf([...tubes, ...bands]) })
     };
 }
@@ -1239,11 +1686,9 @@ function alongside(
         return i ? turned.slice(1) : turned;
     });
     const points = legs.flatMap((leg, i) => (i ? leg.slice(1) : leg));
-    const offsets =
-        wire.colors.length === 2 ? [wire.spacing / 2, -wire.spacing / 2] : [0];
-    return wire.colors.map((rgb, k) => ({
-        line: points.map((point, i) => add(point, scale(sides[i], offsets[k]))),
-        color: [...rgb, 1] as Color
+    return sideBySide(wire).map(({ off, color }) => ({
+        line: points.map((point, i) => add(point, scale(sides[i], off))),
+        color
     }));
 }
 
@@ -1426,7 +1871,8 @@ export function checkCables(
     { parts, file }: Pick<Assembly, "parts" | "file">,
     findings: Finding[]
 ): void {
-    for (const { cable } of parts.filter(isCable)) {
+    for (const { cable, stretch } of parts.filter(isCable)) {
+        if (stretch) continue;
         const own = labelOf(cable.id);
         for (const { place, width, diameter } of cable.tight) {
             findings.push({
@@ -1485,13 +1931,24 @@ export function checkCables(
                 inFile: "Add a cable whose to is its joint"
             });
         }
-        if (cable.moves) {
+        for (const place of cable.overfull) {
+            findings.push({
+                check: "wire-route",
+                severity: "error",
+                parts: [cable.id],
+                message: `${place} holds more wires than fit.`,
+                fix: "Use a wider chain, or thinner wires.",
+                inFile: "Change that chain's partNumber or size"
+            });
+        }
+        if (cable.strays > STRAY) {
             findings.push({
                 check: "wire-route",
                 severity: "warning",
                 parts: [cable.id],
-                message: `${own} goes to something that moves, so it's only drawn where it starts.`,
-                fix: "Run it through an energy chain, or with slack where it moves."
+                message: `${own} has to stretch ${length(cable.strays, file.units)} as the robot moves.`,
+                fix: "Run it through an energy chain, or tie it nearer the middle of the travel.",
+                inFile: "Add the chain to its through, or move its last tie"
             });
         }
     }

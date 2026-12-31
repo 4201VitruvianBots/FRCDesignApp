@@ -41,11 +41,11 @@ const DETAILED_MOTORS = {
 // Where each Kraken's wires join it, in millimeters, by how it's wired: a crimped wire's end, or the middle of a connector on its board. CAN high's is yellow
 const MOTOR_LEADS = {
         LibraryMotor.KRAKEN_X60 : {
-            MotorWiring.RING_TERMINALS : ringLeads([12.7, 14.25, -69.4], [18, 6.5, -68.9]),
+            MotorWiring.RING_TERMINALS : ringLeads([12.7, 14.25, -69.4], [18, 6.5, -68.9], X60_RING_ANGLE),
             MotorWiring.POWERPOLE_BOARD : boardLeads([40.35, 0.1, -41.7], [32.2, 12.15, -55])
         },
         LibraryMotor.KRAKEN_X44 : {
-            MotorWiring.RING_TERMINALS : ringLeads([10.19, 11.89, -69.71], [16.23, 6.3, -68.59]),
+            MotorWiring.RING_TERMINALS : ringLeads([10.19, 11.89, -69.71], [16.23, 6.3, -68.59], X44_RING_ANGLE),
             MotorWiring.POWERPOLE_BOARD : boardLeads([31.52, 0.15, -42.41], [18.75, 16.72, -55.71])
         }
     };
@@ -117,10 +117,10 @@ export function markMotorLeads(context is Context, id is Id, body is Query, moto
 }
 
 // From each screw's axis, at its wire's height, to its wire's end
-function ringLeads(power is array, can is array) returns map
+function ringLeads(power is array, can is array, angle is ValueWithUnits) returns map
 {
     const end = (screw, length, sign) => {
-            const out = vector(cos(RING_ANGLE), sign * sin(RING_ANGLE), 0);
+            const out = vector(cos(angle), sign * sin(angle), 0);
             return { "at" : vector(screw[0], sign * screw[1], screw[2]) + length * out, "out" : out };
         };
     return { "powerPositive" : end(power, POWER_RING_LENGTH, 1), "powerNegative" : end(power, POWER_RING_LENGTH, -1),

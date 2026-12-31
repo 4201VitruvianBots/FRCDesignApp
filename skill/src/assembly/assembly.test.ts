@@ -58,7 +58,7 @@ import { type Assembly, Loader } from "./load.ts";
 import { LIBRARY_ROBOTS } from "./library-robots.ts";
 import { type ArticlePart, CHECK_IDS, type Finding } from "./report.ts";
 import { posedMesh } from "./posed-mesh.ts";
-import { isCable } from "./cables.ts";
+import { isCable, isLoop } from "./cables.ts";
 import type { AssemblyScene, SceneUpdate } from "./scene.ts";
 import { type PlacedComment, WORKING_MINUTES } from "./comment.ts";
 import { commentsFolder } from "./comments.ts";
@@ -8272,6 +8272,93 @@ describe("a routed wire", () => {
             "wire-route",
             "A zip tie on Pan holds more wires than fit between its holes."
         ]);
+    });
+
+    describe("between things that move apart", () => {
+        const box = { shape: "box", size: [1, 1, 1], massLb: 1 };
+        const carried = (travel: number, more: object, cable: object) =>
+            load(
+                {
+                    Base: {
+                        ...box,
+                        connectors: {
+                            top: { at: [0, 0, 1] },
+                            w: { at: [0.5, -0.5, 0.5], zAxis: [0, -1, 0] }
+                        }
+                    },
+                    Mast: {
+                        ...box,
+                        moves: { type: "slide", axis: "z" },
+                        at: [4, 0, 0],
+                        connectors: {
+                            top: { at: [0, 0, 1] },
+                            w: { at: [0.5, -0.5, 0.5], zAxis: [0, -1, 0] }
+                        }
+                    }
+                },
+                {
+                    poses: { Out: { Mast: travel } },
+                    cables: {
+                        Wire: {
+                            wire: "can",
+                            from: "Base.w",
+                            to: "Mast.w",
+                            ...cable
+                        }
+                    },
+                    ...more
+                }
+            );
+        const said = (assembly: Assembly) =>
+            allOf(assembly)
+                .filter(({ check }) => check === "wire-route")
+                .map(({ message }) => message);
+
+        it("hangs in a loop that's one length however they move", () => {
+            const assembly = carried(5, {}, {});
+            const loop = assembly.parts
+                .map((part, i) => ({ part, i }))
+                .filter(({ part }) => isLoop(part));
+            expect(loop.length).toBeGreaterThan(8);
+            const lengths = ["start", "Out"].map((pose) => {
+                const placed = assembly.placed(pose);
+                return loop.reduce(
+                    (sum, { i }) => sum + Math.hypot(...placed[i].x),
+                    0
+                );
+            });
+            expect(lengths[1]).toBeCloseTo(lengths[0], 0);
+            expect(said(assembly)).toEqual([]);
+        });
+
+        it("says when it has to stretch far with nothing to carry it", () => {
+            expect(said(carried(12, {}, {}))[0]).toMatch(
+                /^Wire has to stretch [\d.]+ in as the robot moves\.$/
+            );
+        });
+
+        it("goes in an energy chain, if they all fit", () => {
+            const chain = (size: [number, number]) => ({
+                energyChains: {
+                    Chain: {
+                        from: "Base.top",
+                        to: "Mast.top",
+                        links: 24,
+                        pitch: 1,
+                        bend: 2,
+                        size,
+                        massLb: 2
+                    }
+                }
+            });
+            const through = { through: ["Chain"] };
+            expect(said(carried(12, chain([1, 0.5]), through))).not.toContain(
+                "Chain holds more wires than fit."
+            );
+            expect(said(carried(12, chain([0.12, 0.12]), through))).toContain(
+                "Chain holds more wires than fit."
+            );
+        });
     });
 
     it("goes through a drilled hole, if it fits", () => {

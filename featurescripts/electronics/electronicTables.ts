@@ -288,7 +288,8 @@ export const CONTROL_DEVICES: Device[] = [
             { id: "powerPositive", name: "V, power +", at: [-37.3, 60.85, 25], out: [1, 0, 0] },
             { id: "powerNegative", name: "C, power -", at: [-37.3, 57.45, 25], out: [1, 0, 0] },
             { id: "canLow", name: "CAN L, green", at: [-66.4, 53.6, 22.6], out: [0, 0, 1] },
-            { id: "canHigh", name: "CAN H, yellow", at: [-66.4, 50.1, 22.6], out: [0, 0, 1] }
+            { id: "canHigh", name: "CAN H, yellow", at: [-66.4, 50.1, 22.6], out: [0, 0, 1] },
+            { id: "ethernet", name: "Ethernet", at: [21.65, 58.3, 29], out: [0, 0, 1] }
         ],
         wireRoom: [
             { name: "PWM and DIO", from: [-70, -56, 21], to: [-60, 21, 21 + BEND] },

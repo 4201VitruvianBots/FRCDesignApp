@@ -47,7 +47,7 @@ import {
     WORLD
 } from "./frames.ts";
 import { type Geometry, geometryOf } from "./geometry.ts";
-import { CABLE_PLACE, cableParts } from "./cables.ts";
+import { cableParts, isLoop } from "./cables.ts";
 import { energyChainParts, isPiece } from "./energy-chains.ts";
 import {
     framesOf,
@@ -213,10 +213,10 @@ export interface Assembly {
     placedAssemblies: (pose: string) => Frame[];
 }
 
-/** An assembly as it's built, without the game pieces shown in it. */
+/** An assembly as it's built, without the game pieces shown in it, or its wires' loops, which hang clear of the rest. */
 export function withoutPieces(assembly: Assembly): Assembly {
     const { parts, places, placed, placedAt, movedTo, framesAt } = assembly;
-    const isKept = parts.map((part) => !isGamePiece(part));
+    const isKept = parts.map((part) => !isGamePiece(part) && !isLoop(part));
     if (isKept.every(Boolean)) return assembly;
     const kept = <T>(list: readonly T[]) => list.filter((_, i) => isKept[i]);
     return {
@@ -392,16 +392,38 @@ export class Loader {
         const cables = cableParts(
             { file, assemblies },
             heldBy,
-            mechanism.start,
+            [
+                mechanism.start,
+                ...poses
+                    .filter((pose) => pose !== "start")
+                    .map((pose) => mechanism.moveTo(movedIn(file, pose)))
+                    .concat(
+                        movers.flatMap(({ id, range }) =>
+                            (range ?? []).map((end) =>
+                                mechanism.moveTo({ [id]: end })
+                            )
+                        )
+                    )
+                    .flatMap(({ position, isThere }) =>
+                        isThere ? [position] : []
+                    )
+            ],
+            [...new Set(links.map((link) => link.chain))].map((chain) => ({
+                ...chain,
+                link: links.find((link) => link.chain === chain)!.model
+            })),
             this.operations,
             (key, make) => this.kept(key, make),
             this.isDrawn
         );
-        parts.push(...cables);
-        places.push(...cables.map(() => CABLE_PLACE));
-        for (const { cable, entry } of cables) {
-            if (!cable.housing) continue;
-            const { id, part, at, on } = cable.housing;
+        for (const { part, place } of cables) {
+            parts.push(part);
+            places.push(place);
+        }
+        for (const { part: wire } of cables) {
+            if (!("cable" in wire) || !wire.cable.housing) continue;
+            const { entry } = wire;
+            const { id, part, at, on, joint } = wire.cable.housing;
             const made: Exclude<PartEntry, { assembly: string }> =
                 typeof part === "string"
                     ? { part }
@@ -429,6 +451,7 @@ export class Loader {
                 model
             });
             places.push({
+                joint,
                 at: typeof part === "string" ? at : within(at, part.at)
             });
         }

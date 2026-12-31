@@ -606,6 +606,10 @@
         {
           "id": "canHigh",
           "name": "CAN H, yellow"
+        },
+        {
+          "id": "ethernet",
+          "name": "Ethernet"
         }
       ],
       "wireRoom": [

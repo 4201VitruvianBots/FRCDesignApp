@@ -125,8 +125,8 @@
         "loadTie": {
           "at": [
             4.8,
-            4.0,
-            3.0
+            3.65,
+            3.05
           ],
           "zAxis": [
             0.0,
@@ -134,8 +134,8 @@
             1.0
           ],
           "xAxis": [
-            1.0,
-            0.0,
+            0.995,
+            0.0995,
             0.0
           ]
         },
@@ -269,8 +269,8 @@
         "rightTurn": {
           "at": [
             7.7,
-            1.6,
-            1.98
+            1.42,
+            2.06
           ],
           "zAxis": [
             0.0,
@@ -336,6 +336,23 @@
           "xAxis": [
             0.0,
             1.0,
+            0.0
+          ]
+        },
+        "lineBend": {
+          "at": [
+            3.15,
+            4.09,
+            2.5
+          ],
+          "zAxis": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "xAxis": [
+            0.1483,
+            0.9889,
             0.0
           ]
         },
@@ -444,6 +461,40 @@
             -1.0,
             0.0,
             0.0
+          ]
+        },
+        "radioUp": {
+          "at": [
+            11.7,
+            2.78,
+            2.5
+          ],
+          "zAxis": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "xAxis": [
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "radioDown": {
+          "at": [
+            11.65,
+            2.02,
+            2.4
+          ],
+          "zAxis": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "xAxis": [
+            0.0,
+            0.0,
+            -1.0
           ]
         },
         "canOuter": {
@@ -858,9 +909,60 @@
         },
         "plateFront": {
           "at": [
-            11.7,
-            0.3,
-            2.35
+            9.6,
+            0.38,
+            1.42
+          ],
+          "zAxis": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "xAxis": [
+            -1.0,
+            0.0,
+            0.0
+          ]
+        },
+        "frontDrop": {
+          "at": [
+            5.34,
+            0.36,
+            4.6
+          ],
+          "zAxis": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "xAxis": [
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "frontDropPower": {
+          "at": [
+            5.38,
+            0.85,
+            4.6
+          ],
+          "zAxis": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "xAxis": [
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "armRise": {
+          "at": [
+            -3.35,
+            10.5,
+            6.7
           ],
           "zAxis": [
             0.0,
@@ -873,21 +975,208 @@
             1.0
           ]
         },
-        "frontDrop": {
+        "armCorner": {
           "at": [
-            5.2,
-            0.65,
-            2.6
+            2.95,
+            10.6,
+            1.75
           ],
           "zAxis": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "xAxis": [
+            -0.2425,
+            0.9701,
+            0.0
+          ]
+        },
+        "armBack": {
+          "at": [
+            0.2,
+            11.35,
+            1.9
+          ],
+          "zAxis": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "xAxis": [
             1.0,
             0.0,
+            0.0
+          ]
+        },
+        "armFeed14": {
+          "at": [
+            -3.2,
+            8.7,
+            2.75
+          ],
+          "zAxis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "xAxis": [
+            0.0,
+            0.2873,
+            0.9578
+          ]
+        },
+        "armFeed13": {
+          "at": [
+            -3.2,
+            9.25,
+            2.75
+          ],
+          "zAxis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "xAxis": [
+            0.0,
+            0.1961,
+            0.9806
+          ]
+        },
+        "armFeed12": {
+          "at": [
+            -3.2,
+            9.8,
+            2.75
+          ],
+          "zAxis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "xAxis": [
+            0.0,
+            0.0995,
+            0.995
+          ]
+        },
+        "armFeed9": {
+          "at": [
+            -3.2,
+            11.45,
+            2.75
+          ],
+          "zAxis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "xAxis": [
+            0.0,
+            -0.1961,
+            0.9806
+          ]
+        },
+        "armFeed10": {
+          "at": [
+            -3.2,
+            10.9,
+            2.75
+          ],
+          "zAxis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "xAxis": [
+            0.0,
+            -0.0995,
+            0.995
+          ]
+        },
+        "armFeed11": {
+          "at": [
+            -3.2,
+            10.35,
+            2.75
+          ],
+          "zAxis": [
+            0.0,
+            1.0,
             0.0
           ],
           "xAxis": [
             0.0,
             0.0,
             1.0
+          ]
+        },
+        "canOut": {
+          "at": [
+            -3.25,
+            8.15,
+            2.75
+          ],
+          "zAxis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "xAxis": [
+            0.0,
+            0.3304,
+            0.9439
+          ]
+        },
+        "canBack": {
+          "at": [
+            -3.25,
+            7.6,
+            2.75
+          ],
+          "zAxis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "xAxis": [
+            0.0,
+            0.3714,
+            0.9285
+          ]
+        },
+        "crossMid": {
+          "at": [
+            1.5,
+            0.9,
+            0.95
+          ],
+          "zAxis": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "xAxis": [
+            0.995,
+            0.0995,
+            0.0
+          ]
+        },
+        "armFeed8": {
+          "at": [
+            -3.2,
+            12.0,
+            2.75
+          ],
+          "zAxis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "xAxis": [
+            0.0,
+            -0.2873,
+            0.9578
           ]
         }
       }
@@ -2545,18 +2834,6 @@
         1
       ],
       "connectors": {
-        "ethernet": {
-          "at": [
-            0.8,
-            2.92,
-            1.05
-          ],
-          "zAxis": [
-            0.0,
-            1.0,
-            0.0
-          ]
-        },
         "signalLight": {
           "at": [
             -2.0,
@@ -2707,6 +2984,9 @@
       "gauge": 6,
       "from": "Battery Connector 2.positive",
       "to": "Main Breaker.line",
+      "through": [
+        "Belly Pan.lineBend"
+      ],
       "conductor": "positive"
     },
     "Breaker Load": {
@@ -2769,6 +3049,84 @@
       "gauge": 22,
       "from": "Ethernet Switch.power",
       "to": "CANdle.powerIn"
+    },
+    "Left Wheel Power Feed": {
+      "wire": "power",
+      "gauge": 14,
+      "from": "Power Distribution Panel.channel14",
+      "through": [
+        "Belly Pan.armFeed14"
+      ],
+      "joint": "powerpole",
+      "slack": 1.0
+    },
+    "Roller Power Feed": {
+      "wire": "power",
+      "gauge": 14,
+      "from": "Power Distribution Panel.channel13",
+      "through": [
+        "Belly Pan.armFeed13"
+      ],
+      "joint": "powerpole",
+      "slack": 1.0
+    },
+    "Climber Extension Power Feed": {
+      "wire": "power",
+      "gauge": 14,
+      "from": "Power Distribution Panel.channel12",
+      "through": [
+        "Belly Pan.armFeed12"
+      ],
+      "joint": "powerpole",
+      "slack": 1.0
+    },
+    "Wrist Power Feed": {
+      "wire": "power",
+      "gauge": 14,
+      "from": "Power Distribution Panel.channel9",
+      "through": [
+        "Belly Pan.armCorner",
+        "Belly Pan.armBack",
+        "Belly Pan.armFeed9"
+      ],
+      "joint": "powerpole",
+      "slack": 1.0
+    },
+    "Right Wheel Power Feed": {
+      "wire": "power",
+      "gauge": 14,
+      "from": "Power Distribution Panel.channel10",
+      "through": [
+        "Belly Pan.armCorner",
+        "Belly Pan.armBack",
+        "Belly Pan.armFeed10"
+      ],
+      "joint": "powerpole",
+      "slack": 1.0
+    },
+    "Climber Power Feed": {
+      "wire": "power",
+      "gauge": 14,
+      "from": "Power Distribution Panel.channel11",
+      "through": [
+        "Belly Pan.armCorner",
+        "Belly Pan.armBack",
+        "Belly Pan.armFeed11"
+      ],
+      "joint": "powerpole",
+      "slack": 1.0
+    },
+    "Sensor Power Feed": {
+      "wire": "power",
+      "gauge": 22,
+      "from": "Power Distribution Panel.channel8",
+      "through": [
+        "Belly Pan.armCorner",
+        "Belly Pan.armBack",
+        "Belly Pan.armFeed8"
+      ],
+      "joint": "powerpole",
+      "slack": 1.0
     }
   }
 }
