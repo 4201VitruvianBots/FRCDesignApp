@@ -61,8 +61,8 @@
                 },
                 "breaker": {
                     "at": [
-                        [4.675, 9.215],
-                        [5.806, 6.985]
+                        [8.415, 7.425],
+                        [6.185, 6.294]
                     ],
                     "diameter": 0.266
                 },
@@ -167,8 +167,7 @@
                         [-9.1, 6.95, 125],
                         [9.1, 6.95, 55],
                         [9.0, -1.0, 0],
-                        [6.9, 5.2, 90],
-                        [7.95, 7.4, 90]
+                        [9.0, 5.9, 90]
                     ],
                     "across": 0.55,
                     "diameter": 0.19
@@ -340,7 +339,7 @@
         },
         "Main Breaker": {
             "partNumber": "am-0282a",
-            "at": [5.2, 8.1, 0.09],
+            "at": [7.3, 6.9, 0.09],
             "connectors": {
                 "mounts": {
                     "at": [
@@ -348,7 +347,8 @@
                         [0.606, -1.115, 0.4]
                     ]
                 }
-            }
+            },
+            "turn": 270
         },
         "Breaker Screws": {
             "part": "fasteners/screw",
@@ -477,6 +477,32 @@
             "partNumber": "WCP-1538",
             "at": [-5, -3.8, 0.09],
             "fixedTo": ["Belly Pan"]
+        },
+        "SB120 Mount": {
+            "shape": "plate",
+            "material": "PETG",
+            "thickness": 1.1,
+            "corner": 0.1,
+            "at": [0, 0, 1.72],
+            "outline": [
+                [6.3, 5.75],
+                [8.6, 5.75],
+                [8.6, 7.4],
+                [6.3, 7.4]
+            ],
+            "ties": {
+                "positive": {
+                    "at": [[8.45, 6.375, 180]],
+                    "across": 0.9,
+                    "diameter": 0.19
+                },
+                "negative": {
+                    "at": [[8.45, 7.125, 180]],
+                    "across": 0.9,
+                    "diameter": 0.19
+                }
+            },
+            "fixedTo": ["Main Breaker"]
         }
     },
     "folders": {
@@ -527,13 +553,22 @@
             "from": "SystemCore.ethernet",
             "to": "Robot Radio.ethernet3"
         },
+        "Breaker Battery Lead": {
+            "wire": "battery",
+            "gauge": 4,
+            "conductor": "positive",
+            "joint": "sb120",
+            "slack": 2.18,
+            "from": "Main Breaker.stud1",
+            "through": ["SB120 Mount.positive"]
+        },
         "Battery Positive Lead": {
             "wire": "battery",
             "gauge": 4,
             "conductor": "positive",
             "joint": "sb120",
-            "slack": 3.4,
-            "from": "Battery.positive"
+            "from": "Battery.positive",
+            "to": "Breaker Battery Lead.joint"
         },
         "Battery Negative Lead": {
             "wire": "battery",
@@ -543,15 +578,6 @@
             "beside": true,
             "from": "Battery.negative",
             "to": "Battery Positive Lead.joint"
-        },
-        "Breaker Battery Lead": {
-            "wire": "battery",
-            "gauge": 4,
-            "conductor": "positive",
-            "joint": "sb120",
-            "from": "Main Breaker.stud1",
-            "to": "Battery Positive Lead.joint",
-            "through": ["Belly Pan.edge#11"]
         }
     }
 }

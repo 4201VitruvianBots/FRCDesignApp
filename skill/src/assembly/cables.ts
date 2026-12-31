@@ -270,6 +270,9 @@ export function cableParts(
         const up = isHole ? ([0, 0, 1] as Vec3) : last.z;
         return frame(add(at, scale(way, slack)), way, cross(up, way));
     };
+    // Where a conductor's contact sits across its connector
+    const sign = (conductor?: string) =>
+        conductor === "positive" ? 1 : conductor === "negative" ? -1 : 0;
     const joints = new Map(
         laid
             .filter(({ cable }) => !cable.to)
@@ -309,9 +312,12 @@ export function cableParts(
         } else {
             // Its wire goes in the back of its half, the other half's from the far side
             const { half, spacing } = JOINTS[cable.joint!];
-            const side = cable.conductor
-                ? ((cable.conductor === "positive" ? 1 : -1) * spacing) / 2
-                : 0;
+            // Its contact, beside the wire that placed the joint
+            const placer = laid.find((other) => other.id === root)!;
+            const side =
+                ((sign(cable.conductor) - sign(placer.cable.conductor)) *
+                    spacing) /
+                2;
             const near = isNear ? -1 : 1;
             to = frame(
                 add(
@@ -440,7 +446,7 @@ export function cableParts(
     const housings = new Map(
         resolved.flatMap(({ id, cable, ties, holes, wire }) => {
             if (cable.to || !cable.joint) return [];
-            const { part, lift } = JOINTS[cable.joint];
+            const { part, lift, spacing } = JOINTS[cable.joint];
             const joint = joints.get(id)!;
             const last = ties.at(-1);
             const rest =
@@ -449,7 +455,10 @@ export function cableParts(
                     : ([0, 0, 0] as Vec3);
             const at = add(
                 add(joint.origin, shifts.get(id) ?? [0, 0, 0]),
-                rest
+                add(
+                    rest,
+                    scale(joint.x, (-sign(cable.conductor) * spacing) / 2)
+                )
             );
             return part
                 ? [[id, { part, at: frame(at, joint.z, joint.x) }] as const]
