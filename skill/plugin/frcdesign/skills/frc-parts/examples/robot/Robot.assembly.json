@@ -217,7 +217,7 @@
             "wire": "battery",
             "gauge": 4,
             "conductor": "positive",
-            "from": "Drivetrain/Electronics/Main Breaker.stud2",
+            "from": "Drivetrain/Electronics/Breaker Hub Lug.wire",
             "to": "Drivetrain/Electronics/Power Distribution Hub.batteryPositive",
             "through": [
                 "Drivetrain/Electronics/Belly Pan.pair#11",
@@ -346,6 +346,24 @@
                 "Drivetrain/Electronics/Belly Pan.pair#3",
                 "Drivetrain/Electronics/Belly Pan.pair#2",
                 "Drivetrain/Electronics/Belly Pan.harness#2"
+            ]
+        },
+        "Hub Negative Lead": {
+            "wire": "battery",
+            "gauge": 4,
+            "conductor": "negative",
+            "joint": "sb120",
+            "beside": true,
+            "from": "Drivetrain/Electronics/Power Distribution Hub.batteryNegative",
+            "to": "Drivetrain/Electronics/Breaker Battery Lead.joint",
+            "through": [
+                "Drivetrain/Electronics/Belly Pan.pair#10",
+                "Elevator/Stages/Base Stage/Bottom Rail.leads#1",
+                "Elevator/Stages/Base Stage/Bottom Rail.leads.back#1",
+                "Drivetrain/Electronics/Belly Pan.pair#11",
+                "Drivetrain/Electronics/Belly Pan.lead#2",
+                "Drivetrain/Electronics/Belly Pan.lead#1",
+                "Drivetrain/Electronics/Connector Shelf.negative"
             ]
         }
     },
