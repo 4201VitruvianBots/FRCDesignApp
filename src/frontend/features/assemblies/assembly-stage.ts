@@ -209,6 +209,8 @@ interface Fit {
     from?: CommentView["direction"];
     /** How many pixels at the bottom are under something. */
     covered?: number;
+    /** How many at the right are. */
+    coveredAside?: number;
 }
 
 /** What someone does with the part under the pointer, or with none. */
@@ -958,7 +960,10 @@ export class AssemblyStage {
     }
 
     /** Fits what's shown, or some of it, to the canvas, turning to a view if it's given one. */
-    fit(isAnimated = true, { only, from, covered = 0 }: Fit = {}): void {
+    fit(
+        isAnimated = true,
+        { only, from, covered = 0, coveredAside = 0 }: Fit = {}
+    ): void {
         const around = new Box3();
         const center = new Box3();
         const { mechanism, shown } = this;
@@ -1009,9 +1014,16 @@ export class AssemblyStage {
             Math.abs(axis.z) * size.z;
         const { clientWidth, clientHeight } = this.box;
         const free = Math.max(clientHeight - covered, clientHeight / 4, 1);
-        const aspect = clientWidth / free;
+        const freeAcross = Math.max(
+            clientWidth - coveredAside,
+            clientWidth / 2,
+            1
+        );
+        const aspect = freeAcross / free;
         const fitted = Math.max(reach(up), reach(right) / aspect, 1e-3);
         const height = (fitted * MARGIN * clientHeight) / free;
+        const aside = (clientWidth - freeAcross) / 2 / clientHeight;
+        target.addScaledVector(right, aside * height);
         this.look(
             direction,
             this.above(target, direction, height, clientHeight - free),

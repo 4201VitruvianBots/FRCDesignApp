@@ -60,6 +60,7 @@ import {
 import { m } from "../../../paraglide/messages";
 import type { Moved, Packs, Pin } from "../assembly-stage";
 import { assembliesAround, partsInside } from "../assemblies-around";
+import { DIAGRAM_WIDTH } from "../connections";
 import { type CommentStore, isGone, namesOf, partsOf } from "../comments";
 import { findingStatus } from "../finding-status";
 import { focusOn, lookAtFocus, playFocus, viewsOf } from "../focus";
@@ -78,6 +79,7 @@ import styles from "./assembly-viewer.module.css";
 import { isSameTag } from "../tag-name";
 import { type CommentDraft, CommentWindow } from "./comment-window";
 import { CommentsList } from "./comments-list";
+import { ConnectionsWindow } from "./connections-window";
 import { FindingsList } from "./findings-list";
 import { InstanceList } from "./instance-list";
 import { PartMenuItems, SpaceMenuItems, StatusMenuItem } from "./menu-items";
@@ -197,16 +199,17 @@ function Viewer(props: AssemblyViewerProps): ReactNode {
     const [chosenView, setChosenView] = useState(startingView);
     // A saved file can lose what it shows
     const only = views.find((each) => each === chosenView);
-    const [movement, setMovement] = useState<string>();
+    /** Which movement or network of the view is shown, or its first. */
+    const [pickedInView, setPickedInView] = useState<string>();
     const focus = useMemo(
         () =>
             focusOn(
                 scene,
                 only,
                 (name) => colors[name][FILLED_SHADE],
-                movement
+                pickedInView
             ),
-        [scene, only, colors, movement]
+        [scene, only, colors, pickedInView]
     );
     const [hidden, setHidden] = useState<ReadonlySet<string>>(() =>
         focus ? hiddenBut(scene, focus.shown) : NONE
@@ -282,7 +285,10 @@ function Viewer(props: AssemblyViewerProps): ReactNode {
         const card = isPhone && dockRef.current?.lastElementChild;
         const covered = card ? card.clientHeight : 0;
         if ("view" in look) canvasRef.current?.lookFrom(look.view, covered);
-        else canvasRef.current?.fit(look.parts, look.from, covered);
+        else {
+            const aside = !isPhone && focus?.connections ? DIAGRAM_WIDTH : 0;
+            canvasRef.current?.fit(look.parts, look.from, covered, aside);
+        }
         // Turning a phone isn't a reason to look again
         // eslint-disable-next-line react-x/exhaustive-deps, react-hooks/exhaustive-deps
     }, [look]);
@@ -645,15 +651,15 @@ function Viewer(props: AssemblyViewerProps): ReactNode {
         setLook({ parts: new Set([id]) });
     };
     const zoom = () => setLook({ parts: selected });
-    const openView = (next: ViewId | undefined, nextMovement?: string) => {
+    const openView = (next: ViewId | undefined, nextPicked?: string) => {
         const nextFocus = focusOn(
             scene,
             next,
             (name) => colors[name][FILLED_SHADE],
-            nextMovement
+            nextPicked
         );
         setChosenView(next);
-        setMovement(nextMovement);
+        setPickedInView(nextPicked);
         setIsPlaying(nextFocus !== undefined);
         setTraveling(undefined);
         setDraggedTo(undefined);
@@ -1224,6 +1230,18 @@ function Viewer(props: AssemblyViewerProps): ReactNode {
                                     onClose={() => showView(undefined)}
                                 />
                             )}
+                            {focus?.connections &&
+                                !(isPhone && isCommenting) && (
+                                    <ConnectionsWindow
+                                        view={focus.connections}
+                                        selected={selected}
+                                        onNetwork={(network) =>
+                                            openView("connections", network)
+                                        }
+                                        onPick={select}
+                                        onClose={() => showView(undefined)}
+                                    />
+                                )}
                             {isMeasuring && (
                                 <MeasureWindow
                                     ends={ends}
