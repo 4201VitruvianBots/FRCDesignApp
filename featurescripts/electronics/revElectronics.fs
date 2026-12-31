@@ -3,16 +3,29 @@ import(path : "onshape/std/common.fs", version : "2960.0");
 
 import(path : "color/colorTables.gen.fs", version : "");
 import(path : "core/robotProperties.fs", version : "");
+import(path : "electronics/ports.fs", version : "");
 import(path : "elevatorBlocks/blockShapes.fs", version : "");
 
 /** REV's electronics, in millimeters, from its STEP files. */
 
 const RED = STANDARD_COLORS[StandardColor.RED];
+const DARK_BLOCK = STANDARD_COLORS[StandardColor.DARK_BLACK];
 
 /** `at` for each step of `count`, `pitch` apart from `from`. */
 function row(from is number, pitch is number, count is number, at is function) returns array
 {
     return mapArray(range(0, count - 1), i => at(from + pitch * i));
+}
+
+/** Outlines, seen from above, of the levers along a side at ±`side`, each `width` wide from each of `lows`: rounded at their free ends, which are at `free`. */
+function leverRow(free is number, neck is number, root is number, width is number, lows is array) returns array
+{
+    const low = min(free, neck);
+    const high = max(free, neck);
+    return concatenateArrays(mapArray(lows, y => [
+                    roundedRectangle([low, y], [high, y + width], width * 0.22),
+                    rectangle([min(root, free < root ? neck - 1 : root), y + width * 0.12], [max(root, free < root ? root : neck + 1), y + width * 0.88])
+                ]));
 }
 
 /** The Power Distribution Hub, from REV-11-1850.STEP: its battery terminals toward -Y. */
@@ -48,7 +61,7 @@ export const buildPowerDistributionHub = function(context is Context, id is Id)
                             ]),
                     prism(Z_DIRECTION, 37.69, 41, [rectangle([-6.54, -76.24], [16.46, -61.24])]),
                     // USB-C
-                    prism(Z_DIRECTION, 11, 19, [slot([-38.5, -105.4], [-38.5, -98.9], 3.2)])
+                    prism(Z_DIRECTION, 11, 19, [slot([-38.5, -105.05], [-38.5, -99.25], USB_C_HEIGHT - 2 * PORT_WALL)])
                 ]], millimeter);
 
         buildPiece(context, id + "terminals", BLACK, [[
@@ -74,15 +87,28 @@ export const buildPowerDistributionHub = function(context is Context, id is Id)
                     prism(Z_DIRECTION, 11, 18.8, [rectangle([-53.23, -87.31], [-41.06, -56.61])])
                 ]], millimeter);
 
-        const levers = function(left is number, right is number, offset is number) returns array
-            {
-                return concatenateArrays([
-                            row(23.79 + offset, 7.5, 10, y => rectangle([left, y], [right, y + 7.1])),
-                            row(-54.21 + offset, 7.5, 10, y => rectangle([left, y], [right, y + 7.1]))
-                        ]);
-            };
-        buildPiece(context, id + "levers", REV_ORANGE, [[
-                    prism(Z_DIRECTION, 26, 30.49, concatenateArrays([levers(-55.96, -34.26, 0.7), levers(34.26, 55.96, 0)])),
+        const lows = offset => concatenateArrays([row(23.79 + offset, 7.5, 10, y => y), row(-54.21 + offset, 7.5, 10, y => y)]);
+        const leftLevers = lows(0.7);
+        const rightLevers = lows(0);
+        buildPiece(context, id + "levers", REV_ORANGE, [concatenateArrays([
+                        mapArray(leverRow(-55.96, -40, -36, 7.1, leftLevers), loop => prism(Z_DIRECTION, 26, 30.49, [loop])),
+                        mapArray(leverRow(55.96, 40, 36, 7.1, rightLevers), loop => prism(Z_DIRECTION, 26, 30.49, [loop]))
+                    ])], millimeter);
+        // Each lever's test hole
+        buildPiece(context, id + "testPoints", STANDARD_COLORS[StandardColor.DARK_BLACK], [[
+                    prism(Z_DIRECTION, 30, 30.52, concatenateArrays([
+                                    mapArray(leftLevers, y => circle([-48.5, y + 3.55], 2)),
+                                    mapArray(rightLevers, y => circle([48.5, y + 3.55], 2))
+                                ])),
+                    prism(Z_DIRECTION, 39, 39.75, [circle([18.95, -104.5], 2.2), circle([33.95, -104.5], 2.2)])
+                ]], millimeter);
+        // The contacts a breaker's or fuse's blades go between
+        const contacts = (slots, across) => concatenateArrays(mapArray(slots, loop => {
+                        const middle = [(loop[0][0] + loop[2][0]) / 2, (loop[0][1] + loop[2][1]) / 2];
+                        return mapArray([-1, 1], side => rectangle([middle[0] + side * across - 1.9, middle[1] - 0.45], [middle[0] + side * across + 1.9, middle[1] + 0.45]));
+                    }));
+        buildPiece(context, id + "contacts", MEDIUM_GRAY, [[prism(Z_DIRECTION, 7.5, 15.5, concatenateArrays([contacts(breakerSlots, 4.2), contacts(fuseSlots, 3.2)]))]], millimeter);
+        buildPiece(context, id + "smallLevers", REV_ORANGE, [[
                     prism(Z_DIRECTION, 34, 39.72, [
                                 roundedRectangle([14.4, -114.41], [23.5, -82.8], 2),
                                 roundedRectangle([29.4, -114.41], [38.5, -82.8], 2)
@@ -90,6 +116,11 @@ export const buildPowerDistributionHub = function(context is Context, id is Id)
                     prism(Z_DIRECTION, 17, 19.59, row(-86.4, 3.5, 8, y => rectangle([-53.6, y], [-45.5, y + 2.9]))),
                     prism(Z_DIRECTION, 23, 24.5, row(-28.9, 3.5, 4, x => rectangle([x, -108.5], [x + 2.6, -101])))
                 ]], millimeter);
+        buildPiece(context, id + "display", STANDARD_COLORS[StandardColor.DARK_BLACK],
+            [[prism(Z_DIRECTION, 37, 37.8, [rectangle([-6.4, -76.1], [16.3, -61.4])])]], millimeter);
+        buildUsbC(context, id + "usbC", portAt([-38.5, -102.15, 17.9], Y_DIRECTION, Z_DIRECTION));
+        buildPiece(context, id + "termination", STANDARD_COLORS[StandardColor.DARK_BLACK],
+            [[prism(Z_DIRECTION, 17.5, 18.4, [rectangle([-11.3, -104.9], [-8.1, -98.8])]), prism(Z_DIRECTION, 18, 19.6, [rectangle([-10.6, -101.7], [-8.8, -99.5])])]], millimeter);
         buildPiece(context, id + "canHigh", STANDARD_COLORS[StandardColor.CAN_HIGH],
             [[prism(Z_DIRECTION, 16, 23.5, [rectangle([-30.04, -108.16], [-14.54, -95.1])])]], millimeter);
         buildPiece(context, id + "canLow", STANDARD_COLORS[StandardColor.CAN_LOW],
@@ -128,8 +159,99 @@ export const buildMiniPowerModule = function(context is Context, id is Id)
                                 roundedRectangle([-7.65, -43.26], [-0.55, -21.6], 1.5),
                                 roundedRectangle([-0.15, -43.26], [6.95, -21.6], 1.5)
                             ]),
-                    prism(Z_DIRECTION, 16, 18.6, row(-11.9, 3.5, 12, y => rectangle([13.5, y], [22.3, y + 2.9])))
+                    prism(Z_DIRECTION, 16, 18.6, row(-11.9, 3.5, 12, y => roundedRectangle([13.5, y], [22.3, y + 2.9], 0.6)))
                 ]], millimeter);
+        buildPiece(context, id + "dividers", BLACK, [[prism(Z_DIRECTION, 12, 17.9, row(-9.4, 7, 6, y => rectangle([8.65, y], [22.05, y + 3.4])))]], millimeter);
+        buildPiece(context, id + "contacts", MEDIUM_GRAY, [[prism(Z_DIRECTION, 6.5, 14.4, concatenateArrays(mapArray(fuseSlots, loop => {
+                                        const middle = [(loop[0][0] + loop[2][0]) / 2, (loop[0][1] + loop[2][1]) / 2];
+                                        return mapArray([-1, 1], side => rectangle([middle[0] + side * 3.4 - 1.7, middle[1] - 0.5], [middle[0] + side * 3.4 + 1.7, middle[1] + 0.5]));
+                                    })))]], millimeter);
+        buildPiece(context, id + "testPoints", STANDARD_COLORS[StandardColor.DARK_BLACK],
+            [[prism(Z_DIRECTION, 29, 29.52, [circle([-4.1, -34], 2), circle([3.4, -34], 2)])]], millimeter);
+    };
+
+/** The Pneumatic Hub, from REV-11-1852.STEP: its solenoids' terminals toward ±Y, and its power's toward -X. */
+export const buildPneumaticHub = function(context is Context, id is Id)
+    {
+        const LOW = 12;
+        const TOP = 17;
+        // Its terminals, along each side: what's under each, each wire's middle, and how far apart they are
+        const rows = [
+                { "side" : -1, "from" : -24.1, "to" : 17.39, "levers" : row(-21.76, 2.5, 16, x => x), "holes" : row(-21.4, 2.5, 16, x => x), "width" : 1.7 },
+                { "side" : 1, "from" : -24.11, "to" : 17.39, "levers" : row(-22.46, 2.5, 16, x => x), "holes" : row(-22.8, 2.5, 16, x => x), "width" : 1.7 },
+                { "side" : -1, "from" : 36.5, "to" : 43, "levers" : [38.85, 41.35], "holes" : [39.2, 41.7], "width" : 1.7 },
+                { "side" : 1, "from" : 34.5, "to" : 43, "levers" : [36.7, 40.2], "holes" : [36.2, 39.7], "width" : 2.7 }
+            ];
+        const across = (terminal, near, far) => terminal.side > 0 ? [near, far] : [-far, -near];
+        const strip = (terminal, left, right, near, far) => rectangle([left, across(terminal, near, far)[0]], [right, across(terminal, near, far)[1]]);
+
+        buildPiece(context, id + "housing", BLACK, [[
+                    prism(Z_DIRECTION, 0, 6.35, [chamferedRectangle(55.56, 23.81, 3.38)]),
+                    prism(Z_DIRECTION, 5, LOW, [notchedRectangle(55.56, 23.81, 10, 9.4, 4)]),
+                    prism(Z_DIRECTION, LOW - 1, TOP, [rectangle([-25.86, -23.81], [45.4, 23.81]), rectangle([45, -14.3], [55.56, 14.3])]),
+                    prism(Z_DIRECTION, LOW - 1, TOP, [rectangle([-51.9, -11.8], [-37.9, 11.8])])
+                ], [
+                    prism(Z_DIRECTION, -1, 18, [circle([-50.8, -19.05], 5), circle([50.8, -19.05], 5), circle([-50.8, 19.05], 5), circle([50.8, 19.05], 5)]),
+                    // Its sides slope up to its top
+                    prism(X_DIRECTION, -56, 56, [
+                                [[-24, 10.1], [-23.5, 10.1], [-16.6, TOP], [-16.6, 18], [-24, 18]],
+                                [[24, 10.1], [24, 18], [16.6, 18], [16.6, TOP], [23.5, 10.1]]
+                            ]),
+                    prism(Y_DIRECTION, -12.5, 12.5, [[[11.5, -53], [18, -53], [18, -46], [TOP, -46]]]),
+                    prism(Z_DIRECTION, 7, 18, mapArray(rows, terminal => strip(terminal, terminal.from - 0.6, terminal.to + 0.6, 8.8, 24))),
+                    prism(Z_DIRECTION, 7, 18, [rectangle([-56, -11.6], [-38, 11.6])]),
+                    // Its data ports, sensors' pins, and switch
+                    prism(Z_DIRECTION, 6, 13, [rectangle([-37.4, -21.7], [-26.8, -12.9])]),
+                    prism(Z_DIRECTION, 7, 13, [slot([-32.94 - 2.9, 18.06], [-32.94 + 2.9, 18.06], USB_C_HEIGHT - 2 * PORT_WALL)]),
+                    prism(Z_DIRECTION, 9, 18, [rectangle([19.4, 9.3], [27, 21.2])]),
+                    prism(Z_DIRECTION, 9, 18, [rectangle([26.8, -21.3], [29.4, -13.7]), rectangle([31.8, -21.3], [34.4, -13.7])])
+                ]], millimeter);
+
+        for (var i, terminal in rows)
+        {
+            const blockId = id + ("terminals" ~ i);
+            const s = terminal.side;
+            const profile = [[6, 9], [6, 21.6], [LOW, 21.6], [16.96, 16.5], [16.96, 9]];
+            buildPiece(context, blockId + "block", DARK_BLOCK, [[prism(X_DIRECTION, terminal.from, terminal.to, [
+                                    mapArray(s > 0 ? profile : reverse(profile), point => [s * point[1], point[0]])
+                                ])],
+                    [prism(Z_DIRECTION, 10, 18, mapArray(terminal.holes, x => slot([x, s * 15.5], [x, s * 17.6], terminal.width)))]], millimeter);
+            buildPiece(context, blockId + "levers", REV_ORANGE, [[prism(Z_DIRECTION, 15, 18.6, mapArray(terminal.levers, x => strip(terminal, x - terminal.width / 2, x + terminal.width / 2, 11.3, 14.05)))]], millimeter);
+        }
+        // Its CAN buses' terminals, then its power's
+        const wires = [8, 4.5, 1, -2.5, -6, -9.5];
+        const inputs = [
+                { "name" : "canHigh", "at" : [wires[0], wires[2]], "color" : STANDARD_COLORS[StandardColor.CAN_HIGH] },
+                { "name" : "canLow", "at" : [wires[1], wires[3]], "color" : STANDARD_COLORS[StandardColor.CAN_LOW] },
+                { "name" : "positive", "at" : [wires[4]], "color" : RED },
+                { "name" : "negative", "at" : [wires[5]], "color" : DARK_BLOCK }
+            ];
+        buildPiece(context, id + "wall", DARK_BLOCK, [[prism(Z_DIRECTION, 6, 13, [rectangle([-50, -11.2], [-38.6, 11.2])])]], millimeter);
+        for (var input in inputs)
+        {
+            buildPiece(context, id + input.name, input.color, [[prism(Y_DIRECTION, -1.7, 1.7, [[[8, -50.51], [LOW + 0.05, -50.51], [16.9, -45.6], [16.9, -38.3], [8, -38.3]]])], [
+                            prism(Z_DIRECTION, 11, 18, [slot([-46.6, 0.3], [-45.1, 0.3], 2.4)])
+                        ]]->mapArray(stage => concatenateArrays(mapArray(input.at, y => moved(stage, Y_DIRECTION, y)))), millimeter);
+        }
+        buildPiece(context, id + "inputLevers", REV_ORANGE, [[prism(Z_DIRECTION, 15, 18.6, mapArray(wires, y => rectangle([-42.8, y - 0.95], [-40.1, y + 1.7])))]], millimeter);
+
+        buildUsbC(context, id + "usbC", portAt([-32.94, 18.06, LOW], X_DIRECTION, Z_DIRECTION));
+        buildPiece(context, id + "rs485", WHITE, [[prism(Z_DIRECTION, 5.8, LOW - 0.2, [rectangle([-36.95, -21.3], [-27.25, -13.3])])],
+                    [prism(Z_DIRECTION, 7.3, 13, [rectangle([-36.2, -20.6], [-32.9, -14]), rectangle([-31.2, -20.6], [-27.9, -14])])]], millimeter);
+        const pins = concatenateArrays(mapArray([28.1, 33.1], x => row(-20.04, 2.54, 3, y => [x, y])));
+        buildPiece(context, id + "sensors", DARK_BLOCK, [[prism(Z_DIRECTION, 7, 10.5, [rectangle([26.7, -21.4], [29.5, -13.6]), rectangle([31.7, -21.4], [34.5, -13.6])])]], millimeter);
+        buildPins(context, id + "pins", 10, 16.5, pins);
+        buildPiece(context, id + "switch", DARK_BLOCK, [[prism(Z_DIRECTION, 8, LOW, [rectangle([19.2, 9.1], [27.2, 21.4])])],
+                    [prism(Z_DIRECTION, 10, 13, [rectangle([21.7, 12], [24.7, 18.6])])]], millimeter);
+        buildPiece(context, id + "slider", MEDIUM_GRAY, [[prism(Z_DIRECTION, 9, 11.8, [rectangle([22.4, 15.5], [24, 17])])]], millimeter);
+        buildPiece(context, id + "lights", LIGHT_GRAY, [[
+                    prism(Z_DIRECTION, 15.5, 17.02, concatenateArrays([
+                                    row(-20.11, 5, 8, x => circle([x, -6.81], 1.5)),
+                                    row(-21.61, 5, 8, x => circle([x, 6.81], 1.5))
+                                ])),
+                    prism(Z_DIRECTION, 10.5, LOW + 0.02, [circle([-29.86, -3.88], 1.5)])
+                ]], millimeter);
+        buildPiece(context, id + "mode", MEDIUM_GRAY, [[prism(Z_DIRECTION, 10.5, LOW + 0.1, [circle([-34.61, -3.88], 2)])]], millimeter);
     };
 
 /** The SPARK MAX, from REV-11-2158.STEP, its data port open: its label up and its motor wires toward +X. */
@@ -211,4 +333,46 @@ export const buildThroughBoreEncoder = function(context is Context, id is Id)
                     prism(Z_DIRECTION, -1, top + 1, [hex])
                 ]], millimeter);
         buildPiece(context, id + "plug", WHITE, [[prism(Y_DIRECTION, -36.15, -31, [[[6, -7], [11, -7], [11, 7], [6, 7]]])]], millimeter);
+    };
+
+/** The NEO Vortex Solo Adapter, from REV-11-2828's CAD: the side the motor docks to up, its wires toward +X. */
+export const buildVortexSoloAdapter = function(context is Context, id is Id)
+    {
+        const outline = [
+                [12.76, -25.4], [20.16, -22.14, 16.9, -24.65], [27.4, -11.94], [27.4, 11.94, 30, 0], [20.16, 22.14], [12.76, 25.4, 16.9, 24.65],
+                [-12.76, 25.4], [-20.16, 22.14, -16.9, 24.65], [-27.4, 11.94], [-27.4, -11.94, -30, 0], [-20.16, -22.14], [-12.76, -25.4, -16.9, -24.65]
+            ];
+        const inner = mapArray(outline, point => mapArray(point, value => value * 0.945));
+        const posts = grid([-13.25, 13.25], [-22.3, 22.3]);
+        buildPiece(context, id + "housing", BLACK, [
+                    [prism(Z_DIRECTION, 0, 28.2, [outline])],
+                    [
+                        prism(Z_DIRECTION, 17.76, 29, [inner]),
+                        prism(Z_DIRECTION, -1, 29, [circle([0, 0], 16.51)]),
+                        prism(Z_DIRECTION, -1, 1.6, [circle([0, 0], 31.5)]),
+                        prism(Z_DIRECTION, -1, 2.2, mapArray(posts, at => circle(at, 5.5))),
+                        prism(Z_DIRECTION, 22.2, 29, [rectangle([-16, -26], [-10.4, 26]), rectangle([10.4, -26], [16, 26])]),
+                        prism(Z_DIRECTION, 17.3, 29, [rectangle([22, -12.5], [31, 12.5])])
+                    ]
+                ], millimeter);
+        // Its hub, and the rim round the motor's sensor
+        buildPiece(context, id + "rims", BLACK, [[
+                    prism(Z_DIRECTION, 17, 24.2, [circle([0, 0], 38.6), circle([0, 0], 36.2)]),
+                    prism(Z_DIRECTION, 17, 18.9, [circle([0, 0], 21), circle([0, 0], 17.2)]),
+                    prism(Z_DIRECTION, 17, 28.26, mapArray(posts, at => circle(at, 2.9)))
+                ]], millimeter);
+        buildPiece(context, id + "sockets", BRASS_YELLOW, [
+                    [prism(Z_DIRECTION, 14, 20.96, [circle([-23.5, 0], 5.5), circle([-19.67, -11.43], 5.5), circle([-19.67, 11.43], 5.5)])],
+                    [prism(Z_DIRECTION, 18, 22, [circle([-23.5, 0], 4.5), circle([-19.67, -11.43], 4.5), circle([-19.67, 11.43], 4.5)])]
+                ], millimeter);
+        buildPiece(context, id + "dataPort", WHITE, [
+                    [prism(X_DIRECTION, 24, 29.9, [rectangle([-7, 17], [7, 22.54])])],
+                    [prism(X_DIRECTION, 25.2, 31, [rectangle([-6.3, 18.44], [6.3, 21.8])])]
+                ], millimeter);
+        buildPiece(context, id + "pins", BRASS_YELLOW, [[prism(X_DIRECTION, 24.5, 29, mapArray(spread(0, 6, 2), y => rectangle([y - 0.25, 19.9], [y + 0.25, 20.4])))]], millimeter);
+        const wires = { "red" : [[6.5, 9.7], RED], "black" : [[0, 11.95], DARK_BLOCK], "white" : [[-6.5, 9.7], WHITE] };
+        for (var name, wire in wires)
+        {
+            buildPiece(context, id + name, wire[1], [[cylinder(X_DIRECTION, wire[0], 4.5, 26, 41.56)]], millimeter);
+        }
     };

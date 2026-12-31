@@ -1,18 +1,32 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { ConfigureError } from "../../fs/src/cli/configured-studios.ts";
 import { RenderError } from "../../fs/src/cli/render-part.ts";
 import { byPartNumber, find } from "./find.ts";
+import { format } from "./format.ts";
 import {
     commentOnRobot,
     listProposals,
     listRobots,
     lookAtRobot,
     replyOnRobot,
-    robotComments
+    robotComments,
+    waitForAsked,
+    workOnRobotComment
 } from "./app/robots.ts";
-import { agentSender, login, logout } from "./app/session.ts";
+import { libraryMethodsOn } from "./assembly/library-robots.ts";
+import { originOf } from "./app/client.ts";
+import { relinkRobot, renamesFrom } from "./app/links.ts";
+import {
+    downloadPart,
+    exportAssembly,
+    findInLibrary,
+    libraryOptions
+} from "./app/library-parts.ts";
+import { listTopics, modelsOn, modelUrl, provenMethods } from "./app/proven.ts";
+import { agentSender, agentSenderIfAny, login, logout } from "./app/session.ts";
 import {
     deleteVersion,
     listVersions,
@@ -22,8 +36,14 @@ import {
     robotDiff,
     saveVersion
 } from "./app/versions.ts";
-import { answerOf, listen, lookAt } from "./assembly/answering.ts";
-import { check } from "./assembly/checks.ts";
+import { answerOf, taggedOf } from "./assembly/answering.ts";
+import { listen, lookAt } from "./assembly/listening.ts";
+import { check, drives, ratios, sweep } from "./assembly/checks.ts";
+import type { ModelCache } from "./assembly/model-cache.ts";
+import { gearing, gearingIn } from "./assembly/gearing.ts";
+import { joints } from "./assembly/joints.ts";
+import { fillShaft, shaftLayouts } from "./assembly/shaft-layout.ts";
+import { stackShaft } from "./assembly/shaft-stack.ts";
 import { needsReply } from "./assembly/comment.ts";
 import { about, commentType, extras } from "./assembly/comment-schema.ts";
 import {
@@ -31,18 +51,30 @@ import {
     checkParts,
     commentsIn,
     picturePath,
-    replyTo
+    relinkComments,
+    replyTo,
+    workOn
 } from "./assembly/comments.ts";
+import { findEnergyChains } from "./assembly/energy-chain-finder.ts";
 import { billOfMaterials, describe, stockList } from "./assembly/describe.ts";
 import { copyCheck, listChecks } from "./assembly/copy-check.ts";
+import { exportStep } from "./assembly/export-step.ts";
+import type { Units } from "./assembly/file.ts";
 import { fix } from "./assembly/fix.ts";
+import { hang } from "./assembly/hang.ts";
+import { importStep } from "./assembly/import-step.ts";
+import { arcFrom, drawPlate } from "./assembly/plate.ts";
 import { Loader } from "./assembly/load.ts";
+import { swapFor, swaps } from "./assembly/swaps.ts";
 import { posedMesh } from "./assembly/posed-mesh.ts";
 import type { Report } from "./assembly/report.ts";
 import { type GuideId, GUIDES } from "./assembly/guides.ts";
 import { loadSandbox } from "./assembly/sandbox.ts";
 import { readSettings } from "./assembly/settings.ts";
 import { checkNote, publish } from "./assembly/publish.ts";
+import { ARTICLES } from "./assembly/articles.ts";
+import { listArticles, readArticle } from "./assembly/read-article.ts";
+import { type TopicId, topicsOfGuide } from "./assembly/topics.ts";
 import { serveViewer } from "./assembly/serve.ts";
 import { checkView, getPart, pictureOf } from "./get.ts";
 import {
@@ -50,6 +82,7 @@ import {
     parseChoices,
     type PartLibrary,
     PartsError,
+    type Row,
     rowsOf
 } from "./library.ts";
 import { options } from "./options.ts";
@@ -61,20 +94,42 @@ const USAGE = `Usage:
   parts stock [words...]
   parts get <part> [INPUT=OPTION...] [--out DIR] [--view iso]
   parts get <part number> [--out DIR] [--view iso]
+  parts gearing <gears|belt|chain> [12:54] [--ratio 4.5] [--apart 5] [--size "20 DP"] [--units in]
   parts assembly check <file>
   parts assembly fix <file>
+  parts assembly plate <file> <part> [--wall 0.25] [--arc HOLE,HOLE[,DEPTH]]... [--lighten]
+  parts assembly drives <file>
+  parts assembly ratio <file> [part] [--seconds 0.5] [--amps 80] [--motor KRAKEN_X60] [--count 2]
+  parts assembly sweep <file>
+  parts assembly gearing <file>
+  parts assembly shafts <file> [shaft] [--fill] [--stack PART,PART]
+  parts assembly joints <file> [holes] [--hold nut|threads] [--size "#10-32"] [--head button]
+  parts assembly energy-chains <file> [--on PART,PART]
+  parts assembly hang <file> --pose NAME --hook PART.HOOK --on PART.RUNG [--reach PART.HOOK --to PART.RUNG --by PART,PART] [--weight PART.PLACE]
   parts assembly show <file> [part] [--pose start] [--out DIR] [--view iso]
   parts assembly guide [name]
+  parts articles [topic]
+  parts proven [topic]
   parts assembly checks
   parts assembly checks copy <check> --note WHY
   parts assembly bom <file>
   parts assembly view <file> [--port 4310]
-  parts assembly publish <file> --robot ID [--name NAME] [--note TEXT] [--about TEXT] [--onto N] [--force]
+  parts assembly export <file> [--pose start] [--out DIR]
+  parts assembly import <STEP file> [--units in] [--out DIR] [--force]
+  parts assembly swaps <file> [--apply]
+  parts assembly swap <file> <part> <library part or part number> [INPUT=OPTION...] [--with PART]...
+  parts assembly publish <file> --robot ID [--name NAME] [--note TEXT] [--about TEXT] [--onto N] [--for COMMENT,COMMENT] [--force]
   parts assembly comments <file> [--all]
   parts assembly comment <file> <text> [--type question] [--detail blocks] [--on PART,PART]
   parts assembly reply <file> <comment> <text> [--on PART,PART] [--option TEXT]... [--resolve]
+  parts assembly work-on <file> <comment> [--again]
+  parts assembly relink <file> "Old Name=New Name"...
   parts assembly listen <file> [--after TIME] [--minutes 60]
-  parts login
+  parts library find <words...> [--library frc|config|mkcad] [--limit 10]
+  parts library options <part> [INPUT=OPTION...] [--library frc]
+  parts library download <part> [INPUT=OPTION...] [--library frc] [--out DIR] [--force] [--wait]
+  parts library export <link to an Onshape assembly> [--out DIR] [--wait]
+  parts login [--wait] [--minutes 60]
   parts logout
   parts robots
   parts robot pull <robot> [--out DIR] [--version N] [--force]
@@ -88,12 +143,13 @@ const USAGE = `Usage:
   parts robot comments <robot> [--all] [--out DIR]
   parts robot comment <robot> <text> [--type question] [--detail blocks] [--file FILE] [--on PART,PART]
   parts robot reply <robot> <comment> <text> [--on PART,PART] [--option TEXT]... [--resolve]
+  parts robot work-on <robot> <comment> [--again]
+  parts robot relink <robot> "Old Name=New Name"... [--file FILE] [--to FILE]
   parts robot listen <robot> [--after TIME] [--minutes 60] [--out DIR]
   parts robot diff <robot> [--from 1] [--to 2]`;
 
-/** How often a listener looks: a hosted robot less, since each look is a request. */
+/** How often a listener looks at the files on this computer. */
 const LOCAL_POLL_MS = 2000;
-const HOSTED_POLL_MS = 20_000;
 
 /** Where files are put, unless a command says. */
 const PARTS_FOLDER = "parts";
@@ -103,6 +159,8 @@ export interface Installed {
     /** The page that shows an assembly. */
     viewerPage: () => string;
     loadKernel: () => Promise<void> | void;
+    /** Without, every part is built again. */
+    cache?: () => ModelCache;
     /** Checks assemblies in a thread of its own, so that the viewer isn't kept waiting. */
     checkApart?: () => (path: string) => Promise<Report>;
 }
@@ -115,11 +173,24 @@ function versionNumber(text: string | undefined): number {
     );
 }
 
+function limitOf(text: string): number {
+    const limit = Number(text);
+    if (Number.isInteger(limit) && limit > 0) return limit;
+    throw new PartsError("--limit takes a number from 1");
+}
+
 function numberIfGiven(text: string | undefined): number | undefined {
     return text === undefined ? undefined : versionNumber(text);
 }
 
-function guideNamed(name: string | undefined): unknown {
+function sizeIfGiven(text: string | undefined): number | undefined {
+    if (text === undefined) return undefined;
+    const size = Number(text);
+    if (size > 0) return size;
+    throw new PartsError(`--wall is a size, such as 0.25, not ${text}`);
+}
+
+function guideNamed(name: string | undefined, app: string): unknown {
     if (name === undefined) {
         return Object.entries(GUIDES).map(([guide, { title }]) => ({
             guide,
@@ -131,19 +202,60 @@ function guideNamed(name: string | undefined): unknown {
             `There's no guide ${name}. There are: ${Object.keys(GUIDES).join(", ")}`
         );
     }
-    return GUIDES[name as GuideId];
+    const topics = topicsOfGuide(name);
+    return {
+        ...GUIDES[name as GuideId],
+        proven: topics,
+        // Run `proven` for what's said of each
+        examples: topics.flatMap((topic) => [
+            ...libraryMethodsOn(topic).map(({ title, robot, file, parts }) => ({
+                topic,
+                title,
+                team: robot.builtBy,
+                season: robot.season,
+                model: modelUrl(app, robot.id, { file, parts })
+            })),
+            ...modelsOn(app, topic).map(({ title, team, season, model }) => ({
+                topic,
+                title,
+                team,
+                season,
+                model
+            }))
+        ])
+    };
 }
 
 /** What an assembly is only measured for, which loads it faster. */
 const MEASURING = [
     "check",
     "fix",
+    "swaps",
+    "swap",
+    "plate",
+    "drives",
+    "ratio",
+    "sweep",
+    "hang",
+    "shafts",
+    "joints",
+    "gearing",
+    "energy-chains",
     "bom",
+    "export",
+    "import",
     "comments",
     "comment",
     "reply",
+    "work-on",
+    "relink",
     "listen"
 ];
+
+function unitsNamed(name: string): Units {
+    if (name === "in" || name === "mm") return name;
+    throw new PartsError(`--units is in or mm, not ${name}`);
+}
 
 function typeNamed(name: string | undefined) {
     const parsed = commentType.optional().safeParse(name);
@@ -170,7 +282,7 @@ function optionsOf(options: string[] | undefined) {
 /** What a command answers, as JSON. */
 export async function command(
     argv: readonly string[],
-    { library, viewerPage, loadKernel, checkApart }: Installed
+    { library, viewerPage, loadKernel, cache, checkApart }: Installed
 ): Promise<unknown> {
     const { values, positionals } = parse(argv);
     const [name, ...rest] = positionals;
@@ -192,10 +304,7 @@ export async function command(
                     })
             };
         case "find": {
-            const limit = Number(values.limit);
-            if (!Number.isInteger(limit) || limit < 1) {
-                throw new PartsError("--limit takes a number from 1");
-            }
+            const limit = limitOf(values.limit);
             return find(library, rest.join(" "), {
                 program,
                 vendor: values.vendor,
@@ -214,17 +323,23 @@ export async function command(
                 new Loader(library).operations.stock(),
                 rest.join(" ")
             );
+        case "gearing":
+            await loadKernel();
+            return gearing(
+                library,
+                new Loader(library).operations,
+                rest[0],
+                rest[1],
+                { ...values, units: unitsNamed(values.units) }
+            );
         case "get": {
             const [target, ...choices] = rest;
             if (!target) throw new PartsError(USAGE);
-            let id = target;
-            let picked = parseChoices(choices);
-            if (!(target in library.parts)) {
-                if (choices.length) findPart(library, target);
-                const named = byPartNumber(library, target);
-                id = named.part;
-                picked = named.choices;
-            }
+            const { part: id, choices: picked } = partChosen(
+                library,
+                target,
+                choices
+            );
             const part = findPart(library, id);
             await loadKernel();
             const built = getPart(library, part, picked, values.view);
@@ -245,10 +360,58 @@ export async function command(
             writeFileSync(files.json, JSON.stringify(answer, null, 4) + "\n");
             return answer;
         }
+        case "library": {
+            const [action, ...words] = rest;
+            const from = { app: values.app, library: values.library };
+            if (action === "find") {
+                return findInLibrary(
+                    from,
+                    words.join(" "),
+                    limitOf(values.limit)
+                );
+            }
+            const [part, ...choices] = words;
+            if (!part) throw new PartsError(USAGE);
+            if (action === "export") {
+                return exportAssembly(values.app, part, {
+                    out: values.out ?? PARTS_FOLDER,
+                    wait: values.wait,
+                    minutes: values.minutes
+                });
+            }
+            const picked = parseChoices(choices);
+            if (action === "options") return libraryOptions(from, part, picked);
+            if (action === "download") {
+                return downloadPart(from, part, picked, {
+                    out: values.out ?? PARTS_FOLDER,
+                    isForced: values.force,
+                    wait: values.wait,
+                    minutes: values.minutes
+                });
+            }
+            throw new PartsError(USAGE);
+        }
         case "login":
-            return login(values.app);
+            return login(values.app, values);
         case "logout":
             return logout(values.app);
+        case "articles": {
+            const [topic] = rest;
+            const app = originOf(values.app);
+            if (topic === undefined) return listArticles(app);
+            const article = readArticle(topic as TopicId, app);
+            if (article) return article;
+            throw new PartsError(
+                `There's no article on ${topic}. There are: ${Object.keys(ARTICLES).join(", ")}`
+            );
+        }
+        case "proven": {
+            const [topic] = rest;
+            if (topic === undefined) return listTopics();
+            return provenMethods(topic, values.app, () =>
+                agentSenderIfAny(values.app)
+            );
+        }
         case "robots":
             return listRobots(agentSender(values.app));
         case "robot": {
@@ -314,7 +477,11 @@ export async function command(
                                 after,
                                 out: values.out ?? PARTS_FOLDER
                             }),
-                        { ...values, pollMs: HOSTED_POLL_MS }
+                        {
+                            ...values,
+                            wait: (after, atMostMs) =>
+                                waitForAsked(send, robot, after, atMostMs)
+                        }
                     );
                 case "diff":
                     return robotDiff(send, robot, {
@@ -338,13 +505,21 @@ export async function command(
                         parts: values.on?.split(","),
                         options: optionsOf(values.option)
                     });
+                case "work-on":
+                    if (!first) throw new PartsError(USAGE);
+                    return workOnRobotComment(send, robot, first, values.again);
+                case "relink":
+                    return relinkRobot(send, robot, rest.slice(2), {
+                        file: values.file,
+                        toFile: values.to
+                    });
                 default:
                     throw new PartsError(USAGE);
             }
         }
         case "assembly": {
             const [action, path, only, text] = rest;
-            if (action === "guide") return guideNamed(path);
+            if (action === "guide") return guideNamed(path, values.app);
             if (action === "checks") {
                 if (path === undefined) {
                     return listChecks(library.checks, process.cwd());
@@ -359,7 +534,19 @@ export async function command(
             checkView(values.view);
             await Promise.all([loadKernel(), loadSandbox()]);
             const isDrawn = !MEASURING.includes(action);
-            const loader = new Loader(library, { isDrawn });
+            const isExact = action === "export";
+            const loader = new Loader(library, {
+                isDrawn,
+                isExact,
+                cache: isDrawn ? undefined : cache?.()
+            });
+            if (action === "import") {
+                return importStep(loader, library, path, {
+                    out: values.out ?? ".",
+                    units: unitsNamed(values.units),
+                    isForced: values.force
+                });
+            }
             if (action === "view") {
                 const { url } = await serveViewer(
                     loader,
@@ -379,10 +566,47 @@ export async function command(
                     note: values.note,
                     onto: numberIfGiven(values.onto),
                     about: values.about,
+                    comments: values.for?.split(","),
                     isForced: values.force
                 });
             }
             if (action === "fix") return fix(loader, library, resolve(path));
+            if (action === "swaps") {
+                return swaps(loader, library, path, {
+                    isApplied: values.apply
+                });
+            }
+            if (action === "swap") {
+                if (!only || !text) throw new PartsError(USAGE);
+                return swapFor(
+                    loader,
+                    path,
+                    only,
+                    partChosen(library, text, rest.slice(4)),
+                    values.with
+                );
+            }
+            if (action === "plate") {
+                if (!only) throw new PartsError(USAGE);
+                return drawPlate(loader, resolve(path), only, {
+                    wall: sizeIfGiven(values.wall),
+                    arcs: values.arc?.map(arcFrom),
+                    lighten: values.lighten
+                });
+            }
+            if (action === "joints") {
+                return joints(loader, library, resolve(path), only, values);
+            }
+            if (action === "shafts" && values.stack !== undefined) {
+                const names = values.stack
+                    .split(",")
+                    .map((each) => each.trim());
+                return stackShaft(loader, resolve(path), only, names);
+            }
+            if (action === "shafts" && values.fill) {
+                return fillShaft(loader, resolve(path), only);
+            }
+            if (action === "hang") return hang(loader, resolve(path), values);
             if (action === "listen") {
                 const look = lookAt(loader, resolve(path));
                 return listen(
@@ -390,7 +614,11 @@ export async function command(
                         const asked = look(after);
                         return Promise.resolve(shownOf(asked, asked));
                     },
-                    { ...values, pollMs: LOCAL_POLL_MS }
+                    {
+                        ...values,
+                        wait: (_, atMostMs) =>
+                            sleep(Math.min(LOCAL_POLL_MS, atMostMs))
+                    }
                 );
             }
             const assembly = loader.load(path);
@@ -405,8 +633,25 @@ export async function command(
                         needReply: comments.filter(needsReply).length
                     };
                 }
+                case "drives":
+                    return drives(assembly);
+                case "ratio":
+                    return ratios(assembly, library, only, values);
+                case "sweep":
+                    return sweep(assembly);
+                case "gearing":
+                    return gearingIn(assembly, loader.operations);
+                case "shafts":
+                    return shaftLayouts(assembly, only);
+                case "energy-chains":
+                    return findEnergyChains(assembly, values.on);
                 case "bom":
                     return billOfMaterials(assembly);
+                case "export":
+                    return exportStep(assembly, path, {
+                        pose: values.pose,
+                        out: values.out ?? PARTS_FOLDER
+                    });
                 case "comments": {
                     const all = commentsIn(assembly, resolve(path));
                     return shownOf(
@@ -458,6 +703,27 @@ export async function command(
                         "ai"
                     );
                 }
+                case "work-on": {
+                    if (!only) throw new PartsError(USAGE);
+                    const on = commentsIn(assembly, resolve(path)).find(
+                        ({ id }) => id === only
+                    );
+                    return workOn(
+                        on?.path ?? resolve(path),
+                        only,
+                        values.again
+                    );
+                }
+                case "relink": {
+                    const renamed = renamesFrom(rest.slice(2));
+                    return {
+                        relinked: relinkComments(
+                            assembly,
+                            resolve(path),
+                            renamed
+                        )
+                    };
+                }
                 case "show": {
                     const shown = describe(assembly, values.pose, only);
                     const folder = resolve(values.out ?? PARTS_FOLDER);
@@ -481,6 +747,19 @@ export async function command(
     }
 }
 
+/** A part by its id and choices, or by its part number. */
+function partChosen(
+    library: PartLibrary,
+    target: string,
+    choices: readonly string[]
+): { part: string; choices: Row } {
+    if (target in library.parts) {
+        return { part: target, choices: parseChoices(choices) };
+    }
+    if (choices.length) findPart(library, target);
+    return byPartNumber(library, target);
+}
+
 /** An assembly's comments as a command answers them, with where their pictures are. */
 function shownOf(
     all: ReturnType<typeof commentsIn>,
@@ -491,7 +770,9 @@ function shownOf(
         ...answer,
         comments: answer.comments.map((comment) => {
             const { path, id, type, detail, status, needsReply } = comment;
-            const { parts, drawnOn, pose, moved, messages } = comment;
+            const { parts, drawnOn, pose, moved, messages, isWorking } =
+                comment;
+            const { gone } = comment;
             return {
                 id,
                 file: path,
@@ -499,8 +780,11 @@ function shownOf(
                 detail,
                 status,
                 needsReply,
+                isWorking,
                 parts,
+                gone,
                 drawnOn,
+                tagged: taggedOf(comment),
                 pose,
                 moved,
                 picture: picturePath(path, id),
@@ -523,24 +807,48 @@ function parse(argv: readonly string[]) {
                 view: { type: "string", default: "iso" },
                 pose: { type: "string", default: "start" },
                 port: { type: "string", default: "4310" },
+                units: { type: "string", default: "in" },
                 app: { type: "string", default: "https://app.frcdesign.org" },
+                library: { type: "string", default: "frc" },
                 robot: { type: "string" },
                 file: { type: "string" },
                 on: { type: "string" },
                 name: { type: "string" },
                 version: { type: "string" },
                 force: { type: "boolean", default: false },
+                again: { type: "boolean", default: false },
+                ratio: { type: "string" },
+                seconds: { type: "string" },
+                amps: { type: "string" },
+                motor: { type: "string" },
+                count: { type: "string" },
+                apart: { type: "string" },
+                hold: { type: "string" },
+                size: { type: "string" },
+                head: { type: "string" },
+                hook: { type: "string" },
+                reach: { type: "string" },
+                by: { type: "string" },
+                weight: { type: "string" },
+                fill: { type: "boolean", default: false },
+                stack: { type: "string" },
                 type: { type: "string" },
                 detail: { type: "string" },
                 for: { type: "string" },
                 onto: { type: "string" },
                 about: { type: "string" },
                 option: { type: "string", multiple: true },
+                wall: { type: "string" },
+                arc: { type: "string", multiple: true },
+                with: { type: "string", multiple: true },
+                lighten: { type: "boolean", default: false },
                 note: { type: "string" },
                 after: { type: "string" },
+                wait: { type: "boolean", default: false },
                 minutes: { type: "string", default: "60" },
                 from: { type: "string" },
                 to: { type: "string" },
+                apply: { type: "boolean", default: false },
                 all: { type: "boolean", default: false },
                 resolve: { type: "boolean", default: false }
             }
@@ -548,27 +856,6 @@ function parse(argv: readonly string[]) {
     } catch (error) {
         throw new PartsError(`${(error as Error).message}\n\n${USAGE}`);
     }
-}
-
-const LINE = 160;
-
-/** JSON with whatever fits a line on one, since an agent reads it. */
-export function format(value: unknown, indent = ""): string {
-    const line = JSON.stringify(value);
-    const isOpen = typeof value === "object" && value !== null;
-    if (!isOpen || line.length <= LINE) return line;
-    const inner = `${indent}  `;
-    const isList = Array.isArray(value);
-    const entries = isList
-        ? value.map((each) => format(each, inner))
-        : Object.entries(value)
-              .filter(([, each]) => each !== undefined)
-              .map(
-                  ([key, each]) =>
-                      `${JSON.stringify(key)}: ${format(each, inner)}`
-              );
-    const [open, close] = isList ? "[]" : "{}";
-    return `${open}\n${inner}${entries.join(`,\n${inner}`)}\n${indent}${close}`;
 }
 
 /** Runs a command, printing its answer, and returns the exit code. */

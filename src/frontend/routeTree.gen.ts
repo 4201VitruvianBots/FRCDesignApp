@@ -18,24 +18,31 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as AsterIndexRouteImport } from './routes/aster/index'
 import { Route as DashboardAutoAssemblyRouteImport } from './routes/dashboard/auto-assembly'
+import { Route as AsterProvenRouteImport } from './routes/aster/proven'
 import { Route as AsterConnectRouteImport } from './routes/aster/connect'
+import { Route as AsterAllowRouteImport } from './routes/aster/allow'
 import { Route as AsterDesignIdRouteImport } from './routes/aster/$designId'
 import { Route as AppVersionManagerRouteImport } from './routes/app/version-manager'
 import { Route as AppMassAnalysisRouteImport } from './routes/app/mass-analysis'
 import { Route as AppFrcshaperRouteImport } from './routes/app/frcshaper'
 import { Route as AppAutoAssemblyRouteImport } from './routes/app/auto-assembly'
 import { Route as PagesVersionErrorRouteImport } from './routes/_pages/version-error'
+import { Route as PagesSolidworksRouteImport } from './routes/_pages/solidworks'
 import { Route as PagesSignInErrorRouteImport } from './routes/_pages/sign-in-error'
 import { Route as PagesSetupRouteImport } from './routes/_pages/setup'
 import { Route as PagesSafariErrorRouteImport } from './routes/_pages/safari-error'
 import { Route as PagesLicenseRouteImport } from './routes/_pages/license'
 import { Route as PagesGrantDeniedRouteImport } from './routes/_pages/grant-denied'
+import { Route as PagesFusionRouteImport } from './routes/_pages/fusion'
 import { Route as PagesDocumentAccessRouteImport } from './routes/_pages/document-access'
 import { Route as PagesCookieErrorRouteImport } from './routes/_pages/cookie-error'
 import { Route as PagesBetaCompleteRouteImport } from './routes/_pages/beta-complete'
 import { Route as AppFeaturescriptsRouteRouteImport } from './routes/app/featurescripts/route'
+import { Route as AsterArticlesIndexRouteImport } from './routes/aster/articles/index'
 import { Route as AppFeaturescriptsIndexRouteImport } from './routes/app/featurescripts/index'
 import { Route as DashboardTeamsTeamIdRouteImport } from './routes/dashboard/teams/$teamId'
+import { Route as AsterJoinTokenRouteImport } from './routes/aster/join.$token'
+import { Route as AsterArticlesTopicRouteImport } from './routes/aster/articles/$topic'
 import { Route as DashboardLibraryLibraryIdRouteRouteImport } from './routes/dashboard/library/$libraryId/route'
 import { Route as AppLibraryLibraryIdRouteRouteImport } from './routes/app/library/$libraryId/route'
 import { Route as DashboardLibraryLibraryIdIndexRouteImport } from './routes/dashboard/library/$libraryId/index'
@@ -88,9 +95,19 @@ const DashboardAutoAssemblyRoute = DashboardAutoAssemblyRouteImport.update({
   path: '/auto-assembly',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const AsterProvenRoute = AsterProvenRouteImport.update({
+  id: '/proven',
+  path: '/proven',
+  getParentRoute: () => AsterRouteRoute,
+} as any)
 const AsterConnectRoute = AsterConnectRouteImport.update({
   id: '/connect',
   path: '/connect',
+  getParentRoute: () => AsterRouteRoute,
+} as any)
+const AsterAllowRoute = AsterAllowRouteImport.update({
+  id: '/allow',
+  path: '/allow',
   getParentRoute: () => AsterRouteRoute,
 } as any)
 const AsterDesignIdRoute = AsterDesignIdRouteImport.update({
@@ -123,6 +140,11 @@ const PagesVersionErrorRoute = PagesVersionErrorRouteImport.update({
   path: '/version-error',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PagesSolidworksRoute = PagesSolidworksRouteImport.update({
+  id: '/_pages/solidworks',
+  path: '/solidworks',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PagesSignInErrorRoute = PagesSignInErrorRouteImport.update({
   id: '/_pages/sign-in-error',
   path: '/sign-in-error',
@@ -148,6 +170,11 @@ const PagesGrantDeniedRoute = PagesGrantDeniedRouteImport.update({
   path: '/grant-denied',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PagesFusionRoute = PagesFusionRouteImport.update({
+  id: '/_pages/fusion',
+  path: '/fusion',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PagesDocumentAccessRoute = PagesDocumentAccessRouteImport.update({
   id: '/_pages/document-access',
   path: '/document-access',
@@ -168,6 +195,11 @@ const AppFeaturescriptsRouteRoute = AppFeaturescriptsRouteRouteImport.update({
   path: '/featurescripts',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const AsterArticlesIndexRoute = AsterArticlesIndexRouteImport.update({
+  id: '/articles/',
+  path: '/articles/',
+  getParentRoute: () => AsterRouteRoute,
+} as any)
 const AppFeaturescriptsIndexRoute = AppFeaturescriptsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -177,6 +209,16 @@ const DashboardTeamsTeamIdRoute = DashboardTeamsTeamIdRouteImport.update({
   id: '/teams/$teamId',
   path: '/teams/$teamId',
   getParentRoute: () => DashboardRouteRoute,
+} as any)
+const AsterJoinTokenRoute = AsterJoinTokenRouteImport.update({
+  id: '/join/$token',
+  path: '/join/$token',
+  getParentRoute: () => AsterRouteRoute,
+} as any)
+const AsterArticlesTopicRoute = AsterArticlesTopicRouteImport.update({
+  id: '/articles/$topic',
+  path: '/articles/$topic',
+  getParentRoute: () => AsterRouteRoute,
 } as any)
 const DashboardLibraryLibraryIdRouteRoute =
   DashboardLibraryLibraryIdRouteRouteImport.update({
@@ -226,25 +268,32 @@ export interface FileRoutesByFullPath {
   '/beta-complete': typeof PagesBetaCompleteRoute
   '/cookie-error': typeof PagesCookieErrorRoute
   '/document-access': typeof PagesDocumentAccessRoute
+  '/fusion': typeof PagesFusionRoute
   '/grant-denied': typeof PagesGrantDeniedRoute
   '/license': typeof PagesLicenseRoute
   '/safari-error': typeof PagesSafariErrorRoute
   '/setup': typeof PagesSetupRoute
   '/sign-in-error': typeof PagesSignInErrorRoute
+  '/solidworks': typeof PagesSolidworksRoute
   '/version-error': typeof PagesVersionErrorRoute
   '/app/auto-assembly': typeof AppAutoAssemblyRoute
   '/app/frcshaper': typeof AppFrcshaperRoute
   '/app/mass-analysis': typeof AppMassAnalysisRoute
   '/app/version-manager': typeof AppVersionManagerRoute
   '/aster/$designId': typeof AsterDesignIdRoute
+  '/aster/allow': typeof AsterAllowRoute
   '/aster/connect': typeof AsterConnectRoute
+  '/aster/proven': typeof AsterProvenRoute
   '/dashboard/auto-assembly': typeof DashboardAutoAssemblyRoute
   '/aster/': typeof AsterIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/app/library/$libraryId': typeof AppLibraryLibraryIdRouteRouteWithChildren
   '/dashboard/library/$libraryId': typeof DashboardLibraryLibraryIdRouteRouteWithChildren
+  '/aster/articles/$topic': typeof AsterArticlesTopicRoute
+  '/aster/join/$token': typeof AsterJoinTokenRoute
   '/dashboard/teams/$teamId': typeof DashboardTeamsTeamIdRoute
   '/app/featurescripts/': typeof AppFeaturescriptsIndexRoute
+  '/aster/articles/': typeof AsterArticlesIndexRoute
   '/dashboard/library/$libraryId/part': typeof DashboardLibraryLibraryIdPartRoute
   '/app/library/$libraryId/': typeof AppLibraryLibraryIdIndexRoute
   '/dashboard/library/$libraryId/': typeof DashboardLibraryLibraryIdIndexRoute
@@ -258,23 +307,30 @@ export interface FileRoutesByTo {
   '/beta-complete': typeof PagesBetaCompleteRoute
   '/cookie-error': typeof PagesCookieErrorRoute
   '/document-access': typeof PagesDocumentAccessRoute
+  '/fusion': typeof PagesFusionRoute
   '/grant-denied': typeof PagesGrantDeniedRoute
   '/license': typeof PagesLicenseRoute
   '/safari-error': typeof PagesSafariErrorRoute
   '/setup': typeof PagesSetupRoute
   '/sign-in-error': typeof PagesSignInErrorRoute
+  '/solidworks': typeof PagesSolidworksRoute
   '/version-error': typeof PagesVersionErrorRoute
   '/app/auto-assembly': typeof AppAutoAssemblyRoute
   '/app/frcshaper': typeof AppFrcshaperRoute
   '/app/mass-analysis': typeof AppMassAnalysisRoute
   '/app/version-manager': typeof AppVersionManagerRoute
   '/aster/$designId': typeof AsterDesignIdRoute
+  '/aster/allow': typeof AsterAllowRoute
   '/aster/connect': typeof AsterConnectRoute
+  '/aster/proven': typeof AsterProvenRoute
   '/dashboard/auto-assembly': typeof DashboardAutoAssemblyRoute
   '/aster': typeof AsterIndexRoute
   '/dashboard': typeof DashboardIndexRoute
+  '/aster/articles/$topic': typeof AsterArticlesTopicRoute
+  '/aster/join/$token': typeof AsterJoinTokenRoute
   '/dashboard/teams/$teamId': typeof DashboardTeamsTeamIdRoute
   '/app/featurescripts': typeof AppFeaturescriptsIndexRoute
+  '/aster/articles': typeof AsterArticlesIndexRoute
   '/dashboard/library/$libraryId/part': typeof DashboardLibraryLibraryIdPartRoute
   '/app/library/$libraryId': typeof AppLibraryLibraryIdIndexRoute
   '/dashboard/library/$libraryId': typeof DashboardLibraryLibraryIdIndexRoute
@@ -292,25 +348,32 @@ export interface FileRoutesById {
   '/_pages/beta-complete': typeof PagesBetaCompleteRoute
   '/_pages/cookie-error': typeof PagesCookieErrorRoute
   '/_pages/document-access': typeof PagesDocumentAccessRoute
+  '/_pages/fusion': typeof PagesFusionRoute
   '/_pages/grant-denied': typeof PagesGrantDeniedRoute
   '/_pages/license': typeof PagesLicenseRoute
   '/_pages/safari-error': typeof PagesSafariErrorRoute
   '/_pages/setup': typeof PagesSetupRoute
   '/_pages/sign-in-error': typeof PagesSignInErrorRoute
+  '/_pages/solidworks': typeof PagesSolidworksRoute
   '/_pages/version-error': typeof PagesVersionErrorRoute
   '/app/auto-assembly': typeof AppAutoAssemblyRoute
   '/app/frcshaper': typeof AppFrcshaperRoute
   '/app/mass-analysis': typeof AppMassAnalysisRoute
   '/app/version-manager': typeof AppVersionManagerRoute
   '/aster/$designId': typeof AsterDesignIdRoute
+  '/aster/allow': typeof AsterAllowRoute
   '/aster/connect': typeof AsterConnectRoute
+  '/aster/proven': typeof AsterProvenRoute
   '/dashboard/auto-assembly': typeof DashboardAutoAssemblyRoute
   '/aster/': typeof AsterIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/app/library/$libraryId': typeof AppLibraryLibraryIdRouteRouteWithChildren
   '/dashboard/library/$libraryId': typeof DashboardLibraryLibraryIdRouteRouteWithChildren
+  '/aster/articles/$topic': typeof AsterArticlesTopicRoute
+  '/aster/join/$token': typeof AsterJoinTokenRoute
   '/dashboard/teams/$teamId': typeof DashboardTeamsTeamIdRoute
   '/app/featurescripts/': typeof AppFeaturescriptsIndexRoute
+  '/aster/articles/': typeof AsterArticlesIndexRoute
   '/dashboard/library/$libraryId/part': typeof DashboardLibraryLibraryIdPartRoute
   '/app/library/$libraryId/': typeof AppLibraryLibraryIdIndexRoute
   '/dashboard/library/$libraryId/': typeof DashboardLibraryLibraryIdIndexRoute
@@ -329,25 +392,32 @@ export interface FileRouteTypes {
     | '/beta-complete'
     | '/cookie-error'
     | '/document-access'
+    | '/fusion'
     | '/grant-denied'
     | '/license'
     | '/safari-error'
     | '/setup'
     | '/sign-in-error'
+    | '/solidworks'
     | '/version-error'
     | '/app/auto-assembly'
     | '/app/frcshaper'
     | '/app/mass-analysis'
     | '/app/version-manager'
     | '/aster/$designId'
+    | '/aster/allow'
     | '/aster/connect'
+    | '/aster/proven'
     | '/dashboard/auto-assembly'
     | '/aster/'
     | '/dashboard/'
     | '/app/library/$libraryId'
     | '/dashboard/library/$libraryId'
+    | '/aster/articles/$topic'
+    | '/aster/join/$token'
     | '/dashboard/teams/$teamId'
     | '/app/featurescripts/'
+    | '/aster/articles/'
     | '/dashboard/library/$libraryId/part'
     | '/app/library/$libraryId/'
     | '/dashboard/library/$libraryId/'
@@ -361,23 +431,30 @@ export interface FileRouteTypes {
     | '/beta-complete'
     | '/cookie-error'
     | '/document-access'
+    | '/fusion'
     | '/grant-denied'
     | '/license'
     | '/safari-error'
     | '/setup'
     | '/sign-in-error'
+    | '/solidworks'
     | '/version-error'
     | '/app/auto-assembly'
     | '/app/frcshaper'
     | '/app/mass-analysis'
     | '/app/version-manager'
     | '/aster/$designId'
+    | '/aster/allow'
     | '/aster/connect'
+    | '/aster/proven'
     | '/dashboard/auto-assembly'
     | '/aster'
     | '/dashboard'
+    | '/aster/articles/$topic'
+    | '/aster/join/$token'
     | '/dashboard/teams/$teamId'
     | '/app/featurescripts'
+    | '/aster/articles'
     | '/dashboard/library/$libraryId/part'
     | '/app/library/$libraryId'
     | '/dashboard/library/$libraryId'
@@ -394,25 +471,32 @@ export interface FileRouteTypes {
     | '/_pages/beta-complete'
     | '/_pages/cookie-error'
     | '/_pages/document-access'
+    | '/_pages/fusion'
     | '/_pages/grant-denied'
     | '/_pages/license'
     | '/_pages/safari-error'
     | '/_pages/setup'
     | '/_pages/sign-in-error'
+    | '/_pages/solidworks'
     | '/_pages/version-error'
     | '/app/auto-assembly'
     | '/app/frcshaper'
     | '/app/mass-analysis'
     | '/app/version-manager'
     | '/aster/$designId'
+    | '/aster/allow'
     | '/aster/connect'
+    | '/aster/proven'
     | '/dashboard/auto-assembly'
     | '/aster/'
     | '/dashboard/'
     | '/app/library/$libraryId'
     | '/dashboard/library/$libraryId'
+    | '/aster/articles/$topic'
+    | '/aster/join/$token'
     | '/dashboard/teams/$teamId'
     | '/app/featurescripts/'
+    | '/aster/articles/'
     | '/dashboard/library/$libraryId/part'
     | '/app/library/$libraryId/'
     | '/dashboard/library/$libraryId/'
@@ -429,11 +513,13 @@ export interface RootRouteChildren {
   PagesBetaCompleteRoute: typeof PagesBetaCompleteRoute
   PagesCookieErrorRoute: typeof PagesCookieErrorRoute
   PagesDocumentAccessRoute: typeof PagesDocumentAccessRoute
+  PagesFusionRoute: typeof PagesFusionRoute
   PagesGrantDeniedRoute: typeof PagesGrantDeniedRoute
   PagesLicenseRoute: typeof PagesLicenseRoute
   PagesSafariErrorRoute: typeof PagesSafariErrorRoute
   PagesSetupRoute: typeof PagesSetupRoute
   PagesSignInErrorRoute: typeof PagesSignInErrorRoute
+  PagesSolidworksRoute: typeof PagesSolidworksRoute
   PagesVersionErrorRoute: typeof PagesVersionErrorRoute
 }
 
@@ -502,11 +588,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardAutoAssemblyRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/aster/proven': {
+      id: '/aster/proven'
+      path: '/proven'
+      fullPath: '/aster/proven'
+      preLoaderRoute: typeof AsterProvenRouteImport
+      parentRoute: typeof AsterRouteRoute
+    }
     '/aster/connect': {
       id: '/aster/connect'
       path: '/connect'
       fullPath: '/aster/connect'
       preLoaderRoute: typeof AsterConnectRouteImport
+      parentRoute: typeof AsterRouteRoute
+    }
+    '/aster/allow': {
+      id: '/aster/allow'
+      path: '/allow'
+      fullPath: '/aster/allow'
+      preLoaderRoute: typeof AsterAllowRouteImport
       parentRoute: typeof AsterRouteRoute
     }
     '/aster/$designId': {
@@ -551,6 +651,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PagesVersionErrorRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_pages/solidworks': {
+      id: '/_pages/solidworks'
+      path: '/solidworks'
+      fullPath: '/solidworks'
+      preLoaderRoute: typeof PagesSolidworksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_pages/sign-in-error': {
       id: '/_pages/sign-in-error'
       path: '/sign-in-error'
@@ -586,6 +693,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PagesGrantDeniedRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_pages/fusion': {
+      id: '/_pages/fusion'
+      path: '/fusion'
+      fullPath: '/fusion'
+      preLoaderRoute: typeof PagesFusionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_pages/document-access': {
       id: '/_pages/document-access'
       path: '/document-access'
@@ -614,6 +728,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppFeaturescriptsRouteRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/aster/articles/': {
+      id: '/aster/articles/'
+      path: '/articles'
+      fullPath: '/aster/articles/'
+      preLoaderRoute: typeof AsterArticlesIndexRouteImport
+      parentRoute: typeof AsterRouteRoute
+    }
     '/app/featurescripts/': {
       id: '/app/featurescripts/'
       path: '/'
@@ -627,6 +748,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/dashboard/teams/$teamId'
       preLoaderRoute: typeof DashboardTeamsTeamIdRouteImport
       parentRoute: typeof DashboardRouteRoute
+    }
+    '/aster/join/$token': {
+      id: '/aster/join/$token'
+      path: '/join/$token'
+      fullPath: '/aster/join/$token'
+      preLoaderRoute: typeof AsterJoinTokenRouteImport
+      parentRoute: typeof AsterRouteRoute
+    }
+    '/aster/articles/$topic': {
+      id: '/aster/articles/$topic'
+      path: '/articles/$topic'
+      fullPath: '/aster/articles/$topic'
+      preLoaderRoute: typeof AsterArticlesTopicRouteImport
+      parentRoute: typeof AsterRouteRoute
     }
     '/dashboard/library/$libraryId': {
       id: '/dashboard/library/$libraryId'
@@ -728,14 +863,24 @@ const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(
 
 interface AsterRouteRouteChildren {
   AsterDesignIdRoute: typeof AsterDesignIdRoute
+  AsterAllowRoute: typeof AsterAllowRoute
   AsterConnectRoute: typeof AsterConnectRoute
+  AsterProvenRoute: typeof AsterProvenRoute
   AsterIndexRoute: typeof AsterIndexRoute
+  AsterArticlesTopicRoute: typeof AsterArticlesTopicRoute
+  AsterJoinTokenRoute: typeof AsterJoinTokenRoute
+  AsterArticlesIndexRoute: typeof AsterArticlesIndexRoute
 }
 
 const AsterRouteRouteChildren: AsterRouteRouteChildren = {
   AsterDesignIdRoute: AsterDesignIdRoute,
+  AsterAllowRoute: AsterAllowRoute,
   AsterConnectRoute: AsterConnectRoute,
+  AsterProvenRoute: AsterProvenRoute,
   AsterIndexRoute: AsterIndexRoute,
+  AsterArticlesTopicRoute: AsterArticlesTopicRoute,
+  AsterJoinTokenRoute: AsterJoinTokenRoute,
+  AsterArticlesIndexRoute: AsterArticlesIndexRoute,
 }
 
 const AsterRouteRouteWithChildren = AsterRouteRoute._addFileChildren(
@@ -787,11 +932,13 @@ const rootRouteChildren: RootRouteChildren = {
   PagesBetaCompleteRoute: PagesBetaCompleteRoute,
   PagesCookieErrorRoute: PagesCookieErrorRoute,
   PagesDocumentAccessRoute: PagesDocumentAccessRoute,
+  PagesFusionRoute: PagesFusionRoute,
   PagesGrantDeniedRoute: PagesGrantDeniedRoute,
   PagesLicenseRoute: PagesLicenseRoute,
   PagesSafariErrorRoute: PagesSafariErrorRoute,
   PagesSetupRoute: PagesSetupRoute,
   PagesSignInErrorRoute: PagesSignInErrorRoute,
+  PagesSolidworksRoute: PagesSolidworksRoute,
   PagesVersionErrorRoute: PagesVersionErrorRoute,
 }
 export const routeTree = rootRouteImport

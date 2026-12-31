@@ -7,13 +7,26 @@ import {
     isNotNull,
     isNull,
     notInArray,
+    or,
     sql
 } from "drizzle-orm";
+import { workingSince } from "../../../../skill/src/assembly/comment.ts";
 import type { Db } from "../../db/client";
 import { TeamRole } from "../teams/contract";
-import { getMemberships, getRole, getTeamsById } from "../teams/store";
+import {
+    getRobotTeamIds,
+    getRole,
+    getTeamsById,
+    shownTeam
+} from "../teams/store";
 import type { DesignManifest, DesignsOut, DesignSummary } from "./contract";
-import { designCommentMessages, designComments, designs } from "./schema";
+import { getRecords } from "./methods";
+import {
+    designCommentMessages,
+    designComments,
+    designRecords,
+    designs
+} from "./schema";
 
 export type DesignRow = typeof designs.$inferSelect;
 
@@ -68,9 +81,8 @@ export async function countTeamDesigns(
 export async function listDesigns(
     db: Db,
     userId: string
-): Promise<Omit<DesignsOut, "examples">> {
-    const memberships = await getMemberships(db, userId);
-    const teamIds = memberships.map(({ teamId }) => teamId);
+): Promise<Omit<DesignsOut, "examples" | "library">> {
+    const teamIds = await getRobotTeamIds(db, userId);
     const mine = await db
         .select()
         .from(designs)
@@ -85,7 +97,10 @@ export async function listDesigns(
         .where(
             and(
                 eq(designs.isPublic, true),
-                isNotNull(designs.publishedAt),
+                or(
+                    isNotNull(designs.publishedAt),
+                    sql`${designs.id} in (select design_id from ${designRecords})`
+                ),
                 notInArray(designs.teamId, teamIds)
             )
         )
@@ -94,15 +109,20 @@ export async function listDesigns(
     const teams = await getTeamsById(db, [
         ...new Set([...mine, ...shared].map(({ teamId }) => teamId))
     ]);
+    const records = await getRecords(
+        db,
+        [...mine, ...shared].map(({ id }) => id)
+    );
     const summaries = (rows: DesignRow[]) =>
         rows.flatMap((row) => {
             const team = teams.get(row.teamId);
-            return team ? [toSummary(row, team.first)] : [];
+            const record = records.get(row.id);
+            return team ? [{ ...toSummary(row, shownTeam(team)), record }] : [];
         });
     return { mine: summaries(mine), shared: summaries(shared) };
 }
 
-/** A robot's open comments, and when the team last wrote one no AI has answered; see `needsReply`. */
+/** A robot's open comments, and when the team last wrote one no AI has answered or is on; see `needsReply`. */
 interface OpenComments {
     count: number;
     askedAt?: Date;
@@ -119,7 +139,7 @@ export async function getOpenComments(
             count: count(),
             askedAt: sql<
                 number | null
-            >`max(case when ${designCommentMessages.by} = 'team' then ${designCommentMessages.at} end)`
+            >`max(case when ${designCommentMessages.by} = 'team' and coalesce(${designComments.workingAt}, 0) <= ${workingSince().getTime()} then ${designCommentMessages.at} end)`
         })
         .from(designComments)
         .innerJoin(
@@ -133,7 +153,9 @@ export async function getOpenComments(
             and(
                 // One parameter, since a statement takes at most 100
                 sql`${designComments.designId} in (select value from json_each(${JSON.stringify(designIds)}))`,
-                eq(designComments.status, "open")
+                eq(designComments.status, "open"),
+                // A note the team left itself waits for nobody
+                sql`not (${designComments.type} = 'note' and (select by from design_comment_messages where comment_id = ${designComments.id} order by id limit 1) = 'team')`
             )
         )
         .groupBy(designComments.designId);
@@ -149,8 +171,9 @@ export async function getOpenComments(
 export function publishedOf(
     manifest: DesignManifest
 ): NonNullable<DesignSummary["published"]> {
-    const { picture, parts, massGrams, isMassPartial, units } = manifest;
-    return { picture, parts, massGrams, isMassPartial, units };
+    const { picture, parts, massGrams, isMassPartial, units, isImported } =
+        manifest;
+    return { picture, parts, massGrams, isMassPartial, units, isImported };
 }
 
 export function toSummary(

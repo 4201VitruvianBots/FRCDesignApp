@@ -25,6 +25,9 @@ export enum SdsLPlate
 /** From an SDS module's plate to its L plate: a 2 in. tube, by default. */
 export const SDS_L_PLATE_SPACING_BOUNDS = { (inch) : [0, 2, 100], (millimeter) : 50 } as LengthBoundSpec;
 
+/** From the module's X to the way its wheel rolls. At each of a robot's corners, the default is round its center. */
+export const WHEEL_ANGLE_BOUNDS = { (degree) : [-180, 45, 180] } as AngleBoundSpec;
+
 export enum SdsMk4nType
 {
     annotation { "Name" : "A" }
@@ -41,6 +44,12 @@ export enum SdsMk5DriveMotor
     NEO_VORTEX,
     annotation { "Name" : "NEO V1.1" }
     NEO,
+    annotation { "Name" : "NEO V2.0" }
+    NEO_2_0,
+    annotation { "Name" : "Falcon 500 V3" }
+    FALCON_500_V3,
+    annotation { "Name" : "Falcon 500 V1/2" }
+    FALCON_500_V1_V2,
     annotation { "Name" : "None" }
     NONE
 }
@@ -55,6 +64,14 @@ export enum SdsMk5iSteerMotor
     NEO_VORTEX,
     annotation { "Name" : "NEO V1.1" }
     NEO,
+    annotation { "Name" : "NEO V2.0" }
+    NEO_2_0,
+    annotation { "Name" : "Falcon 500 V3" }
+    FALCON_500_V3,
+    annotation { "Name" : "Falcon 500 V1/2" }
+    FALCON_500_V1_V2,
+    annotation { "Name" : "Thrifty Pulsar" }
+    THRIFTY_PULSAR,
     annotation { "Name" : "None" }
     NONE
 }
@@ -71,6 +88,8 @@ export enum SdsMk5nSteerMotor
 {
     annotation { "Name" : "Kraken X44" }
     KRAKEN_X44,
+    annotation { "Name" : "Thrifty Pulsar" }
+    THRIFTY_PULSAR,
     annotation { "Name" : "None" }
     NONE
 }

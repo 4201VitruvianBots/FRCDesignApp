@@ -1,7 +1,25 @@
+import { actsAs, ownAxisOf } from "./acts.ts";
 import type { Run } from "./file.ts";
-import { dot, type Frame, norm, pointFrom, sub, within } from "./frames.ts";
+import {
+    add,
+    dot,
+    type Frame,
+    inverse,
+    norm,
+    pointFrom,
+    scale,
+    sub,
+    within
+} from "./frames.ts";
 import type { Assembly, Entry, Model, Part } from "./load.ts";
-import { runFrame, stripAlong, type StripPath } from "./motion.ts";
+import { framesOf, runFrame, stripAlong, type StripPath } from "./motion.ts";
+import {
+    layRope,
+    lengthsBetween,
+    piecesOf,
+    type RopePath,
+    ropePath
+} from "./rope-path.ts";
 import {
     type Around,
     aroundNamed,
@@ -51,8 +69,26 @@ const CHAINS: Partial<Record<BeltSize, { across: number; mass: number }>> = {
     "#35": { across: 12.7, mass: 0.33 }
 };
 
+/** A cable or belt with two ends, as it's drawn. */
+interface Strand {
+    /** Its diameter, or a belt's thickness. */
+    diameter: number;
+    /** A belt's. */
+    width?: number;
+    band: Band;
+    looks: Parameters<Build>[1];
+    name: (needed: number) => string;
+    /** All of it, or for a belt, a shape's own weight by default. */
+    grams?: (needed: number) => number;
+}
+
+/** How big a chain's pins are and how thick a tab fits on one, as shares of its pitch. */
+const PIN = 0.18;
+const TAB = 0.5;
 /** What a cable's rope weighs in grams per cubic millimeter: Dyneema, its strands filling about 3/4 of it. */
 const ROPE_DENSITY = 0.00073;
+/** Latex tubing's, with a hole half as wide as it is. */
+const ELASTIC_DENSITY = 0.0007;
 
 /**
  * How thick a constant force spring's strip is drawn, in millimeters, and how far it goes past what it's on. It's thicker
@@ -67,17 +103,34 @@ export interface RunPart extends Part {
     /** The parts it's around, in the file's order. */
     around: Around[];
     band: Band;
+    /** Only a belt's or chain's: each of `around`, in the run's own plane. */
+    pulleys?: Pulley[];
+    /** Only a chain's with an inline tensioner. */
+    joint?: ChainJoint;
+    /** The rest of where a chain stops and starts again. */
+    breaks?: ChainJoint[];
     /** Of its pitch line, in millimeters. */
     length: number;
     /** Only a constant force spring's. */
     strip?: StripPath;
+    /** Only a cable's with ends. */
+    rope?: Rope;
+}
+
+/** A cable that goes from one end to the other, so its straight parts grow and shrink as its pulleys move. */
+export interface Rope {
+    path: RopePath;
+    /** Where it goes around each of what it's around, in that part's own axes. */
+    inParts: Frame[];
+    /** All of it, exactly, for frames of its wheels. In the axes they're in. */
+    shapeAt: (wheels: readonly Frame[]) => Model;
 }
 
 /** Where a pulley's belt goes, in the assembly's axes. */
-export function middleOfPulley(
-    { part: { model }, layer }: Around,
-    at: Frame
-): Frame {
+export function middleOfPulley({ part, layer }: Around, at: Frame): Frame {
+    const { model } = part;
+    const axis = ownAxisOf(part);
+    if (axis && !layer) return within(at, axis);
     const named = layer && model.connectors.get(layer)?.[0];
     if (named) return within(at, named);
     const main = model.connectors.get("main")?.[0];
@@ -99,6 +152,9 @@ function printedPulley({ part: { entry }, layer }: Around) {
 function sizeOf(around: Around): BeltSize | undefined {
     const printed = printedPulley(around);
     if (printed) return printed.belt;
+    const { part } = around;
+    const own = actsAs(part, "pulley")?.belt ?? actsAs(part, "sprocket")?.chain;
+    if (own) return own;
     const { belt, beltType, chain } = around.part.model.choices ?? {};
     return SIZES[belt ?? beltType ?? chain ?? ""];
 }
@@ -110,8 +166,23 @@ function beltWidthOf(around: Around): number {
     if (printed) {
         return (printed.beltWidth ?? 0) * MM_IN[entry.units] || RT25_WIDTH;
     }
+    const acts = actsAs(around.part, "pulley");
+    if (acts?.beltWidth) return acts.beltWidth * MM_IN[entry.units];
     const wide = model.choices?.beltWidth ?? model.choices?.width;
     return BELT_WIDTHS[wide ?? ""] ?? 15;
+}
+
+/** How many teeth a pulley or sprocket has. None for an idler. */
+export function teethOf(around: Around): number | undefined {
+    const { part } = around;
+    const own = actsAs(part, "pulley") ?? actsAs(part, "sprocket");
+    if (own) return own.teeth;
+    const { choices, name } = part.model;
+    const teeth = printedPulley(around)?.teeth ?? choices?.teeth;
+    // One sold with a single count has no choice of it, only its name
+    const said = teeth ?? (choices?.chain && /^\d+t /.exec(name)?.[0]);
+    const [, count] = /^T?(\d+)/.exec(`${said ?? ""}`) ?? [];
+    return count ? Number(count) : undefined;
 }
 
 function radiusOf(
@@ -119,15 +190,13 @@ function radiusOf(
     band: Band,
     size: BeltSize
 ): number | undefined {
-    const { model, entry } = around.part;
-    const teeth = printedPulley(around)?.teeth ?? model.choices?.teeth;
-    const [, count] = /^T?(\d+)/.exec(`${teeth ?? ""}`) ?? [];
+    const count = teethOf(around);
     if (count) {
         return size.startsWith("#")
-            ? band.pitch / 2 / Math.sin(Math.PI / Number(count))
-            : (Number(count) * band.pitch) / (2 * Math.PI);
+            ? band.pitch / 2 / Math.sin(Math.PI / count)
+            : (count * band.pitch) / (2 * Math.PI);
     }
-    const { entry: made, units } = entry;
+    const { entry: made, units } = around.part.entry;
     if (!("shape" in made) || made.shape !== "cylinder") return undefined;
     return (made.diameter / 2) * MM_IN[units] + band.inside;
 }
@@ -170,9 +239,21 @@ export function runParts(
                     build
                 );
             }
-            if (run.type === "cable") {
-                return cablePart(
+            if (run.type === "belt" && run.ends) {
+                return openBeltPart(
                     { id, folder, run, units },
+                    around,
+                    frameOf,
+                    operations,
+                    build
+                );
+            }
+            if (run.type === "cable" || run.type === "elastic") {
+                // An elastic has two ends, as a rope can
+                const rope: Run =
+                    run.type === "elastic" ? { ...run, ends: true } : run;
+                return cablePart(
+                    { id, folder, run: rope, units },
                     around,
                     frameOf,
                     operations,
@@ -207,18 +288,25 @@ export function runParts(
                       frameOf
                   )
                 : undefined;
+            const breaks = breaksOf(
+                assembly,
+                { id, folder, run },
+                { at, pulleys, band },
+                frameOf
+            );
+            const joints = [...(joint ? [joint] : []), ...breaks];
             const key = JSON.stringify([
                 size,
                 width,
                 steady(pulleys),
-                ...(joint ? [steadyJoint(joint)] : [])
+                ...joints.map(steadyJoint)
             ]);
             const made = build(
                 key,
                 isChain
                     ? { color: "#8c9199" }
                     : { material: "rubber", color: "#212124" },
-                () => operations.belt(pulleys, band, width, joint)
+                () => operations.belt(pulleys, band, width, joints)
             );
             const needed = operations.beltLength(pulleys);
             const count = run.teeth ?? Math.round(needed / band.pitch);
@@ -253,6 +341,9 @@ export function runParts(
                     run,
                     around,
                     band,
+                    pulleys,
+                    joint,
+                    breaks,
                     length: needed
                 }
             ];
@@ -313,6 +404,32 @@ function jointOf(
     return from && to && { from, to, pin: radius, tab };
 }
 
+/** Where a chain stops at each pair of connectors its file names. */
+function breaksOf(
+    assembly: Pick<Assembly, "parts">,
+    { id, folder, run }: { id: string; folder: string; run: Run },
+    { at, pulleys, band }: { at: Frame; pulleys: Pulley[]; band: Band },
+    frameOf: (part: Part) => Frame
+): ChainJoint[] {
+    return (run.breaks ?? []).map((pair) => {
+        const [from, to] = pair.map((name) => {
+            const [each] = aroundNamed(assembly, folder + name);
+            const { origin } = middleOfPulley(each, frameOf(each.part));
+            const away = sub(origin, at.origin);
+            const on = onStrand(
+                pulleys,
+                [dot(away, at.x), dot(away, at.y)],
+                2 * band.inside
+            );
+            if (on) return on;
+            throw new PartsError(
+                `${id} doesn't go past ${folder}${name}, where it breaks`
+            );
+        });
+        return { from, to, pin: PIN * band.pitch, tab: TAB * band.pitch };
+    });
+}
+
 /** The nearest point on a chain's pitch line between two sprockets, if one is within `most`. */
 function onStrand(
     pulleys: readonly Pulley[],
@@ -366,12 +483,92 @@ function cablePart(
     operations: Operations,
     build: Build
 ): RunPart[] {
+    const isElastic = run.type === "elastic";
     if (run.diameter === undefined) {
-        throw new PartsError(`${id} is a cable, so it needs a diameter`);
+        throw new PartsError(
+            `${id} is ${isElastic ? "an elastic" : "a cable"}, so it needs a diameter`
+        );
     }
     const diameter = run.diameter * MM_IN[units];
     const half = diameter / 2;
-    const band: Band = { pitch: diameter, inside: half, outside: half };
+    const rest = (run.restLength ?? 0) * MM_IN[units];
+    return strandPart(
+        { id, folder, run, units },
+        around,
+        frameOf,
+        operations,
+        build,
+        {
+            diameter,
+            band: { pitch: diameter, inside: half, outside: half },
+            looks: { color: isElastic ? "#c98f4e" : "#f2f2ee" },
+            name: (needed) =>
+                isElastic
+                    ? `Elastic, ${length(diameter, units)} across, ${length(rest, units)} long at rest`
+                    : `Cable, ${length(diameter, units)} across, ${length(needed, units)} long`,
+            grams: (needed) =>
+                Math.PI *
+                half ** 2 *
+                (isElastic ? rest * ELASTIC_DENSITY : needed * ROPE_DENSITY)
+        }
+    );
+}
+
+/** A belt cut to length, whose ends are clamped to what it moves. */
+function openBeltPart(
+    {
+        id,
+        folder,
+        run,
+        units
+    }: Pick<Entry, "id" | "folder" | "units"> & { run: Run },
+    around: Around[],
+    frameOf: (part: Part) => Frame,
+    operations: Operations,
+    build: Build
+): RunPart[] {
+    const size = run.size ?? around.map(sizeOf).find(Boolean);
+    if (size === undefined || size.startsWith("#")) {
+        throw new PartsError(
+            `${id} needs a size, such as 5mm HTD, since its pulleys don't say`
+        );
+    }
+    const band = operations.band(size);
+    const thick = band.inside + band.outside;
+    const width = run.width
+        ? run.width * MM_IN[units]
+        : Math.min(...around.map(beltWidthOf));
+    return strandPart(
+        { id, folder, run, units },
+        around,
+        frameOf,
+        operations,
+        build,
+        {
+            diameter: thick,
+            width,
+            band,
+            looks: { material: "rubber", color: "#212124" },
+            name: (needed) =>
+                `${size} belt, ${Number(width.toFixed(2))} mm wide, ${length(needed, units)} long`
+        }
+    );
+}
+
+function strandPart(
+    {
+        id,
+        folder,
+        run,
+        units
+    }: Pick<Entry, "id" | "folder" | "units"> & { run: Run },
+    around: Around[],
+    frameOf: (part: Part) => Frame,
+    operations: Operations,
+    build: Build,
+    { diameter, width, band, looks, name, grams }: Strand
+): RunPart[] {
+    const isElastic = run.type === "elastic";
     const at = frameOfRun(around, ({ part }) => frameOf(part));
     const { radius } = run;
     if (Array.isArray(radius) && radius.length !== around.length) {
@@ -379,12 +576,18 @@ function cablePart(
             `${id} goes around ${around.length} parts, but has ${radius.length} radiuses`
         );
     }
-    const pulleys = pulleysIn(at, around, frameOf, ({ part: { entry } }, i) => {
+    const pulleys = pulleysIn(at, around, frameOf, (each, i) => {
+        const { entry } = each.part;
         const given = Array.isArray(radius) ? radius[i] : radius;
         if (given !== undefined) return given * MM_IN[units];
+        if (width !== undefined)
+            return radiusOf(each, band, run.size ?? sizeOf(each) ?? "5mm HTD");
+        // It's hooked on at each end, not wound around
+        const isEnd = i === 0 || i === around.length - 1;
+        if (isElastic && (isEnd || around[i].layer)) return 0;
         const { entry: made } = entry;
         if (!("shape" in made) || made.shape !== "cylinder") return undefined;
-        return (made.diameter / 2) * MM_IN[entry.units] + half;
+        return (made.diameter / 2) * MM_IN[entry.units] + band.inside;
     });
     if (around.length < 2) return [];
     if (pulleys.length < around.length) {
@@ -392,32 +595,54 @@ function cablePart(
             `${id} needs a radius: how far its middle is from its pulleys' axes`
         );
     }
-    const key = JSON.stringify([
-        run.ends ? "cable end" : "cable",
-        diameter,
-        steady(pulleys)
-    ]);
-    const made = build(key, { color: "#f2f2ee" }, () =>
-        run.ends
-            ? operations.cableEnd(pulleys, diameter)
+    const wheels = around.map((each) =>
+        middleOfPulley(each, frameOf(each.part))
+    );
+    if (run.ends) lineUp(around, wheels);
+    const radii = pulleys.map((pulley) => pulley.radius);
+    if (run.ways && run.ways.length !== around.length) {
+        throw new PartsError(
+            `${id} goes around ${around.length} parts, but has ${run.ways.length} ways`
+        );
+    }
+    const path =
+        run.ends &&
+        ropePath(
+            wheels,
+            radii,
+            diameter,
+            run.ways?.map((way) =>
+                way === "shortest" ? undefined : way === "clockwise" ? -1 : 1
+            )
+        );
+    const key = JSON.stringify(
+        path
+            ? ["rope", diameter, width, looks.color]
+            : ["cable", diameter, steady(pulleys)]
+    );
+    const made = build(key, looks, () =>
+        path
+            ? width === undefined
+                ? operations.ropePiece(diameter)
+                : operations.strip(1, width, diameter)
             : operations.cable(pulleys, diameter)
     );
-    const needed = run.ends
-        ? endLength(pulleys)
+    const needed = path
+        ? layRope(wheels, path.wheels).length
         : operations.beltLength(pulleys);
+    // A piece is 1 mm long
+    const whole = grams ? grams(needed) : (made.massGrams ?? 0) * needed;
     const model: Model = {
-        ...made,
+        ...(path ? withoutEdges(made) : made),
         key,
-        name:
-            run.buy?.name ??
-            `Cable, ${length(diameter, units)} across, ${length(needed, units)} long`,
+        name: run.buy?.name ?? name(needed),
         vendor: run.buy?.vendor,
         partNumber: run.buy?.partNumber,
         url: run.buy?.url,
         isStandIn: false,
         connectors: new Map(),
         taps: [],
-        massGrams: Math.PI * half ** 2 * needed * ROPE_DENSITY
+        massGrams: path ? whole / piecesOf(path) : whole
     };
     const entry: Entry = {
         id,
@@ -427,27 +652,54 @@ function cablePart(
         model,
         connectors: model.connectors
     };
-    return [{ id, entry, model, run, around, band, length: needed }];
+    const rope: Rope | undefined = path && {
+        path,
+        inParts: wheels.map((at, i) =>
+            within(inverse(frameOf(around[i].part)), at)
+        ),
+        shapeAt: (frames) => {
+            const lay = layRope(frames, path.wheels);
+            const laid = JSON.stringify([
+                "rope",
+                diameter,
+                width,
+                looks.color,
+                lay
+            ]);
+            return {
+                ...model,
+                ...build(laid, looks, () =>
+                    operations.rope(lay, diameter, width)
+                ),
+                key: laid,
+                massGrams: whole
+            };
+        }
+    };
+    return [{ id, entry, model, run, around, band, length: needed, rope }];
+}
+/** Moves each end's wheel with no point named on it along its axis, as a rope winds onto a spool wherever it comes to it. */
+function lineUp(around: readonly Around[], wheels: Frame[]): void {
+    around.forEach(({ part: { entry }, layer }, i) => {
+        if (layer || !isCylinder(entry)) return;
+        const at = wheels[i];
+        const beside = wheels[i ? i - 1 : 1];
+        const along = dot(sub(beside.origin, at.origin), at.z);
+        wheels[i] = { ...at, origin: add(at.origin, scale(at.z, along)) };
+    });
 }
 
-/** How much cable an end takes: a quarter turn on each wheel, the way between them, and once around the last. */
-function endLength(pulleys: readonly Pulley[]): number {
-    const points = pulleys.map(({ center, height = 0 }) => [...center, height]);
-    const between = points
-        .slice(1)
-        .reduce(
-            (sum, point, i) =>
-                sum + Math.hypot(...point.map((v, j) => v - points[i][j])),
-            0
-        );
-    const turns = pulleys
-        .slice(0, -1)
-        .reduce((sum, { radius }) => sum + radius, 0);
-    return (
-        (Math.PI / 2) * turns +
-        between +
-        2 * Math.PI * pulleys[pulleys.length - 1].radius
-    );
+/** Its ends' edges would mark every piece of a rope. */
+function withoutEdges(made: Pick<Model, "geometry" | "drawn" | "massGrams">) {
+    const { geometry, drawn } = made;
+    return {
+        ...made,
+        geometry: { ...geometry, holes: [], shanks: [] },
+        drawn: drawn && {
+            mesh: { ...drawn.mesh, edges: [] },
+            page: { ...drawn.page, edges: "" }
+        }
+    };
 }
 
 /** The strip of a constant force spring, as long as where its end is makes it. Its coil is a part, and has its weight. */
@@ -548,20 +800,168 @@ export function checkTensioners(
     }
 }
 
+/**
+ * How many teeth of a loaded pulley a belt should be on. Gates asks for 6, and takes a fifth off what it carries for each
+ * fewer, but a 12 tooth one on a motor never has more than 5.
+ */
+export const LEAST_TEETH = 5;
+/** The least of its small sprocket a chain has to go around, in degrees, as Tsubaki asks. */
+export const LEAST_WRAP = 120;
+
+/** How far a belt goes around the smaller of two pulleys, in degrees. */
+export function wrapOn(least: number, most: number, apart: number): number {
+    const lean = Math.asin(Math.min(1, (most - least) / apart));
+    return 180 - (2 * lean * 180) / Math.PI;
+}
+
+/** Two pulleys or sprockets, the smaller first, by where the middle of their belt or chain is, in millimeters. */
+export interface Loop {
+    radii: [number, number];
+    /** How much of a belt or chain a whole turn takes: a chain's links go straight between its pins, so it's less. */
+    turns: [number, number];
+}
+
+export function loopOf(
+    teeth: [number, number],
+    pitch: number,
+    isChain: boolean
+): Loop {
+    const [a, b] = teeth;
+    const radius = (count: number) =>
+        isChain
+            ? pitch / 2 / Math.sin(Math.PI / count)
+            : (count * pitch) / (2 * Math.PI);
+    return { radii: [radius(a), radius(b)], turns: [a * pitch, b * pitch] };
+}
+
+/** How long a belt or chain is, tight around two this far apart. */
+export function loopLength({ radii, turns }: Loop, apart: number): number {
+    const [least, most] = radii;
+    const share = wrapOn(least, most, apart) / 360;
+    const straight = Math.sqrt(apart ** 2 - (most - least) ** 2);
+    return 2 * straight + turns[0] * share + turns[1] * (1 - share);
+}
+
+/** How many teeth or links a run's spacing suits, which isn't whole where nothing takes up the rest. */
+export function pitchesIn({ run, around, pulleys, band, length }: RunPart) {
+    const teeth = around.map(teethOf);
+    const [one, other] = teeth;
+    if (run.type !== "chain" || teeth.length !== 2 || !one || !other) {
+        return length / band.pitch;
+    }
+    const [{ center: a }, { center: b }] = pulleys!;
+    const pair: [number, number] = [Math.min(one, other), Math.max(one, other)];
+    const apart = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return loopLength(loopOf(pair, band.pitch, true), apart) / band.pitch;
+}
+
+/** Belts and chains that are on too few of a small pulley's teeth, so they skip under load. */
+export function checkWrap(assembly: Assembly, findings: Finding[]): void {
+    for (const { id, entry, run, around, pulleys } of assembly.runs) {
+        // Around more, which way it bends at each isn't known
+        if (pulleys?.length !== 2 || !around.every(teethOf)) continue;
+        // One that presses on it puts it further around
+        const isPressed =
+            run.tensioner !== undefined &&
+            !partsNamed(assembly, entry.folder + run.tensioner).some((part) =>
+                part.model.part?.startsWith("tensioners/")
+            );
+        if (isPressed) continue;
+        const [small, big] =
+            pulleys[0].radius <= pulleys[1].radius ? [0, 1] : [1, 0];
+        const [from, to] = [pulleys[small], pulleys[big]];
+        const apart = Math.hypot(
+            to.center[0] - from.center[0],
+            to.center[1] - from.center[1]
+        );
+        const wrap = wrapOn(from.radius, to.radius, apart);
+        const teeth = Math.floor((teethOf(around[small])! * wrap) / 360);
+        const isChain = run.type === "chain";
+        if (isChain ? wrap >= LEAST_WRAP - 0.5 : teeth >= LEAST_TEETH) continue;
+        const own = around[small].part.id;
+        findings.push({
+            check: "run-wrap",
+            severity: "consideration",
+            parts: [id, own],
+            message: `${labelOf(id)} is on only ${teeth} ${teeth === 1 ? "tooth" : "teeth"} of ${labelOf(own)}.`,
+            fix: isChain
+                ? `Consider moving them further apart, a smaller reduction, or an idler that pushes the chain further around. It goes ${Math.round(wrap)}° around, and ${LEAST_WRAP}° or more keeps it from skipping.`
+                : `Consider a larger pulley there, or moving them further apart. A belt on fewer than ${LEAST_TEETH} teeth skips more easily.`
+        });
+    }
+}
+
 /** How far a belt can be from its pulleys' spacing, along its length, in millimeters: what a press on it takes up. */
 const STRETCH = 0.8;
 /** How far out of line pulleys can be, in millimeters: 1/16 in. */
 const OUT_OF_LINE = 1.6;
 
-/** How far a cable is past either end of a spool, which it can wind onto anywhere along. */
+/** How far a cable is past either end of a plain spool, which it can wind onto anywhere along. */
 function pastSpool(
-    { model }: Part,
+    { part: { model, entry }, layer }: Around,
     { origin }: Pick<Frame, "origin">,
     at: Frame
 ): number {
+    if (layer || !isCylinder(entry)) return 0;
     const along = dot(sub(origin, at.origin), at.z);
     const [low, high] = model.geometry.bounds.map(([, , z]) => z);
     return Math.max(0, low - along, along - high);
+}
+
+function isCylinder({ entry }: Entry): boolean {
+    return "shape" in entry && entry.shape === "cylinder";
+}
+
+/** How much a rope's length can change as its robot moves, in millimeters: what it stretches. Assumed. */
+const ROPE_STRETCH = 6;
+
+/** Ropes that would have to get longer or shorter for what they're on to move, as they aren't wound on a spool that turns. */
+export function checkRopes(assembly: Assembly, findings: Finding[]): void {
+    const { runs, parts, places, poses, positionIn, motion, file } = assembly;
+    const say = (value: number) => length(value, file.units);
+    for (const { id, entry, run, around, rope } of runs) {
+        const place =
+            places[
+                parts.findIndex((part) => part.id === id && "around" in part)
+            ];
+        if (!rope || !("rope" in place) || run.type === "elastic") continue;
+        const held = place.rope;
+        const isWound = [held[0], held.at(-1)!].some(
+            ({ joint }) =>
+                joint !== undefined &&
+                motion.movers[motion.joints[joint].mover].type === "turn"
+        );
+        if (isWound) continue;
+        const clamps = around.flatMap(({ part }, i) =>
+            run.fixedTo?.some((each) => part.id === entry.folder + each)
+                ? [i]
+                : []
+        );
+        const lengthsIn = (pose: string) => {
+            const position = positionIn(pose);
+            const frames = held.map((each) => framesOf(each, position)[0]);
+            return lengthsBetween(layRope(frames, rope.path.wheels), clamps);
+        };
+        const atStart = lengthsIn("start");
+        const changes = poses.flatMap((pose) =>
+            lengthsIn(pose).map((now, i) => ({ pose, by: now - atStart[i] }))
+        );
+        const { pose, by } = changes.reduce((a, b) =>
+            Math.abs(b.by) > Math.abs(a.by) ? b : a
+        );
+        if (Math.abs(by) <= ROPE_STRETCH) continue;
+        const what = clamps.length
+            ? `Part of ${labelOf(id)}, between its clamps,`
+            : labelOf(id);
+        findings.push({
+            check: "rope-length",
+            severity: "consideration",
+            parts: [id, ...new Set(around.map(({ part }) => part.id))],
+            message: `${what} would have to get ${say(Math.abs(by))} ${by > 0 ? "longer" : "shorter"} in ${pose}.`,
+            fix: "A rope keeps its length, so what it's on can't move that way. If it winds onto a spool, give the spool a turn in its moves.",
+            pose
+        });
+    }
 }
 
 /** Belts, chains and cables whose pulleys are out of line, or are spaced for a length nobody makes. */
@@ -577,8 +977,8 @@ export function checkRunFit(assembly: Assembly, findings: Finding[]): void {
         const off = others.map(({ origin }, i) =>
             run.ends
                 ? pastSpool(
-                      around[i + 1].part,
-                      around[i + 1].layer ? { origin } : first,
+                      around[i + 1],
+                      first,
                       frames[parts.indexOf(around[i + 1].part)]
                   )
                 : Math.abs(dot(sub(origin, first.origin), first.z))
@@ -600,7 +1000,7 @@ export function checkRunFit(assembly: Assembly, findings: Finding[]): void {
                         : `Slide ${labelOf(around[off.indexOf(most) + 1].part.id)} ${say(most)} along its shaft.`
             });
         }
-        if (run.tensioner || run.type !== "belt") continue;
+        if (run.tensioner || run.ends || run.type !== "belt") continue;
         const count = needed / band.pitch;
         const chosen = run.teeth ?? Math.round(count);
         const short = needed - chosen * band.pitch;

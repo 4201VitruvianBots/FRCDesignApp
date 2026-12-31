@@ -10,11 +10,10 @@ import {
     Text,
     Title
 } from "@mantine/core";
-import { PlusIcon, RobotIcon, SparkleIcon } from "@phosphor-icons/react";
+import { BookOpenIcon, PlusIcon, RobotIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode } from "react";
 import type { DesignSummary } from "@backend/features/aster/contract";
-import { teamLabel } from "@backend/features/teams/contract";
 import {
     PageError,
     PageLoading,
@@ -29,17 +28,20 @@ import {
 } from "../../../lib/style-constants";
 import { m } from "../../../paraglide/messages";
 import { formatMass } from "../../assemblies/format-mass";
-import { useNeedsSignIn } from "../../auth/access-level";
+import { useNeedsIdentity } from "../../auth/access-level";
+import { openCreateTeam } from "../../teams/open-create-team";
 import { useTeamContextQuery } from "../../teams/queries";
+import { ARTICLES_URL } from "../navigation";
 import { openNewRobot } from "../open-modals";
 import { pictureUrl, useDesignsQuery } from "../queries";
+import { robotTeamLabel } from "../record-values";
 import { SignInNotice } from "./sign-in-notice";
 
 const PICTURE_HEIGHT = 200;
 
-/** Your teams' robots, then the examples, then everyone's public ones. Signed out, only the examples. */
+/** Your teams' robots, then the library's and the examples, then everyone's public ones. Signed out, only what comes with the app. */
 export function DesignList(): ReactNode {
-    const needsSignIn = useNeedsSignIn();
+    const needsSignIn = useNeedsIdentity();
     const designsQuery = useDesignsQuery();
     const teamsQuery = useTeamContextQuery();
     if (designsQuery.isPending || (teamsQuery.isPending && !needsSignIn)) {
@@ -50,7 +52,7 @@ export function DesignList(): ReactNode {
             <PageError title={m.asterLoadFailed()} error={designsQuery.error} />
         );
     }
-    const { mine, examples, shared } = designsQuery.data;
+    const { mine, examples, library, shared } = designsQuery.data;
     const teams = teamsQuery.data?.teams ?? [];
     const newRobot = (
         <Button leftSection={<PlusIcon />} onClick={() => openNewRobot(teams)}>
@@ -62,31 +64,50 @@ export function DesignList(): ReactNode {
             <Stack>
                 <Group justify="space-between">
                     <Title order={3}>{m.asterYours()}</Title>
-                    {teams.length > 0 && (
+                    {!needsSignIn && (
                         <Group gap="xs">
-                            <AgentsButton />
+                            <ArticlesButton />
                             {mine.length > 0 && newRobot}
                         </Group>
                     )}
                 </Group>
                 {needsSignIn ? (
                     <SignInNotice title={m.asterSignIn()} />
-                ) : teams.length === 0 ? (
-                    <SectionNotice
-                        icon={<RobotIcon size={IconSize.SECTION} />}
-                        title={m.asterNoTeam()}
-                        description={m.asterNoTeamDescription()}
-                    />
                 ) : mine.length === 0 ? (
                     <SectionNotice
                         icon={<RobotIcon size={IconSize.SECTION} />}
                         title={m.asterNoRobots()}
-                        action={newRobot}
+                        description={
+                            teams.length === 0
+                                ? m.asterNoTeamDescription()
+                                : undefined
+                        }
+                        action={
+                            teams.length === 0 ? (
+                                <Group gap="xs">
+                                    {newRobot}
+                                    <Button
+                                        variant="default"
+                                        onClick={openCreateTeam}
+                                    >
+                                        {m.teamCreate()}
+                                    </Button>
+                                </Group>
+                            ) : (
+                                newRobot
+                            )
+                        }
                     />
                 ) : (
                     <DesignCards designs={mine} isOwn />
                 )}
             </Stack>
+            {library.length > 0 && (
+                <Stack>
+                    <Title order={3}>{m.asterLibraryRobots()}</Title>
+                    <DesignCards designs={library} />
+                </Stack>
+            )}
             {examples.length > 0 && (
                 <Stack>
                     <Title order={3}>{m.asterExamples()}</Title>
@@ -103,30 +124,28 @@ export function DesignList(): ReactNode {
     );
 }
 
-function AgentsButton(): ReactNode {
+function ArticlesButton(): ReactNode {
     const isNarrow = useIsNarrow();
     // Its words would wrap the title beside it
     if (isNarrow) {
         return (
             <ActionIcon
-                title={m.asterAgents()}
+                title={m.asterArticles()}
                 variant="default"
                 size="input-sm"
-                renderRoot={(others) => (
-                    <Link to="/aster/connect" {...others} />
-                )}
+                renderRoot={(others) => <Link to={ARTICLES_URL} {...others} />}
             >
-                <SparkleIcon size={IconSize.CONTROL} />
+                <BookOpenIcon size={IconSize.CONTROL} />
             </ActionIcon>
         );
     }
     return (
         <Button
             variant="default"
-            leftSection={<SparkleIcon />}
-            renderRoot={(others) => <Link to="/aster/connect" {...others} />}
+            leftSection={<BookOpenIcon />}
+            renderRoot={(others) => <Link to={ARTICLES_URL} {...others} />}
         >
-            {m.asterAgents()}
+            {m.asterArticles()}
         </Button>
     );
 }
@@ -159,7 +178,8 @@ interface DesignCardProps {
 
 function DesignCard(props: DesignCardProps): ReactNode {
     const { design, isPublicShown } = props;
-    const { id, name, team, published } = design;
+    const { id, name, team, record, published } = design;
+    const whose = robotTeamLabel(team, record);
     return (
         <Card
             c="inherit"
@@ -185,21 +205,40 @@ function DesignCard(props: DesignCardProps): ReactNode {
                 <Text fw={FontWeight.SEMI_BOLD} size="md" truncate>
                     {name}
                 </Text>
-                {isPublicShown && (
-                    <Badge miw="fit-content">{m.asterPublic()}</Badge>
-                )}
+                <Group gap="xs" wrap="nowrap">
+                    {published?.isImported && (
+                        <Badge color="yellow">{m.asterCleanup()}</Badge>
+                    )}
+                    {isPublicShown && <Badge>{m.asterPublic()}</Badge>}
+                </Group>
             </Group>
-            {team && <Text c={StatusColor.DIMMED}>{teamLabel(team)}</Text>}
-            <Text c={StatusColor.DIMMED}>
-                {published ? factsOf(published) : m.asterNotPublished()}
-            </Text>
+            {whose && <Text c={StatusColor.DIMMED}>{whose}</Text>}
+            {record && (
+                <Text c={StatusColor.DIMMED}>
+                    {m.asterSeasonOf({ season: String(record.season) })}
+                </Text>
+            )}
+            {(published || !record) && (
+                <Text c={StatusColor.DIMMED}>
+                    {published
+                        ? factsOf(published, !!record)
+                        : m.asterNotPublished()}
+                </Text>
+            )}
         </Card>
     );
 }
 
-function factsOf(published: NonNullable<DesignSummary["published"]>): string {
+function factsOf(
+    published: NonNullable<DesignSummary["published"]>,
+    isPast: boolean
+): string {
     const { parts, massGrams, isMassPartial, units } = published;
     const mass = formatMass(massGrams, units);
+    // Too few of an imported robot's parts have a material for a total to mean much
+    if (isMassPartial && isPast) {
+        return m.assemblyViewerPartCount({ count: parts });
+    }
     return m.asterFacts({
         count: parts,
         mass: isMassPartial ? m.assemblyViewerMassAtLeast({ mass }) : mass

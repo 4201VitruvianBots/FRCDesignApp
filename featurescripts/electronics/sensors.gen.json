@@ -1,6 +1,55 @@
 {
   "source": "featurescripts/electronics/sensorTables.ts",
   "studios": {
+    "limelight4": {
+      "name": "Limelight 4",
+      "feature": "libraryElectronicDevice",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "Limelight 4 Camera",
+          "vendor": "AndyMark",
+          "partNumber": "am-3833_4",
+          "material": "Aluminum - 6061",
+          "mass": 0.2,
+          "url": "https://andymark.com/products/limelight-5"
+        }
+      ]
+    },
+    "limelight3G": {
+      "name": "Limelight 3G",
+      "feature": "libraryElectronicDevice",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "Limelight 3G Camera",
+          "vendor": "Limelight",
+          "material": "Aluminum - 6061",
+          "mass": 0.17,
+          "url": "https://docs.limelightvision.io/docs/docs-limelight/getting-started/limelight-3g"
+        }
+      ]
+    },
+    "limelight3": {
+      "name": "Limelight 3",
+      "feature": "libraryElectronicDevice",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "Limelight 3 Camera",
+          "vendor": "Limelight",
+          "material": "Nylon 6/6",
+          "mass": 0.12,
+          "url": "https://docs.limelightvision.io/docs/docs-limelight/getting-started/limelight-3"
+        }
+      ]
+    },
     "canRange": {
       "name": "CANrange",
       "feature": "libraryElectronicDevice",
@@ -12,7 +61,7 @@
           "name": "CANrange Distance Sensor",
           "vendor": "WCP",
           "partNumber": "WCP-1699",
-          "material": "ABS",
+          "material": "Polycarbonate",
           "mass": 0.01701,
           "url": "https://wcproducts.com/products/wcp-1699"
         }
@@ -154,6 +203,74 @@
         }
       ]
     },
+    "wcpThroughBoreEncoder": {
+      "name": "WCP ThroughBore",
+      "feature": "libraryElectronicDevice",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "WCP ThroughBore Powered by CANcoder (1/2\" Hex)",
+          "vendor": "WCP",
+          "partNumber": "WCP-1655",
+          "material": "ABS",
+          "mass": 0.0265,
+          "url": "https://wcproducts.com/products/wcp-1655"
+        }
+      ]
+    },
+    "canCoder": {
+      "name": "CANcoder",
+      "feature": "libraryElectronicDevice",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "CANcoder Magnetic Encoder",
+          "vendor": "WCP",
+          "partNumber": "WCP-1484",
+          "material": "ABS",
+          "mass": 0.031751465900000005,
+          "url": "https://wcproducts.com/products/wcp-1484"
+        }
+      ]
+    },
+    "magneticLimitSwitch": {
+      "name": "Magnetic Limit Switch",
+      "feature": "libraryElectronicDevice",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "Magnetic Limit Switch",
+          "vendor": "REV",
+          "partNumber": "REV-31-1462",
+          "material": "ABS",
+          "mass": 0.007,
+          "url": "https://www.revrobotics.com/rev-31-1462/"
+        }
+      ]
+    },
+    "limitSwitchMagnet": {
+      "name": "Limit Switch Magnet",
+      "feature": "libraryElectronicDevice",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "Magnetic Limit Switch Magnet",
+          "vendor": "REV",
+          "partNumber": "REV-31-1462",
+          "material": "ABS",
+          "mass": 0.0014,
+          "url": "https://www.revrobotics.com/rev-31-1462/"
+        }
+      ]
+    },
     "breakBeamEmitter5": {
       "name": "5mm Break Beam Emitter",
       "feature": "libraryElectronicDevice",
@@ -238,6 +355,91 @@
           "url": "https://wcproducts.com/products/wcp-1521"
         }
       ]
+    },
+    "encoderMagnetLong": {
+      "name": "Encoder Magnet 1/4 x 1/2 in",
+      "feature": "libraryElectronicDevice",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "Encoder Magnet (1/4 in OD x 1/2 in)",
+          "vendor": "WCP",
+          "partNumber": "WCP-0156",
+          "material": "Neodymium magnet",
+          "mass": 0.003,
+          "url": "https://wcproducts.com/products/wcp-0156"
+        }
+      ]
+    },
+    "encoderMagnetFlat": {
+      "name": "Encoder Magnet 6 x 2.5 mm",
+      "feature": "libraryElectronicDevice",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "Encoder Magnet (6 mm OD x 2.5 mm)",
+          "vendor": "WCP",
+          "partNumber": "WCP-0035",
+          "material": "Neodymium magnet",
+          "mass": 0.00053,
+          "url": "https://wcproducts.com/products/wcp-0035"
+        }
+      ]
+    },
+    "encoderMagnetRing": {
+      "name": "Encoder Ring Magnet",
+      "feature": "libraryElectronicDevice",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "Encoder Ring Magnet (1/2 in OD x 1/8 in ID)",
+          "vendor": "WCP",
+          "partNumber": "WCP-0030",
+          "material": "Neodymium magnet",
+          "mass": 0.0045,
+          "url": "https://wcproducts.com/products/wcp-0030"
+        }
+      ]
+    },
+    "usbCamera38": {
+      "name": "USB Camera (38 mm)",
+      "feature": "libraryElectronicDevice",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "OV9281 USB Camera (38 mm Square)",
+          "vendor": "Arducam",
+          "partNumber": "B0332",
+          "material": "FR-4",
+          "mass": 0.02,
+          "url": "https://www.arducam.com/product/arducam-100fps-global-shutter-usb-camera-board-1mp-720p-ov9281-uvc-webcam-module-with-low-distortion-m12-lens-without-microphones-for-computer-laptop-android-device-and-raspberry-pi/"
+        }
+      ]
+    },
+    "thriftyCam": {
+      "name": "ThriftyCam",
+      "feature": "libraryElectronicDevice",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "ThriftyCam (80 Degree Lens)",
+          "vendor": "ThriftyBot",
+          "partNumber": "TTB-0241",
+          "material": "Aluminum - 6061",
+          "mass": 0.058059823360000005,
+          "url": "https://www.thethriftybot.com/products/thriftycam"
+        }
+      ]
     }
   },
   "vendors": [
@@ -270,11 +472,189 @@
       "name": "Playing With Fusion"
     },
     {
+      "id": "CZH_LABS",
+      "name": "CZH-LABS"
+    },
+    {
+      "id": "CTRE",
+      "name": "CTRE"
+    },
+    {
+      "id": "LIMELIGHT",
+      "name": "Limelight"
+    },
+    {
+      "id": "SWYFT",
+      "name": "Swyft"
+    },
+    {
+      "id": "ARDUCAM",
+      "name": "Arducam"
+    },
+    {
+      "id": "THRIFTYBOT",
+      "name": "ThriftyBot"
+    },
+    {
+      "id": "REDUX",
+      "name": "Redux"
+    },
+    {
+      "id": "ORANGE_PI",
+      "name": "Orange Pi"
+    },
+    {
+      "id": "BRAINBOXES",
+      "name": "Brainboxes"
+    },
+    {
+      "id": "TP_LINK",
+      "name": "TP-Link"
+    },
+    {
       "id": "FERRULES_DIRECT",
       "name": "Ferrules Direct"
     }
   ],
   "electronics": [
+    {
+      "device": "LIMELIGHT_4",
+      "studio": "limelight4",
+      "vendor": "ANDYMARK",
+      "partNumber": "am-3833_4",
+      "role": null,
+      "terminals": [
+        {
+          "id": "positive",
+          "name": "Power +"
+        },
+        {
+          "id": "negative",
+          "name": "Power -"
+        }
+      ],
+      "wireRoom": [
+        {
+          "name": "power",
+          "from": [
+            40.1,
+            6,
+            9
+          ],
+          "to": [
+            78.2,
+            16,
+            19
+          ]
+        },
+        {
+          "name": "Ethernet",
+          "from": [
+            13,
+            -62.2,
+            9
+          ],
+          "to": [
+            30,
+            -24.1,
+            24
+          ]
+        }
+      ],
+      "beam": null
+    },
+    {
+      "device": "LIMELIGHT_3G",
+      "studio": "limelight3G",
+      "vendor": "LIMELIGHT",
+      "partNumber": null,
+      "role": null,
+      "terminals": [
+        {
+          "id": "positive",
+          "name": "Power +"
+        },
+        {
+          "id": "negative",
+          "name": "Power -"
+        }
+      ],
+      "wireRoom": [
+        {
+          "name": "power",
+          "from": [
+            40.1,
+            6,
+            9
+          ],
+          "to": [
+            78.2,
+            16,
+            19
+          ]
+        },
+        {
+          "name": "Ethernet",
+          "from": [
+            13,
+            -62.7,
+            9
+          ],
+          "to": [
+            30,
+            -24.6,
+            24
+          ]
+        }
+      ],
+      "beam": null
+    },
+    {
+      "device": "LIMELIGHT_3",
+      "studio": "limelight3",
+      "vendor": "LIMELIGHT",
+      "partNumber": null,
+      "role": null,
+      "terminals": [
+        {
+          "id": "positive",
+          "name": "Power +"
+        },
+        {
+          "id": "negative",
+          "name": "Power -"
+        }
+      ],
+      "wireRoom": [
+        {
+          "name": "power",
+          "from": [
+            40.3,
+            6,
+            9
+          ],
+          "to": [
+            78.4,
+            16,
+            19
+          ]
+        },
+        {
+          "name": "Ethernet",
+          "from": [
+            13,
+            -62.7,
+            9
+          ],
+          "to": [
+            30,
+            -24.6,
+            24
+          ]
+        }
+      ],
+      "beam": null
+    },
     {
       "device": "CANRANGE",
       "studio": "canRange",
@@ -292,7 +672,7 @@
         "from": [
           0,
           0,
-          18.034
+          16.634
         ],
         "along": [
           0,
@@ -517,6 +897,61 @@
       "beam": null
     },
     {
+      "device": "WCP_THROUGH_BORE_ENCODER",
+      "studio": "wcpThroughBoreEncoder",
+      "vendor": "WCP",
+      "partNumber": "WCP-1655",
+      "role": null,
+      "terminals": [
+        {
+          "id": "wires",
+          "name": "Power, and CAN in and out"
+        }
+      ],
+      "wireRoom": null,
+      "beam": null
+    },
+    {
+      "device": "CANCODER",
+      "studio": "canCoder",
+      "vendor": "WCP",
+      "partNumber": "WCP-1484",
+      "role": null,
+      "terminals": [
+        {
+          "id": "wires",
+          "name": "Power, and CAN in and out"
+        }
+      ],
+      "wireRoom": null,
+      "beam": null
+    },
+    {
+      "device": "MAGNETIC_LIMIT_SWITCH",
+      "studio": "magneticLimitSwitch",
+      "vendor": "REV",
+      "partNumber": "REV-31-1462",
+      "role": null,
+      "terminals": [
+        {
+          "id": "plug",
+          "name": "Power, ground and signal"
+        }
+      ],
+      "wireRoom": null,
+      "beam": null
+    },
+    {
+      "device": "LIMIT_SWITCH_MAGNET",
+      "studio": "limitSwitchMagnet",
+      "vendor": "REV",
+      "partNumber": "REV-31-1462",
+      "role": null,
+      "terminals": null,
+      "wireRoom": null,
+      "beam": null
+    },
+    {
       "device": "BREAK_BEAM_EMITTER_5",
       "studio": "breakBeamEmitter5",
       "vendor": "ADAFRUIT",
@@ -642,6 +1077,66 @@
         {
           "id": "wires",
           "name": "Power, and CAN in and out"
+        }
+      ],
+      "wireRoom": null,
+      "beam": null
+    },
+    {
+      "device": "ENCODER_MAGNET_LONG",
+      "studio": "encoderMagnetLong",
+      "vendor": "WCP",
+      "partNumber": "WCP-0156",
+      "role": null,
+      "terminals": null,
+      "wireRoom": null,
+      "beam": null
+    },
+    {
+      "device": "ENCODER_MAGNET_FLAT",
+      "studio": "encoderMagnetFlat",
+      "vendor": "WCP",
+      "partNumber": "WCP-0035",
+      "role": null,
+      "terminals": null,
+      "wireRoom": null,
+      "beam": null
+    },
+    {
+      "device": "ENCODER_MAGNET_RING",
+      "studio": "encoderMagnetRing",
+      "vendor": "WCP",
+      "partNumber": "WCP-0030",
+      "role": null,
+      "terminals": null,
+      "wireRoom": null,
+      "beam": null
+    },
+    {
+      "device": "USB_CAMERA_38",
+      "studio": "usbCamera38",
+      "vendor": "ARDUCAM",
+      "partNumber": "B0332",
+      "role": null,
+      "terminals": [
+        {
+          "id": "plug",
+          "name": "USB"
+        }
+      ],
+      "wireRoom": null,
+      "beam": null
+    },
+    {
+      "device": "THRIFTY_CAM",
+      "studio": "thriftyCam",
+      "vendor": "THRIFTYBOT",
+      "partNumber": "TTB-0241",
+      "role": null,
+      "terminals": [
+        {
+          "id": "usb",
+          "name": "USB-C"
         }
       ],
       "wireRoom": null,

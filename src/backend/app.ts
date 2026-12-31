@@ -33,16 +33,28 @@ import { adminTeamRoutes } from "./features/admin-team/routes";
 import { loadRoutes } from "./features/load/routes";
 import { hintRoutes } from "./features/hints/routes";
 import { feedbackRoutes } from "./features/feedback/routes";
+import { cadRoutes } from "./features/cad/routes";
 import { downloadRoutes } from "./features/download/routes";
 import { renderRoutes } from "./features/generated-parts/render-routes";
 import { releaseRoutes } from "./features/releases/routes";
 import { performanceRoutes } from "./features/performance/routes";
 import { serveAsset } from "./lib/assets";
 import { teamRoutes } from "./features/teams/routes";
+import { teamInviteRoutes } from "./features/teams/invite-routes";
 import { teamFavoriteRoutes } from "./features/teams/favorites";
+import { accountRoutes } from "./features/accounts/routes";
+import { pluginRoutes } from "./features/agents/plugin-routes";
+import {
+    oauthMetadataRoutes,
+    oauthRoutes
+} from "./features/agents/oauth-routes";
 import { agentRoutes } from "./features/agents/routes";
 import { asterAgentRoutes } from "./features/aster/agent-routes";
 import { asterCommentRoutes } from "./features/aster/comment-routes";
+import { asterImportRoutes } from "./features/aster/import-routes";
+import { asterJobRoutes } from "./features/aster/job-routes";
+import { asterMcpRoutes } from "./features/aster/mcp-routes";
+import { asterMethodRoutes } from "./features/aster/method-routes";
 import { asterRoutes } from "./features/aster/routes";
 import { asterUploadRoutes } from "./features/aster/upload-routes";
 import { asterProposalRoutes } from "./features/aster/proposal-routes";
@@ -58,6 +70,7 @@ type FeatureRoutes = ReturnType<typeof getApp>;
 /** Each with the feature its timings and Onshape calls count toward. */
 const apiRoutes: [Feature, FeatureRoutes][] = [
     ["auth", accessRoutes],
+    ["auth", accountRoutes],
     ["entry", appOpenRoutes],
     ["library", libraryRoutes],
     ["library", groupRoutes],
@@ -84,6 +97,7 @@ const apiRoutes: [Feature, FeatureRoutes][] = [
     ["frcshaper", frcShaperRoutes],
     ["edit-parts", editPartsRoutes],
     ["download", downloadRoutes],
+    ["cad", cadRoutes],
     ["generated-parts", renderRoutes],
     ["releases", releaseRoutes],
     ["featurescripts", featureScriptRoutes],
@@ -95,13 +109,20 @@ const apiRoutes: [Feature, FeatureRoutes][] = [
     ["performance", performanceRoutes],
     ["teams", teamRoutes],
     ["teams", teamFavoriteRoutes],
+    ["teams", teamInviteRoutes],
     ["aster", asterRoutes],
     ["aster", asterUploadRoutes],
+    ["aster", asterImportRoutes],
     ["aster", asterCommentRoutes],
     ["aster", asterVersionRoutes],
     ["aster", asterProposalRoutes],
+    ["aster", asterMethodRoutes],
     ["aster", asterAgentRoutes],
-    ["aster", agentRoutes]
+    ["aster", asterJobRoutes],
+    ["aster", asterMcpRoutes],
+    ["aster", agentRoutes],
+    ["aster", oauthRoutes],
+    ["aster", pluginRoutes]
 ];
 
 export function createApp(resolveAuth: AuthResolver) {
@@ -140,6 +161,8 @@ export function createApp(resolveAuth: AuthResolver) {
     app.use("/auth/*", cacheMiddleware());
     mount("/auth", "auth", authRoutes);
     mount("/auth", "auth", previewSignInRoutes);
+
+    mount("/", "aster", oauthMetadataRoutes);
 
     mount("/", "entry", entryRoutes);
 

@@ -115,7 +115,7 @@
             "material": "aluminum",
             "outline": {
                 "wall": 0.3,
-                "links": [["pivot", "sprocket", [0, 0, 2], "tube", "bolts"]]
+                "links": [["pivot", "sprocket", [0, 0, 2.41], "tube", "bolts"]]
             },
             "holes": {
                 "pivot": {
@@ -485,12 +485,6 @@
             "check": "arm-encoder",
             "parts": ["Arm Gearbox/Arm Encoder", "Arm Gearbox/Pivot Pipe"],
             "why": "The arm starts straight up, which says which of the two it is"
-        },
-        {
-            "check": "tool-access",
-            "parts": ["Sprocket Screws", "Arm Gearbox/Front Plate"],
-            "why": "They go in before the arm goes on",
-            "state": "7e510600"
         },
         {
             "check": "screw-hold",

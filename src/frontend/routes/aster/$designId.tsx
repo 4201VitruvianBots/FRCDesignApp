@@ -3,14 +3,17 @@ import { type ReactNode } from "react";
 import { LockIcon } from "@phosphor-icons/react";
 import { ApiErrorKind } from "@backend/lib/api-error";
 import * as z from "zod";
+import { VIEW_IDS } from "../../../../skill/src/assembly/view-ids.ts";
 import {
     PageError,
     PageLoading,
     PageNotice
 } from "../../components/app-notice";
+import { useAgentJobs } from "../../features/aster/agent/agent-jobs";
 import { HostedRobot } from "../../features/aster/components/hosted-robot";
 import { SignInNotice } from "../../features/aster/components/sign-in-notice";
-import { useDesignQuery } from "../../features/aster/queries";
+import { useDesignPushes, useDesignQuery } from "../../features/aster/queries";
+import { useAiChanges } from "../../features/aster/use-ai-changes";
 import { AppError } from "../../lib/errors";
 import { IconSize } from "../../lib/style-constants";
 import { parseSearch } from "../../lib/search-params";
@@ -23,10 +26,16 @@ const RobotSearchType = z.object({
     version: z.int().positive().optional().catch(undefined),
     /** A version to show what's changed since, which only the team can. */
     compare: z.int().positive().optional().catch(undefined),
+    /** The version to stop at, in place of the newest. */
+    to: z.int().positive().optional().catch(undefined),
     /** Whether to show all that a proposal changes. */
     changes: z.literal(true).optional().catch(undefined),
     /** The file of an assembly inside the robot, shown by itself. */
-    assembly: z.string().optional().catch(undefined)
+    assembly: z.string().optional().catch(undefined),
+    /** What to point out in it, with commas between. */
+    parts: z.string().optional().catch(undefined),
+    /** Which of its parts to show, and how. */
+    view: z.enum(VIEW_IDS).optional().catch(undefined)
 });
 
 type RobotSearch = z.infer<typeof RobotSearchType>;
@@ -39,8 +48,13 @@ export const Route = createFileRoute("/aster/$designId")({
 
 function RobotPage(): ReactNode {
     const { designId } = Route.useParams();
-    const { link, version, compare, changes, assembly } = Route.useSearch();
+    const { link, version, compare, to, changes, assembly, parts, view } =
+        Route.useSearch();
     const designQuery = useDesignQuery(designId, link);
+    useDesignPushes(designId);
+    const { canComment = false, isExample } = designQuery.data ?? {};
+    useAiChanges(designId, canComment);
+    useAgentJobs(designId, canComment && !isExample);
     if (designQuery.isPending) {
         return <PageLoading title={m.asterRobotLoading()} />;
     }
@@ -59,20 +73,24 @@ function RobotPage(): ReactNode {
             />
         );
     }
-    if (designQuery.isError) {
+    // One that fails to be read again stays as it was
+    if (!designQuery.data) {
         return (
             <PageError title={m.asterRobotFailed()} error={designQuery.error} />
         );
     }
     return (
         <HostedRobot
-            key={`${designId} ${version} ${compare} ${changes}`}
+            key={`${designId} ${version} ${compare} ${to} ${changes} ${parts}`}
             design={designQuery.data}
             link={link}
             version={version}
             compare={compare}
+            to={to}
             changes={changes}
             assembly={assembly}
+            parts={parts?.split(",")}
+            view={view}
         />
     );
 }

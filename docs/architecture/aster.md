@@ -14,18 +14,31 @@ a robot or a proposal for one a design.
 
 - The server never builds, draws or checks an assembly, or opens a published
   file. The command does all of it on the computer it runs on, and sends the
-  finished scenes, reports and picture, with the files they were made from.
-- Only a member of a team ([teams.md](./teams.md)) adds a robot, and it's the
-  team's. Its creator, while on the team, and the team's admins change it.
+  finished scenes, reports and picture, with the files they were made from. For a
+  robot that's imported on the website, or changed by an agent connected to Aster itself, the browser does it, with
+  the same code. A design file is unzipped only to hand its text to its team's agent.
+- An imported robot says that it needs cleaning up until `imported` is taken out of its
+  file, which only happens in the files, by whoever cleaned it up. Until then the browser's reports say
+  it wasn't checked, and never that nothing was found.
+- An import adds its robot only once it's built, so one that fails leaves none behind.
+- Anyone signed in adds a robot of their own, and a member of a team
+  ([teams.md](./teams.md)) adds one that's the team's. Its creator, while on the team, and the team's admins change it.
 - The example robots come with the app: `npm run build` makes them from the
   repository's own assemblies, listed in `scripts/aster-examples.ts`, and they're
   served as static files. Nobody's account or key is behind one, and nobody
   changes one in Aster. An example's id is in its url, so it's never renamed.
+- **The library robots are examples too**: past robots of other teams, in `robots/`, each with a
+  `robot.json` of its record and proven methods. The plugin, the app and the guides read those
+  from source, so they're there in every environment, signed in or not. Only a robot whose team
+  published its CAD goes in, with a link to where it did.
+- **What we say of a library robot is what its CAD shows.** Each method and mechanism opens the
+  model with the parts it's about picked out. A reason nobody gave is left out.
+- **No check runs on a library robot.** It was played with, and ours can't see how it was meant.
 - A robot is seen by its team, by everyone while it's public, and by whoever has
   its link's token. Its files are asked for by the same rule as its page. One the
   caller can't see is answered as if it didn't exist.
 - An example is seen by anyone, signed in or not, but only seen. Everything else asks for
-  an Onshape sign-in, public robots included. `guards.ts` alone says which, and a robot
+  a sign-in, to Onshape or by email, public robots included. `guards.ts` alone says which, and a robot
   that isn't an example is refused the same whether or not it exists.
 - An upload key publishes to its one robot and does nothing else: it reads
   nothing back, and changes neither name nor sharing. Only its hash is kept.
@@ -36,6 +49,14 @@ a robot or a proposal for one a design.
   one. A robot with too many, or too much in them, is refused a new one.
 - A publish by an agent names the version its files came from, and is refused if a
   newer one was made from other files, so nobody's work is replaced unseen.
+- A new version, or a comment, is told to every open page of its robot by the robot's id
+  alone, and each asks for it as itself, so a push never says more than its viewer can see.
+- What was renamed is kept with the version that renamed it, so restoring an earlier one
+  or merging a proposal moves the links on comments too.
+- An agent's own comment waits for nobody's agent. Only what a person writes does, and not
+  a note they left themselves (`needsReply`, and `getOpenComments` for the server).
+- One agent is on a comment at a time. Another is refused it, and refused a reply to it, until the first answers
+  or `WORKING_MINUTES` pass.
 - A robot's versions, and the files it's designed in, are its team's alone, however
   the robot is shared. Only what's drawn is public, and only the newest.
 - A design file's path stays inside the folder it's pulled to. Both the server and
@@ -56,19 +77,33 @@ a robot or a proposal for one a design.
 - A robot's comments are read and written by its team alone, and by their agents,
   even while it's public or opened by its link. An example's are the owner's and the
   main library's admins', since it has no team, and each environment has its own.
-- Publishing never changes or deletes a comment. One on an assembly or a part
+- Publishing never deletes a comment, and changes only the names it links to, where the
+  same thing is called something else. One on an assembly or a part
   that's gone is still listed. Their pictures are in R2 apart from the robot's
   files, since publishing clears those.
 - A comment is under the name of whoever wrote it, or whose agent did, as Onshape
-  last gave it when they opened the robot's comments. Only its team is sent
+  or their account last gave it when they opened the robot's comments. Only its team is sent
   names: an agent is told only whether a person or an AI wrote it.
+- **What an agent asks of a tab is done only by its own person's**, signed in, with that robot open. Being told that
+  something waits says nothing of what, or whose. A tab publishes for an agent only while a job that asks
+  it to is under way, and only what its person could.
+- One job goes to one tab. A tab that goes quiet loses it to another, and one that stops its tab twice isn't handed
+  out again. One nobody took in ten minutes is dropped, so opening a robot later does nothing unexpected.
+- A check or a part lookup a tab did for an agent is counted by account and team, like any other use of Aster, and
+  never with what was asked, designed or found.
+- An agent publishes only what a tab has built and checked, and a check publishes nothing.
 - An agent's key works on `/api/agent` and, naming a robot, on
   `/api/aster-upload`, and nowhere else. There it does what whoever connected it
-  could, asked again each time, so leaving the team ends it. It never reaches
-  Onshape, and reaches no library's routes.
-- The key is made on the agent's computer. The app is sent only its hash until a
+  could, asked again each time, so leaving the team ends it. It reaches Onshape only to
+  download a library's part, on `/api/agent/step-export`, and only for an admin who allowed it
+  ([download.md](./download.md)). It changes nothing in a library.
+- The key is made on the agent's computer, or for one with nothing installed, in the browser of whoever connects it. The app is sent only its hash until a
   signed-in person connects it, and keeps only that. One unused for
   `AGENT_KEY_DAYS` stops working.
+- Claude and ChatGPT can sign in instead (`agents/oauth.ts`). Only the apps in `OAUTH_CLIENTS` can, each sent back to its own
+  address alone, once a signed-in person allows it. What they're given works on `/api/agent/mcp` and nowhere else, not even where
+  a key does. It's kept only as hashes, and ends when the agent is disconnected. A refresh token that comes back after it was
+  traded signs the agent out.
 - A proposal is a design of its own, whose first version is its robot's newest when it
   was made. It never changes the robot until it's merged, which makes its newest version
   the robot's. One made on an older version is refused until someone publishes it with
@@ -80,7 +115,22 @@ a robot or a proposal for one a design.
 - A proposal's files are among its robot's, so that merging copies none. A file is deleted
   only once no version of the robot or of any of its proposals needs it.
 - Merging a proposal resolves the comment that asked for it, since a person decided.
-- Deleting a robot deletes its proposals, files and comments. Its team can't be deleted before it.
+- A past robot is a robot with a record: the season it played in. Only one with a record has
+  proven methods, and it can have them with nothing published.
+- Only a person adds a method, on the website, one at a time or from a file. Each says what its
+  team would change, as well as why it worked.
+- A robot's record says when another team built it (`builtBy`). Its methods are then read from
+  its CAD, so people and agents are told they're not that team's words. The library's own are the same.
+- Another team's method is seen only while its robot is public and an admin of the main
+  library has approved it as it's written now. Changing it, or its robot's record, asks again.
+  A robot's own team and those admins see it before.
+- An agent is given a team's methods as that team's words, but for those read from CAD, and never one still to be approved,
+  whoever connected it, unless it's their own team's.
+- A picture chosen for a method is drawn again in the browser that sends it, so that where it was
+  taken doesn't go with it.
+- A topic's id is in urls and with every method, so it's never renamed
+  (`skill/src/assembly/topics.ts`).
+- Deleting a robot deletes its proposals, methods, files and comments. Its team can't be deleted before it.
 
 ## Decisions
 
@@ -96,16 +146,38 @@ a robot or a proposal for one a design.
 - **Published by a command.** What builds an assembly is the plugin that wrote it.
   An agent someone connected publishes as them. An upload key needs nobody signed
   in, so a team's CI can publish too.
-- **Agents sign in through the website.** The person is already signed in to
-  Onshape there, and their team is known from it. The command shows a url and a
-  code and ends, rather than waiting, since an agent only sees what a command
-  says once it's done. The url holds the key's hash, so nothing is stored for an
+- **Imports are built in the browser.** A whole robot is over 100 MB of STEP and minutes of work, more than a Worker
+  has, and the plugin's importer already runs wherever brepkit does. `scripts/node-in-browser.ts` gives it the few of Node's modules it uses.
+- **From Onshape by its STEP export, not its API.** One call starts it, a few look whether it's done, and one downloads it,
+  however many parts there are. They're the person's own, so the looks are spaced further and further apart.
+- **An agent with nothing installed works through an open tab.** A whole robot takes minutes and gigabytes to build, which
+  we'd pay for on a server and the person's own computer does for nothing. So we store files and pass jobs on, and nothing is built while
+  no tab is open: the agent is told to ask for one.
+- **A check only measures, and publishing draws.** What's measured takes far less memory, and is kept in the
+  browser for next time. A tab holds only one of the two at once.
+- **Jobs are in D1, and an agent's request waits on them.** A push only says to look, so one that's missed is found when the
+  tab next connects. KV can be a minute behind.
+- **Agents sign in through the website.** The person is already signed in
+  there, and their team is known from it. The command shows a url and a
+  code and ends, since an agent only sees what a command
+  says once it's done. A second one, `login --wait`, ends when the person connects it, so they needn't go back to say so. The url holds the key's hash, so nothing is stored for an
   agent nobody connects.
+- **The apps that can sign in are a fixed list.** Their protocol lets any site describe itself as an app, or register as one.
+  Anybody could then send a student a link that asks for their robots under a familiar name, and we'd have to fetch whatever url it
+  gave. An app whose address changes needs a change here. Any other agent connects with a key.
 - **Aster keeps the design, so a team needs no repository.** Few teams have one, and
   an agent on any teammate's computer can pull the robot and carry on.
 - **Every publish is a version, and naming one is separate.** Nobody has to remember
   to save. Refusing a new version when the space is used, rather than deleting the
   oldest, is so that no design goes without someone deciding it.
+- **Agents publish without asking, and people review after.** A comment shows the version made for
+  it, with what changed and a way to undo it. Waiting for a yes left finished fixes where nobody
+  could see them. A redesign is still a proposal, since undoing one wastes more than it teaches.
+- **What a comment is after says how far an agent goes.** `auto` leaves it to the agent, `change` asks
+  for the fix outright, `proposal` never touches the robot, and `note` asks for nothing.
+- **The command works out what was renamed**, since the server opens no files: only the same shape,
+  in the same place or the only one like it. An agent says the rest.
+- **Someone who was away is told once they're back**, by the newest version their browser has seen.
 - **A late publish is refused, not merged.** Two changes to one mechanism can each
   be right and not fit together, which only building it again finds.
 - **A file no version needs is kept for an hour**, so a publish under way keeps what
@@ -113,9 +185,11 @@ a robot or a proposal for one a design.
 - **Versions are compared where they're shown**, by the browser or the command,
   from the two scenes. A part is the same if what made it is, not its mesh, so a
   new release of the plugin doesn't change every part.
-- **Agents ask, and aren't told.** Each asks for its robots every so often while
-  it listens. Its computer can't be reached from outside, and the answer is one small
-  query.
+- **Agents ask, and are answered once there's something to say.** An agent's computer can't be reached from outside,
+  so it holds a request open, which the same push that updates people's pages ends. An idle one hears nothing.
+  MCP's own events would reach one, but few clients take them yet, and only on a newer version of the protocol than ours.
+- **A comment is taken when an agent starts on it, not when it's told.** One that's told may do nothing, and would
+  keep it from the others. Two agents can share a key, so taking one again has to be asked for.
 - **One file to each assembly inside, not one for the robot.** Opening one reads
   it alone, and publishing sends only those that changed.
 - **Meshes are apart from the assemblies, in packs.** They're nearly all of a robot's
@@ -123,4 +197,14 @@ a robot or a proposal for one a design.
   waiting. Each mesh is in one pack, whose meshes are all drawn by the same
   assemblies, so opening one reads nothing it doesn't draw. The first packs have the
   largest parts.
+- **An agent says which comment it's on**, rather than being taken to be on all it
+  was given, since it answers them one at a time. That ends when it replies, or by itself
+  after `WORKING_MINUTES`, as one that's stopped says nothing.
 - **An opening is counted for the team only from its members**, as any use is.
+- **A past robot needs no model.** Most teams' old robots are CAD in Onshape or elsewhere, and
+  a picture, a reason and a link are what the next team needs. A model published to it later
+  joins what's there.
+- **Methods are kept by topic, and guides name topics, not methods.** What's in the library
+  changes by the day, and the guides ship with the plugin.
+- **Approved by the library's admins.** Students read these as proven, from teams they don't
+  know, so somebody reads each one first.

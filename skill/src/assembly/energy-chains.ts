@@ -1,4 +1,5 @@
-import type { Units } from "./file.ts";
+import { CHAIN_STOCK } from "./energy-chain-stock.ts";
+import type { EnergyChain } from "./file.ts";
 import { dot } from "./frames.ts";
 import type { Assembly, Entry, Model, Part } from "./load.ts";
 import {
@@ -6,18 +7,19 @@ import {
     framesOf,
     type Held,
     lanesOf,
+    lanesOver,
     straightOf
 } from "./motion.ts";
 import { eachFile } from "./names.ts";
 import { PartsError } from "../library.ts";
 import { type Finding, labelOf } from "./report.ts";
-import { MM_IN } from "./shapes.ts";
+import type { RunPart } from "./runs.ts";
+import { piecesOf } from "./rope-path.ts";
+import { type LinkSize, MM_IN } from "./shapes.ts";
 import { length, PARALLEL } from "./world.ts";
 
 const LB = 453.59237;
-/** How much of its pitch a link takes up, so that they show apart. */
-const LINK = 0.94;
-/** A link's walls, beside its height. */
+/** A link's walls, beside its height, where a file doesn't name one that's sold. */
 const WALL = 0.13;
 /** How far its ends can be from where its bend puts them, in millimeters: 1/16 in. */
 const OFF_BEND = 1.6;
@@ -31,7 +33,8 @@ export interface LinkPart extends Part {
 
 export interface EnergyChainPlace {
     id: string;
-    ends: [Held, Held];
+    /** With any rounds it goes back over last. */
+    ends: readonly Held[];
     /** The connectors they're on. */
     from: string;
     to: string;
@@ -44,49 +47,99 @@ export function isLink(part: Part): part is LinkPart {
     return "chain" in part;
 }
 
-/** Whether it's a link past an energy chain's first, which stands for all of them. */
-export function isLaterLink(part: Part): boolean {
-    return isLink(part) && part.index > 0;
+/** Whether it's one of many that move apart but are one part, as an energy chain's links and a rope's pieces are. */
+export function isPiece(part: Part): part is Part & { index: number } {
+    return "index" in part;
+}
+
+/** Whether it's a piece past the first, which stands for all of them. */
+export function isLaterPiece(part: Part): boolean {
+    return isPiece(part) && part.index > 0;
+}
+
+/** A part's mass in grams, with every piece of it. */
+export function wholeMassOf(part: Part): number | undefined {
+    if (isLink(part)) return part.chain.massGrams;
+    const { massGrams } = part.model;
+    return isPiece(part)
+        ? massGrams &&
+              massGrams * piecesOf((part as Part as RunPart).rope!.path)
+        : massGrams;
+}
+
+/** The chain a file names, or describes, in millimeters. */
+function chainOf(
+    id: string,
+    { partNumber, pitch, bend, size, massKg, massLb, links, buy }: EnergyChain,
+    mm: number
+) {
+    const massGrams =
+        massKg !== undefined ? massKg * 1000 : massLb && massLb * LB;
+    if (!partNumber) {
+        const [across, height] = size!.map((side) => side * mm);
+        const wall = height * WALL;
+        return {
+            pitch: pitch! * mm,
+            bend: bend! * mm,
+            size: [across, height] as [number, number],
+            inside: [across - 2 * wall, height - 2 * wall] as [number, number],
+            massGrams,
+            buy: { name: "Energy chain", ...buy }
+        };
+    }
+    const sold = CHAIN_STOCK.find(
+        (each) => each.partNumber.toLowerCase() === partNumber.toLowerCase()
+    );
+    if (!sold) {
+        throw new PartsError(
+            `${id}: no energy chain ${partNumber}. \`stock energy chain\` lists them. For another, leave partNumber out and give its pitch, bend and size`
+        );
+    }
+    const { name, vendor, url, gramsPerLink } = sold;
+    return {
+        ...sold,
+        massGrams: massGrams ?? (gramsPerLink && gramsPerLink * links),
+        buy: { name, vendor, partNumber: sold.partNumber, url }
+    };
 }
 
 /** Every energy chain's links. `linkOf` makes one, along X from 0. */
 export function energyChainParts(
     assembly: Pick<Assembly, "file" | "assemblies">,
     heldAt: (from: string, folder: string, reference: string) => Held[],
-    linkOf: (
-        id: string,
-        size: [number, number],
-        wall: number,
-        length: number,
-        units: Units
-    ) => Model
+    linkOf: (id: string, size: LinkSize) => Model
 ): LinkPart[] {
     return eachFile(assembly).flatMap(({ file, folder }) =>
         Object.entries(file.energyChains ?? {}).flatMap(([name, chain]) => {
             const { units } = file;
             const id = folder + name;
             const mm = MM_IN[units];
-            const { links, pitch, bend, size, massLb, massKg, buy } = chain;
-            const ends = [chain.from, chain.to].map((reference) => {
+            const { links } = chain;
+            const { pitch, bend, size, inside, massGrams, buy } = chainOf(
+                id,
+                chain,
+                mm
+            );
+            const { from, to, over } = chain;
+            const ends = [from, to, ...[over ?? []].flat()].map((reference) => {
                 const held = heldAt(id, folder, reference);
                 if (held.length === 1) return held[0];
                 throw new PartsError(
                     `${id} is on ${reference}, which is ${held.length} places. Name one, like ${reference}#1`
                 );
-            }) as [Held, Held];
-            if (dot(ends[0].at.z, ends[1].at.z) < PARALLEL) {
+            });
+            const way = over ? -1 : 1;
+            if (way * dot(ends[0].at.z, ends[1].at.z) < PARALLEL) {
                 throw new PartsError(
-                    `${id} has to leave ${chain.from} and ${chain.to} the same way: turn one of those connectors, so their Z axes match`
+                    `${id} has to leave ${chain.from} and ${chain.to} ${over ? "opposite ways" : "the same way"}: turn one of those connectors, so their Z axes ${over ? "are opposite" : "match"}`
                 );
             }
-            const massGrams =
-                massKg !== undefined ? massKg * 1000 : massLb && massLb * LB;
             const link: Model = {
-                ...linkOf(id, size, size[1] * WALL, pitch * LINK, units),
-                name: buy?.name ?? `Energy chain, ${links} links`,
-                vendor: buy?.vendor,
-                partNumber: buy?.partNumber,
-                url: buy?.url,
+                ...linkOf(id, { pitch, size, inside }),
+                name: chain.buy?.name ?? `${buy.name}, ${links} links`,
+                vendor: buy.vendor,
+                partNumber: buy.partNumber,
+                url: buy.url,
                 isStandIn: false,
                 material: undefined,
                 wallMm: undefined,
@@ -108,9 +161,10 @@ export function energyChainParts(
                 to: folder + chain.to.replace(/[.#].*$/, ""),
                 path: {
                     links,
-                    pitch: pitch * mm,
-                    bend: bend * mm,
-                    link: pitch * LINK * mm
+                    pitch,
+                    bend,
+                    // Its ends are round, about the pins
+                    link: pitch + size[1]
                 },
                 massGrams
             };
@@ -139,8 +193,17 @@ export function checkEnergyChains(
         const own = labelOf(id);
         const lanesIn = poses.map((pose) => {
             const position = positionIn(pose);
-            const [a, b] = ends.map((end) => framesOf(end, position)[0]);
-            return { pose, turned: dot(a.z, b.z), ...lanesOf(a, b) };
+            const [a, b, over, last] = ends.map(
+                (end) => framesOf(end, position)[0]
+            );
+            if (!over) {
+                const { ahead, apart } = lanesOf(a, b);
+                const needs = Math.abs(ahead);
+                return { pose, turned: dot(a.z, b.z), apart, needs };
+            }
+            const { apart, round, beyond } = lanesOver(a, b, over, last);
+            const needs = beyond - round + 2 * Math.max(round, 0);
+            return { pose, turned: -dot(a.z, b.z), apart, needs };
         });
         const where = (pose: string) => (pose === "start" ? "" : ` in ${pose}`);
         const inPose = (pose: string) => (pose === "start" ? {} : { pose });
@@ -167,10 +230,8 @@ export function checkEnergyChains(
             continue;
         }
         const straight = straightOf(path);
-        const furthest = lanesIn.reduce((a, b) =>
-            Math.abs(b.ahead) > Math.abs(a.ahead) ? b : a
-        );
-        const short = Math.abs(furthest.ahead) - straight;
+        const furthest = lanesIn.reduce((a, b) => (b.needs > a.needs ? b : a));
+        const short = furthest.needs - straight;
         if (short <= 0) continue;
         const more = Math.ceil(short / path.pitch);
         findings.push({

@@ -42,8 +42,14 @@ doesn't cover fails naming the endpoint; add a function for it in
 `endpoints.ts`. A real launch always wins. **Add links** links the emulated
 document to a parent and a child, for the Version Manager.
 
+To try Aster as somebody without Onshape, leave out `FORCE_SIGNED_IN` and sign
+in by email at `/aster`: the code is printed in the dev server's log.
+
 Aster's examples are missing until `npm run aster:examples`, which takes a few
-minutes.
+minutes. The plugin that **Connect AI** installs is missing until
+`npm run skill:build`, and the CAD add-ins that `/solidworks` and `/fusion` offer
+until `npm run cad:build`, which needs the .NET SDK and NSIS. An add-in opens
+another address than its own when `FRCDESIGN_APP_ORIGIN` is set.
 
 Local D1 starts empty, so a library renders "No groups found". Copy staging's
 in, as a new Preview's is, rather than reloading from Onshape, which spends the

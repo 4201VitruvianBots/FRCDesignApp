@@ -49,6 +49,14 @@ viewer. `skill/src/assembly/` holds the file format and checks,
   it's kept. Whoever asked decides if they understand, or what to do.
 - One module, `motion.ts`, says where everything goes as it moves. The checks and the
   viewer both use it, so a part is dragged to where its pose would be checked.
+- An import says what it isn't sure of. A library part that only roughly fits is named in the answer, and so is a shape that
+  can't be read, which is a box, and one left out.
+- A part or assembly that's in a STEP file many times is in it once, and is one file when it's imported.
+  Importing the same export again gives the same file names, since other things refer to an assembly by its own.
+- A view of some of a robot, such as its rigging, is worked out from what its file says, and never set up for one robot. One
+  with nothing to show isn't offered.
+- What turns with a motor comes only from `power.ts`, which the checks use too, so what's seen turning is what they count.
+  A gear or an idler never moves a pose: what a pose moves turns its gears.
 - Dragging never changes the file. What was dragged goes only into comments.
 - The viewer takes an `AssemblyScene` and the assemblies that can be opened, and
   asks for nothing itself, so that the app can host it.
@@ -80,9 +88,26 @@ viewer. `skill/src/assembly/` holds the file format and checks,
 - **It looks and moves as CAD does.** It fills the window, with an instance tree
   on the left, or under the drawing on a phone held upright, and its mouse controls
   are Onshape's unless someone picks another program's.
+- **A click picks a part, where CAD picks a face.** People look at parts and comment on them here, and build elsewhere.
+  Edges and faces are a switch away. Picking opens nothing in the instance list, which someone may have arranged.
+- **A hole's or pocket's wall is one face**, all the way around, since CAD splits it into a face for each side and corner. A
+  click where a part is looked through means the hole there. `tagged-geometry.ts` finds both from the part's triangles.
 - **A sub-assembly is isolated in place**, so it's seen where it is on the robot.
   Only the list of files opens one by itself, for its own origin, poses, limits
   and checks.
+- **A truss's ribs are searched for, not trained.** A search tries ribs for the layout that's stiffest between holes, for
+  pockets of a fair size, so each rib has a reason a student can be told. What it's compared by is a frame pinned at its
+  joints, which leads to triangles. It isn't a strength check.
+- **A truss's ribs end at holes.** One ends at a made-up point along an edge only where no hole is near, or back and forth
+  along a narrow arm, and never in open plate, even where that would be stiffer.
+- **A plate is drawn as a person draws one**: its holes, a circle around each, then lines that touch them. Arcs in place of
+  lines are an optional last step, so nothing adds them unless asked. `assembly plate` answers with each step, for a student to follow.
+- **A pocket's sides are straight, and touch the circles around holes**, unless that would take much of the pocket, as beside
+  a bearing. It's the plate's outline from the inside.
+- **A plate that's the same on both sides gets pockets that are**, and a left plate gets its right one's. The search
+  starts from one way around, so neither depends on which hand it is. Only a long arm's ribs, which go back and forth, don't match.
+- **A tight outline doesn't look at what's around the plate**, only at its holes, so the same plate is the same shape
+  wherever it's used.
 - **A file, not a program.** An agent and a person both edit it, a diff reads as
   the change to the robot, and it can be opened without running anyone's code. Checking
   it does run its team's checks.
@@ -108,6 +133,12 @@ viewer. `skill/src/assembly/` holds the file format and checks,
   consideration, worded "Consider", in a list of its own, so nobody has to find
   what's broken among it. The finding stays a sentence; what to weigh is in its
   guide (`guides.ts`), which can be longer.
+- **Articles hold the advice, and checks only measure.** An article (`articles.ts`)
+  talks through every way to do something, what each costs, and robots that did it,
+  whether or not a check complains. A finding about it says what was measured,
+  quotes it and links to its section, and lists no fixes of its own. A finding with
+  one right answer keeps its fix and has no article. What's true of any robot is kept
+  apart from what one robot did. Articles are taking the place of guides.
 - **Checks slide and reach, rather than look for known hardware.** A shaft is
   held if something stops it, and a fastener can be reached if a tool's shape
   fits, whatever is around them.
@@ -138,5 +169,65 @@ viewer. `skill/src/assembly/` holds the file format and checks,
   holds it but its wires' ties. Its connector is: a half on each side, built in
   FeatureScript, or a STEP model exported from FRCDesignLib and kept in
   `skill/models/` where FeatureScript doesn't build it.
+- **A rope is many copies of one short piece**, each placed and stretched along X (`rope-path.ts`), so the viewer can draw it
+  again as it moves with no geometry kernel. Its pieces share its id. Frames can therefore have an X that isn't a unit long. A
+  STEP file can't stretch a part, so an export builds the rope whole.
+- **Energy chains are a list in the code** (`energy-chain-stock.ts`), not a part set. Nobody needs one in Onshape, and a
+  link's shape follows from its sizes. An imported one is only named where its size is one that's sold, and is never
+  swapped by itself, since what its ends are on isn't in a STEP file.
+- **STEP both ways, not Onshape's API.** It works offline, for every CAD program, and takes none of
+  anyone's API calls. What it costs is mates, configurations and part numbers.
+- **A device is known by its outline, and hardware by its exact shape.** CAD often has a block for a PDH or a motor, or an
+  assembly of its pieces, so those fit loosely (`Fitter`'s `isLoose`). A screw a little off is another screw.
+- **We write and take apart STEP's structure ourselves.** brepkit reads and writes solids, and places none. A file is
+  indexed and read a part at a time, since a robot's is too large to take apart whole.
+- **Vendors' STEP is tidied before brepkit reads it** (`readable`). It takes a `#` in a name for a reference, and refuses a
+  number with a space after it, as SolidWorks writes every one. It takes angles for radians, so Onshape's degrees are converted.
+- **An imported part is what its name says, and its shape confirms it.** The name finds the candidates, and the shape picks the size
+  and places it. The more of the name a part matches, the more its shape may differ: with its part number or a whole description,
+  it can be an older version, and with only some of one, it has to be the same shape. A name alone would put a wrong part in,
+  and shape alone would guess.
+- **A part a team numbered is one it makes.** Its numbers are found in each robot, as what many names start with alike, and are
+  never matched to the library. Others that say they're bought keep a `buy`, though the library doesn't have them.
+- **A hex spacer is the one thing known by shape alone**, since nothing else is a plain round with a hex through it, and CAD
+  names them by their length or not at all.
+- **What plays goes through amounts, as a pose does** (`Playing` in `assembly-stage.ts`), so anything that moves, from an
+  elevator to a climb, is played by the same code, and there's no video to keep up with the model.
+- **Gears turn slowly, at their real ratios.** At a motor's own speed they'd be a blur. Each train's fastest part sets the pace.
+- **A belt's or chain's links are the viewer's own**, laid along its wheels, so they go around and bend with an idler with no
+  geometry kernel. The checks still use its plain band.
+- **An idler slides because it's in a slot**, which the file doesn't say otherwise. The checks leave it where it's drawn.
+- **Detail is judged by how long frames take**, since a browser says little of its computer. One that was too slow isn't
+  gone back to, so it doesn't flicker between two.
 - **Poses are checked where they end**, not on the way, which would take many
-  times as long.
+  times as long. `assembly sweep` looks on the way, when someone asks.
+- **A motor is checked by what it holds alone.** What holding something up takes is
+  known from the file, but not friction or acceleration, so
+  the check only speaks up where holding still is too much, and stays quiet where a
+  spring's force isn't given. `assembly drives`
+  shows the numbers, so that students choose a ratio rather than being given one.
+- **Gear ratios are worked out here, with no other calculator**, since only the file knows the weights, and nobody should have to
+  connect a service. `assembly ratio` answers with a range and its trade-offs, never with one ratio to use.
+- **A team's own part says what it `acts` as**, with its numbers, and every check that asks what a part does
+  counts it (`acts.ts`). A motor or bearing known only by its library id would leave teams a reason to fork.
+- **Strength is a rough estimate that says so.** Gear teeth and shafts are checked against what their motors give at 80 A,
+  with one tooth taking it all, since neither a vendor nor the file says more. A finding names each number it assumed.
+- **What drives what is worked out from the parts**: gears that mesh, runs, and what
+  turns on one axis. Only a gearbox has to say its `reduction`.
+- **Copies with one problem are one finding**, put together after `accept`, so a file
+  that accepts a single copy still means the same.
+- **Spacers are filled by a command, not worked out as the file loads.** Their lengths stay in the file, so it says what to
+  cut, and a changed gear shows up as a gap rather than quietly changing a part that's already made.
+- **Built parts are kept on disk between commands**, since building them is most of what a check takes. They're in the
+  computer's own cache folder and can be lost: another version of the plugin starts over, and what can't be read is
+  built again. A kept part must check just as a new one does.
+- **Parts are compared in their own axes, never copied to where they're placed.** A robot's triangles placed in every pose
+  took gigabytes, more than a browser tab has. What two shapes do at one place from each other is kept while the program
+  runs, so other poses, copies and the check after an edit reuse it. It's named by the shapes and the place, so a check may
+  never change a mesh, and has to use the same one again for a tool or a gap it makes up.
+- **Lookalikes are looked for within one assembly.** Each is put together from its own parts, and across a whole robot
+  nearly every spacer is close to some other.
+- **`assembly joints` never picks how to hold a joint.** It answers with each way that works, and puts in only the one it's
+  told to, since a nut or threads is a student's choice.
+- **Symmetry is only asked about where it nearly holds.** What's far off is taken to be meant, since a motor or an encoder is
+  often on one side, and a hint about each would hide the real mistakes.

@@ -5,6 +5,7 @@ import(path : "core/robotProperties.fs", version : "");
 export import(path : "core/tappedHole.fs", version : "");
 import(path : "blockMotors/blockMotor.fs", version : "");
 import(path : "blockSwerves/sdsShapes.fs", version : "");
+import(path : "blockSwerves/turnWheel.fs", version : "");
 import(path : "blockSwerves/blockSwerveTables.gen.fs", version : "");
 
 /**
@@ -107,6 +108,7 @@ export const SDS_CORNER_ARC = { "center" : vector(-1, 1) * SDS_CORNER_RADIUS };
  *      @field origin {Vector} : The module's frame corner.
  *      @field lPlate {SdsLPlate} : Which L plate, and what goes with it.
  *      @field customSpacing {ValueWithUnits} : @requiredif {`lPlate` is `CUSTOM`.} From the module's plate to the L plate.
+ *      @field lPlateOutline {array} : @optional The L plate's own outline, in place of a square one.
  * }}
  * @returns {array} : Its mounting holes, for `finishSdsModule`.
  */
@@ -120,7 +122,7 @@ export function buildSdsAccessories(context is Context, id is Id, definition is 
     if (definition.lPlate == SdsLPlate.ABOVE_FRAME)
     {
         const bottom = SDS_PLATE_THICKNESS + TUBE_HEIGHT;
-        buildLPlate(context, id + "lPlate", origin, bottom, bottom + L_PLATE_THICKNESS - SCREW_HEAD_DEPTH);
+        buildLPlate(context, id + "lPlate", definition, bottom, bottom + L_PLATE_THICKNESS - SCREW_HEAD_DEPTH);
         buildStandoff(context, id + "standoff", origin, SDS_PLATE_THICKNESS, bottom);
         return [lPlateHoles(origin, bottom, bottom + L_PLATE_THICKNESS - SCREW_HEAD_DEPTH)];
     }
@@ -140,7 +142,7 @@ export function buildSdsAccessories(context is Context, id is Id, definition is 
         buildCornerBlock(context, id + "cornerBlock", origin);
     }
     const bottom = -spacing - L_PLATE_THICKNESS;
-    buildLPlate(context, id + "lPlate", origin, bottom, bottom);
+    buildLPlate(context, id + "lPlate", definition, bottom, bottom);
     // The corner block has its own standoff, and a plate spaced within the module's step has no room for one
     if (definition.lPlate != SdsLPlate.TTB_CORNER_BLOCK && tolerantGreaterThan(spacing, SDS_STEP_DEPTH))
     {
@@ -161,15 +163,17 @@ function lPlateHoles(origin is Vector, bottom is ValueWithUnits, top is ValueWit
 }
 
 // The plate on the far side of the frame's tubes, from `bottom` up, its screw heads' counterbores starting at `headBottom`
-function buildLPlate(context is Context, id is Id, origin is Vector, bottom is ValueWithUnits, headBottom is ValueWithUnits)
+function buildLPlate(context is Context, id is Id, definition is map, bottom is ValueWithUnits, headBottom is ValueWithUnits)
 {
+    const origin = definition.origin;
     const top = bottom + L_PLATE_THICKNESS;
     const blendStart = L_PLATE_INNER_CENTER + normalize(L_PLATE_BLEND_CENTER - L_PLATE_INNER_CENTER) * L_PLATE_INNER_RADIUS;
     const half = concatenateArrays([
                 [blendStart, arcTo(L_PLATE_BLEND_CENTER, L_PLATE_BLEND_CENTER - vector(L_PLATE_BLEND_RADIUS, 0 * meter))],
                 sdsLegEnd(SDS_LEG_LENGTH, SDS_LEG_WIDTH)
             ]);
-    extrudeOutline(context, id + "plate", origin, symmetricOutline(half, { "join" : SDS_CORNER_ARC, "close" : { "center" : L_PLATE_INNER_CENTER } }), bottom, top);
+    const outline = definition.lPlateOutline ?? symmetricOutline(half, { "join" : SDS_CORNER_ARC, "close" : { "center" : L_PLATE_INNER_CENTER } });
+    extrudeOutline(context, id + "plate", origin, outline, bottom, top);
 
     const screws = sdsLegPoints(L_PLATE_SCREWS);
     const corner = vector(-SDS_HOLE_INSET, SDS_HOLE_INSET);
@@ -260,10 +264,11 @@ export function verticalHoles(origin is Vector, centers is array, bottom is Valu
 }
 
 /**
- * The wheel, turned along the module's diagonal, and the fork holding it.
+ * The wheel, and the fork holding it.
  * @param center {Vector} : The middle of the module, which the wheel steers about, from `origin`.
+ * @param angle {ValueWithUnits} : From X to the way it rolls.
  */
-export function buildSdsWheel(context is Context, id is Id, origin is Vector, center is Vector)
+export function buildSdsWheel(context is Context, id is Id, origin is Vector, center is Vector, angle is ValueWithUnits)
 {
     const axle = normalize(vector(-1, 1, 0));
     const middle = origin + vector(center[0], center[1], -SDS_STEP_DEPTH);
@@ -296,6 +301,7 @@ export function buildSdsWheel(context is Context, id is Id, origin is Vector, ce
         {
             skCircle(sketch, "tread", { "center" : hub, "radius" : WHEEL_RADIUS });
         });
+    turnWheel(context, id + "turn", solidsOf(id), middle, angle - 45 * degree);
 }
 
 function rotated(direction is Vector, angle is ValueWithUnits) returns Vector

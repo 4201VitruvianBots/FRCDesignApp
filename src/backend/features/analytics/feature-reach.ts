@@ -53,11 +53,16 @@ export function featuresOf(event: LoggedEvent): AppFeature[] {
     if (
         event.type === EventType.ASTER_OPEN ||
         event.type === EventType.ASTER_PUBLISH ||
+        event.type === EventType.ASTER_IMPORT ||
         event.type === EventType.ASTER_COMMENT ||
         event.type === EventType.ASTER_VERSION ||
         event.type === EventType.ASTER_COMPARE ||
         event.type === EventType.ASTER_PROPOSAL ||
-        event.type === EventType.ASTER_MERGE
+        event.type === EventType.ASTER_MERGE ||
+        event.type === EventType.ASTER_LOOKUP ||
+        event.type === EventType.ASTER_METHOD ||
+        event.type === EventType.ASTER_AGENT_CHECK ||
+        event.type === EventType.ASTER_AGENT_PARTS
     ) {
         return [AppFeature.ASTER];
     }
@@ -81,8 +86,23 @@ export function featuresOf(event: LoggedEvent): AppFeature[] {
     if (use.fasten) features.push(AppFeature.FASTEN);
     if (use.preselected) features.push(AppFeature.PRESELECTION);
     if (use.atInsertLocation) features.push(AppFeature.INSERT_LOCATION);
-    if (use.target === UseTarget.DOWNLOAD) features.push(AppFeature.DOWNLOAD);
+    const toTarget = targetFeature(use.target);
+    if (toTarget) features.push(toTarget);
     return features;
+}
+
+function targetFeature(target: UseTarget): AppFeature | undefined {
+    switch (target) {
+        case UseTarget.DOWNLOAD:
+            return AppFeature.DOWNLOAD;
+        case UseTarget.SOLIDWORKS:
+            return AppFeature.SOLIDWORKS;
+        case UseTarget.FUSION:
+            return AppFeature.FUSION;
+        case UseTarget.PART_STUDIO:
+        case UseTarget.ASSEMBLY:
+            return undefined;
+    }
 }
 
 function sourceFeature(source: UseSource): AppFeature | undefined {
@@ -102,6 +122,7 @@ function sourceFeature(source: UseSource): AppFeature | undefined {
         case UseSource.AUTO_ASSEMBLY:
         case UseSource.FEATURESCRIPT_PARTS:
         case UseSource.UNKNOWN:
+        case UseSource.AGENT:
             return undefined;
     }
 }

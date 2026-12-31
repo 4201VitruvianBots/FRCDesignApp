@@ -22,7 +22,9 @@ export enum PulleyBelt
     annotation { "Name" : "HTD 5mm" }
     HTD_5MM,
     annotation { "Name" : "GT2 3mm" }
-    GT2_3MM
+    GT2_3MM,
+    annotation { "Name" : "RT25" }
+    RT25
 }
 
 export enum PulleyBore
@@ -35,6 +37,8 @@ export enum PulleyBore
     HXL,
     annotation { "Name" : "3/8 in hex" }
     HEX_3_8,
+    annotation { "Name" : "MAXSpline" }
+    MAX_SPLINE,
     annotation { "Name" : "1.125 in bearing" }
     BEARING,
     annotation { "Name" : "Hub" }
@@ -73,12 +77,16 @@ export enum PulleyTeeth
     T24_ALUMINUM,
     annotation { "Name" : "24T Aluminum (Reinforced)" }
     T24_ALUMINUM_REINFORCED,
+    annotation { "Name" : "24T Plastic" }
+    T24_PLASTIC,
     annotation { "Name" : "30T Aluminum" }
     T30_ALUMINUM,
     annotation { "Name" : "30T Aluminum (Reinforced)" }
     T30_ALUMINUM_REINFORCED,
     annotation { "Name" : "30T Plastic" }
     T30_PLASTIC,
+    annotation { "Name" : "32T Plastic" }
+    T32_PLASTIC,
     annotation { "Name" : "36T Aluminum" }
     T36_ALUMINUM,
     annotation { "Name" : "36T Aluminum (Reinforced)" }
@@ -87,16 +95,24 @@ export enum PulleyTeeth
     T36_PLASTIC,
     annotation { "Name" : "39T Plastic" }
     T39_PLASTIC,
+    annotation { "Name" : "40T Plastic" }
+    T40_PLASTIC,
     annotation { "Name" : "42T Plastic" }
     T42_PLASTIC,
+    annotation { "Name" : "42T Plastic (Extension)" }
+    T42_PLASTIC_EXTENSION,
     annotation { "Name" : "48T Aluminum" }
     T48_ALUMINUM,
     annotation { "Name" : "48T Plastic" }
     T48_PLASTIC,
+    annotation { "Name" : "56T Plastic" }
+    T56_PLASTIC,
     annotation { "Name" : "60T Aluminum" }
     T60_ALUMINUM,
     annotation { "Name" : "60T Plastic" }
     T60_PLASTIC,
+    annotation { "Name" : "64T Plastic" }
+    T64_PLASTIC,
     annotation { "Name" : "72T Plastic" }
     T72_PLASTIC
 }
@@ -114,7 +130,29 @@ export enum PulleyWidth
     annotation { "Name" : "2x 15 mm" }
     MM_15_X2,
     annotation { "Name" : "5/16 in" }
-    IN_5_16
+    IN_5_16,
+    annotation { "Name" : "1/2 in" }
+    IN_1_2,
+    annotation { "Name" : "1 in" }
+    IN_1
+}
+
+export enum PlainPulleyType
+{
+    annotation { "Name" : "Belt idler" }
+    BELT_IDLER,
+    annotation { "Name" : "Winch spool" }
+    WINCH_SPOOL
+}
+
+export enum PlainPulleyLength
+{
+    annotation { "Name" : "7/8 in" }
+    IN_7_8,
+    annotation { "Name" : "1-3/16 in" }
+    IN_1_3_16,
+    annotation { "Name" : "1-11/16 in" }
+    IN_1_11_16
 }
 
 /** What each vendor makes, by vendor, belt, bore, teeth and width: each pulley's sizes and properties. */
@@ -275,11 +313,25 @@ export const PULLEYS = {
                 PulleyTeeth.T24_ALUMINUM : {
                     PulleyWidth.MM_9 : { "teeth" : 24, "belt" : PulleyBelt.HTD_5MM, "rootDiameter" : 33.041 * millimeter, "teethHalfWidth" : 4.75 * millimeter, "halfWidth" : 6.35 * millimeter, "flange" : { "diameter" : 41.275 * millimeter, "thickness" : 0.787 * millimeter }, "faces" : [{ "diameter" : 19.05 * millimeter, "height" : 6.35 * millimeter }, { "diameter" : 28.575 * millimeter, "height" : 6.147 * millimeter }], "bore" : { "shape" : "hex", "across" : 12.7 * millimeter }, "name" : "24 Tooth 0.5 in. Hex Bore 5 mm HTD 9 mm Wide Aluminum Pulley", "vendor" : "AndyMark", "partNumber" : "am-4625 (Discontinued)", "url" : "https://andymark.com/products/24-tooth-0-5-in-hex-bore-5-mm-htd-9-mm-wide-aluminum-pulley", "mass" : 0.074 * pound, "material" : "aluminum", "clear" : true },
                     PulleyWidth.MM_18 : { "teeth" : 24, "belt" : PulleyBelt.HTD_5MM, "rootDiameter" : 33.041 * millimeter, "teethHalfWidth" : 9.25 * millimeter, "halfWidth" : 11.1125 * millimeter, "flange" : { "diameter" : 41.275 * millimeter, "thickness" : 0.787 * millimeter }, "faces" : [{ "diameter" : 19.05 * millimeter, "height" : 11.1125 * millimeter }, { "diameter" : 28.575 * millimeter, "height" : 10.647 * millimeter }], "bore" : { "shape" : "hex", "across" : 12.7 * millimeter }, "name" : "24 Tooth 0.5 in. Hex Bore 5 mm HTD 18 mm Wide Aluminum Pulley", "vendor" : "AndyMark", "partNumber" : "am-4626 (Discontinued)", "url" : "https://andymark.com/products/24-tooth-0-5-in-hex-bore-5-mm-htd-18-mm-wide-aluminum-pulley", "mass" : 0.119 * pound, "material" : "aluminum", "clear" : true }
+                },
+                PulleyTeeth.T24_PLASTIC : {
+                    PulleyWidth.MM_9 : { "teeth" : 24, "belt" : PulleyBelt.HTD_5MM, "rootDiameter" : 33.041 * millimeter, "teethHalfWidth" : 5 * millimeter, "halfWidth" : 7 * millimeter, "flange" : { "diameter" : 42 * millimeter, "thickness" : 1.27 * millimeter }, "faces" : [{ "diameter" : 22.8 * millimeter, "height" : 7 * millimeter }], "windows" : [{ "inner" : 11.5 * millimeter, "outer" : 15 * millimeter, "floor" : 2.032 * millimeter, "sweep" : 38 * degree, "angles" : [0 * degree, 45 * degree, 90 * degree, 135 * degree, 180 * degree, 225 * degree, 270 * degree, 315 * degree] }], "bore" : { "shape" : "hex", "across" : 12.7 * millimeter }, "name" : "24T Plastic HTD Pulley, 0.500 in. Hex", "vendor" : "AndyMark", "partNumber" : "am-3403", "url" : "https://andymark.com/products/24t-plastic-htd-pulleys", "mass" : 0.03 * pound, "material" : "polycarbonate", "clear" : false }
                 }
             },
             PulleyBore.HEX_3_8 : {
                 PulleyTeeth.T14_PLASTIC : {
                     PulleyWidth.MM_9 : { "teeth" : 14, "belt" : PulleyBelt.HTD_5MM, "rootDiameter" : 17.121 * millimeter, "teethHalfWidth" : 4.496 * millimeter, "halfWidth" : 6.35 * millimeter, "flange" : { "diameter" : 23.876 * millimeter, "thickness" : 0.762 * millimeter, "flatDiameter" : 18.64 * millimeter, "rise" : 0.506 * millimeter }, "faces" : [{ "diameter" : 15.876 * millimeter, "height" : 6.35 * millimeter }], "bore" : { "shape" : "hex", "across" : 9.55 * millimeter }, "name" : "14 Tooth 0.375 in. Hex Bore HTD Pulley", "vendor" : "AndyMark", "partNumber" : "am-4960", "url" : "https://andymark.com/products/14-tooth-0-375-in-hex-bore-htd-pulley", "material" : "polycarbonate", "clear" : false }
+                },
+                PulleyTeeth.T24_PLASTIC : {
+                    PulleyWidth.MM_9 : { "teeth" : 24, "belt" : PulleyBelt.HTD_5MM, "rootDiameter" : 33.041 * millimeter, "teethHalfWidth" : 5 * millimeter, "halfWidth" : 7 * millimeter, "flange" : { "diameter" : 42 * millimeter, "thickness" : 1.27 * millimeter }, "faces" : [{ "diameter" : 22.8 * millimeter, "height" : 7 * millimeter }], "windows" : [{ "inner" : 11.5 * millimeter, "outer" : 15 * millimeter, "floor" : 2.032 * millimeter, "sweep" : 38 * degree, "angles" : [0 * degree, 45 * degree, 90 * degree, 135 * degree, 180 * degree, 225 * degree, 270 * degree, 315 * degree] }], "bore" : { "shape" : "hex", "across" : 9.55 * millimeter }, "name" : "24T Plastic HTD Pulley, 0.375 in. Hex", "vendor" : "AndyMark", "partNumber" : "am-3402", "url" : "https://andymark.com/products/24t-plastic-htd-pulleys", "mass" : 0.03 * pound, "material" : "polycarbonate", "clear" : false }
+                }
+            },
+            PulleyBore.BEARING : {
+                PulleyTeeth.T42_PLASTIC : {
+                    PulleyWidth.MM_15 : { "teeth" : 42, "belt" : PulleyBelt.HTD_5MM, "rootDiameter" : 61.692 * millimeter, "teethHalfWidth" : 8.636 * millimeter, "halfWidth" : 10.795 * millimeter, "flange" : { "diameter" : 74.168 * millimeter, "thickness" : 2.159 * millimeter }, "faces" : [{ "diameter" : 28.575 * millimeter, "height" : 1.918 * millimeter }, { "diameter" : 51.37 * millimeter, "height" : 7.315 * millimeter }], "holes" : [{ "radius" : 23.8125 * millimeter, "diameter" : 5.08 * millimeter, "angles" : [30 * degree, 90 * degree, 150 * degree, 210 * degree, 270 * degree, 330 * degree] }], "bore" : { "shape" : "round", "diameter" : 24.409 * millimeter }, "name" : "42 Tooth 5 mm HTD 15 mm Wide Bearing Bore Pulley", "vendor" : "AndyMark", "partNumber" : "am-2234b", "url" : "https://andymark.com/products/42-tooth-5-mm-htd-15-mm-wide-bearing-bore-pulley", "mass" : 0.12 * pound, "material" : "polycarbonate", "clear" : false }
+                },
+                PulleyTeeth.T42_PLASTIC_EXTENSION : {
+                    PulleyWidth.MM_15 : { "teeth" : 42, "belt" : PulleyBelt.HTD_5MM, "rootDiameter" : 61.692 * millimeter, "teethHalfWidth" : 7.5 * millimeter, "halfWidth" : 7.5 * millimeter, "faces" : [], "holes" : [{ "radius" : 23.8125 * millimeter, "diameter" : 5.08 * millimeter, "angles" : [30 * degree, 90 * degree, 150 * degree, 210 * degree, 270 * degree, 330 * degree] }], "windows" : [{ "inner" : 19.5 * millimeter, "outer" : 27 * millimeter, "sweep" : 22 * degree, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }], "bore" : { "shape" : "round", "diameter" : 24.511 * millimeter }, "name" : "42 Tooth HTD Pulley Extension", "vendor" : "AndyMark", "partNumber" : "am-2813", "url" : "https://andymark.com/products/42-tooth-htd-pulley-extension", "mass" : 0.082 * pound, "material" : "polycarbonate", "clear" : false }
                 }
             },
             PulleyBore.HUB : {
@@ -328,6 +380,43 @@ export const PULLEYS = {
                     PulleyWidth.MM_9 : { "teeth" : 12, "belt" : PulleyBelt.GT2_3MM, "rootDiameter" : 8.267 * millimeter, "teethHalfWidth" : 5.94 * millimeter, "tipDiameter" : 10.6 * millimeter, "halfWidth" : 7.9375 * millimeter, "flange" : { "diameter" : 15 * millimeter, "thickness" : 1.5 * millimeter, "flatDiameter" : 12.91 * millimeter, "rise" : 0.35 * millimeter }, "faces" : [{ "diameter" : 8 * millimeter, "height" : 7.9375 * millimeter }], "bore" : { "shape" : "round", "diameter" : 3.15 * millimeter }, "name" : "GT2 3mm 550 Motor Pinion Pulley - 12 Tooth", "vendor" : "REV Robotics", "partNumber" : "REV-21-1908", "url" : "https://www.revrobotics.com/550-motor-pinions/", "material" : "aluminum", "clear" : false }
                 }
             }
+        },
+        PulleyBelt.RT25 : {
+            PulleyBore.HEX_1_2 : {
+                PulleyTeeth.T12_ALUMINUM : {
+                    PulleyWidth.IN_1_2 : { "teeth" : 12, "belt" : PulleyBelt.RT25, "rootDiameter" : 18.312 * millimeter, "teethHalfWidth" : 7.144 * millimeter, "halfWidth" : 9.347 * millimeter, "flange" : { "diameter" : 26.188 * millimeter, "thickness" : 1 * millimeter, "flatDiameter" : 24.14 * millimeter, "rise" : 0.297 * millimeter }, "faces" : [{ "diameter" : 16.5 * millimeter, "height" : 9.347 * millimeter }, { "diameter" : 17.55 * millimeter, "height" : 8.712 * millimeter }], "bore" : { "shape" : "hex", "across" : 12.7 * millimeter }, "name" : "RT25 Aluminum Pulley - 1/2in Hex - 1/2in Width - 12 Tooth", "vendor" : "REV Robotics", "partNumber" : "REV-21-2201", "url" : "https://www.revrobotics.com/RT25-Pulleys/", "material" : "aluminum", "clear" : false }
+                },
+                PulleyTeeth.T16_ALUMINUM : {
+                    PulleyWidth.IN_1_2 : { "teeth" : 16, "belt" : PulleyBelt.RT25, "rootDiameter" : 26.397 * millimeter, "teethHalfWidth" : 7.144 * millimeter, "halfWidth" : 9.347 * millimeter, "flange" : { "diameter" : 34.27 * millimeter, "thickness" : 1 * millimeter, "flatDiameter" : 32.23 * millimeter, "rise" : 0.296 * millimeter }, "faces" : [{ "diameter" : 18.9 * millimeter, "height" : 9.347 * millimeter }, { "diameter" : 23.73 * millimeter, "height" : 8.712 * millimeter }], "bore" : { "shape" : "hex", "across" : 12.7 * millimeter }, "name" : "RT25 Aluminum Pulley - 1/2in Hex - 1/2in Width - 16 Tooth", "vendor" : "REV Robotics", "partNumber" : "REV-21-2205", "url" : "https://www.revrobotics.com/RT25-Pulleys/", "material" : "aluminum", "clear" : false },
+                    PulleyWidth.IN_1 : { "teeth" : 16, "belt" : PulleyBelt.RT25, "rootDiameter" : 26.397 * millimeter, "teethHalfWidth" : 13.494 * millimeter, "halfWidth" : 15.697 * millimeter, "flange" : { "diameter" : 34.27 * millimeter, "thickness" : 1 * millimeter, "flatDiameter" : 32.23 * millimeter, "rise" : 0.296 * millimeter }, "faces" : [{ "diameter" : 18.9 * millimeter, "height" : 15.697 * millimeter }, { "diameter" : 23.73 * millimeter, "height" : 15.062 * millimeter }], "bore" : { "shape" : "hex", "across" : 12.7 * millimeter }, "name" : "RT25 Aluminum Pulley - 1/2in Hex - 1in Width - 16 Tooth", "vendor" : "REV Robotics", "partNumber" : "REV-21-2206", "url" : "https://www.revrobotics.com/RT25-Pulleys/", "material" : "aluminum", "clear" : false }
+                }
+            },
+            PulleyBore.MAX_SPLINE : {
+                PulleyTeeth.T24_PLASTIC : {
+                    PulleyWidth.IN_1_2 : { "teeth" : 24, "belt" : PulleyBelt.RT25, "rootDiameter" : 42.567 * millimeter, "teethHalfWidth" : 7.14375 * millimeter, "halfWidth" : 8.7312 * millimeter, "flange" : { "diameter" : 50.439 * millimeter, "thickness" : 1.5874999999999995 * millimeter }, "faces" : [], "bore" : { "shape" : "maxSpline" }, "name" : "RT25 Plastic Pulley Kit - MAXSpline - 24 Tooth", "vendor" : "REV Robotics", "partNumber" : "REV-25-2224", "url" : "https://www.revrobotics.com/RT25-Pulleys/", "mass" : 18 * gram, "material" : "nylon", "clear" : false },
+                    PulleyWidth.IN_1 : { "teeth" : 24, "belt" : PulleyBelt.RT25, "rootDiameter" : 42.567 * millimeter, "teethHalfWidth" : 13.49375 * millimeter, "halfWidth" : 15.0813 * millimeter, "flange" : { "diameter" : 50.439 * millimeter, "thickness" : 1.5875000000000004 * millimeter }, "faces" : [], "bore" : { "shape" : "maxSpline" }, "name" : "RT25 Plastic Pulley Kit - MAXSpline - 24 Tooth", "vendor" : "REV Robotics", "partNumber" : "REV-25-2224", "url" : "https://www.revrobotics.com/RT25-Pulleys/", "mass" : 31 * gram, "material" : "nylon", "clear" : false }
+                },
+                PulleyTeeth.T32_PLASTIC : {
+                    PulleyWidth.IN_1_2 : { "teeth" : 32, "belt" : PulleyBelt.RT25, "rootDiameter" : 58.737 * millimeter, "teethHalfWidth" : 7.14375 * millimeter, "halfWidth" : 8.7312 * millimeter, "flange" : { "diameter" : 66.609 * millimeter, "thickness" : 1.5874999999999995 * millimeter }, "faces" : [], "holes" : [{ "radius" : 25.4 * millimeter, "diameter" : 5 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }], "bore" : { "shape" : "maxSpline" }, "name" : "RT25 Plastic Pulley Kit - MAXSpline - 32 Tooth", "vendor" : "REV Robotics", "partNumber" : "REV-25-2236", "url" : "https://www.revrobotics.com/RT25-Pulleys/", "mass" : 38 * gram, "material" : "nylon", "clear" : false },
+                    PulleyWidth.IN_1 : { "teeth" : 32, "belt" : PulleyBelt.RT25, "rootDiameter" : 58.737 * millimeter, "teethHalfWidth" : 13.49375 * millimeter, "halfWidth" : 15.0813 * millimeter, "flange" : { "diameter" : 66.609 * millimeter, "thickness" : 1.5875000000000004 * millimeter }, "faces" : [], "holes" : [{ "radius" : 25.4 * millimeter, "diameter" : 5 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }], "bore" : { "shape" : "maxSpline" }, "name" : "RT25 Plastic Pulley Kit - MAXSpline - 32 Tooth", "vendor" : "REV Robotics", "partNumber" : "REV-25-2236", "url" : "https://www.revrobotics.com/RT25-Pulleys/", "mass" : 64 * gram, "material" : "nylon", "clear" : false }
+                },
+                PulleyTeeth.T40_PLASTIC : {
+                    PulleyWidth.IN_1_2 : { "teeth" : 40, "belt" : PulleyBelt.RT25, "rootDiameter" : 74.907 * millimeter, "teethHalfWidth" : 7.14375 * millimeter, "halfWidth" : 8.7312 * millimeter, "flange" : { "diameter" : 82.779 * millimeter, "thickness" : 1.5874999999999995 * millimeter }, "faces" : [], "holes" : [{ "radius" : 25.4 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 3.651249999999999 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }, { "radius" : 28.398 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 3.651249999999999 * millimeter, "angles" : [33.4349 * degree, 86.5651 * degree, 213.4349 * degree, 266.5651 * degree] }], "bore" : { "shape" : "maxSpline" }, "name" : "RT25 Plastic Pulley Kit - MAXSpline - 40 Tooth", "vendor" : "REV Robotics", "partNumber" : "REV-25-2248", "url" : "https://www.revrobotics.com/RT25-Pulleys/", "mass" : 62 * gram, "material" : "nylon", "clear" : false },
+                    PulleyWidth.IN_1 : { "teeth" : 40, "belt" : PulleyBelt.RT25, "rootDiameter" : 74.907 * millimeter, "teethHalfWidth" : 13.49375 * millimeter, "halfWidth" : 15.0813 * millimeter, "flange" : { "diameter" : 82.779 * millimeter, "thickness" : 1.5875000000000004 * millimeter }, "faces" : [], "holes" : [{ "radius" : 25.4 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 10.00125 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }, { "radius" : 28.398 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 10.00125 * millimeter, "angles" : [33.4349 * degree, 86.5651 * degree, 213.4349 * degree, 266.5651 * degree] }], "bore" : { "shape" : "maxSpline" }, "name" : "RT25 Plastic Pulley Kit - MAXSpline - 40 Tooth", "vendor" : "REV Robotics", "partNumber" : "REV-25-2248", "url" : "https://www.revrobotics.com/RT25-Pulleys/", "mass" : 106 * gram, "material" : "nylon", "clear" : false }
+                },
+                PulleyTeeth.T48_PLASTIC : {
+                    PulleyWidth.IN_1_2 : { "teeth" : 48, "belt" : PulleyBelt.RT25, "rootDiameter" : 91.077 * millimeter, "teethHalfWidth" : 7.14375 * millimeter, "halfWidth" : 8.7312 * millimeter, "flange" : { "diameter" : 98.95 * millimeter, "thickness" : 1.5874999999999995 * millimeter }, "faces" : [], "holes" : [{ "radius" : 25.4 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 3.651249999999999 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }, { "radius" : 38.1 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 3.651249999999999 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }, { "radius" : 28.398 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 3.651249999999999 * millimeter, "angles" : [33.4349 * degree, 86.5651 * degree, 213.4349 * degree, 266.5651 * degree] }], "bore" : { "shape" : "maxSpline" }, "name" : "RT25 Plastic Pulley Kit - MAXSpline - 48 Tooth", "vendor" : "REV Robotics", "partNumber" : "REV-25-2260", "url" : "https://www.revrobotics.com/RT25-Pulleys/", "mass" : 86 * gram, "material" : "nylon", "clear" : false },
+                    PulleyWidth.IN_1 : { "teeth" : 48, "belt" : PulleyBelt.RT25, "rootDiameter" : 91.077 * millimeter, "teethHalfWidth" : 13.49375 * millimeter, "halfWidth" : 15.0813 * millimeter, "flange" : { "diameter" : 98.95 * millimeter, "thickness" : 1.5875000000000004 * millimeter }, "faces" : [], "holes" : [{ "radius" : 25.4 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 10.00125 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }, { "radius" : 38.1 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 10.00125 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }, { "radius" : 28.398 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 10.00125 * millimeter, "angles" : [33.4349 * degree, 86.5651 * degree, 213.4349 * degree, 266.5651 * degree] }], "bore" : { "shape" : "maxSpline" }, "name" : "RT25 Plastic Pulley Kit - MAXSpline - 48 Tooth", "vendor" : "REV Robotics", "partNumber" : "REV-25-2260", "url" : "https://www.revrobotics.com/RT25-Pulleys/", "mass" : 144 * gram, "material" : "nylon", "clear" : false }
+                },
+                PulleyTeeth.T56_PLASTIC : {
+                    PulleyWidth.IN_1_2 : { "teeth" : 56, "belt" : PulleyBelt.RT25, "rootDiameter" : 107.247 * millimeter, "teethHalfWidth" : 7.14375 * millimeter, "halfWidth" : 8.7312 * millimeter, "flange" : { "diameter" : 115.12 * millimeter, "thickness" : 1.5874999999999995 * millimeter }, "faces" : [], "holes" : [{ "radius" : 25.4 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 3.651249999999999 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }, { "radius" : 38.1 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 3.651249999999999 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }, { "radius" : 28.398 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 3.651249999999999 * millimeter, "angles" : [33.4349 * degree, 86.5651 * degree, 213.4349 * degree, 266.5651 * degree] }], "bore" : { "shape" : "maxSpline" }, "name" : "RT25 Plastic Pulley Kit - MAXSpline - 56 Tooth", "vendor" : "REV Robotics", "partNumber" : "REV-25-2272", "url" : "https://www.revrobotics.com/RT25-Pulleys/", "mass" : 108 * gram, "material" : "nylon", "clear" : false },
+                    PulleyWidth.IN_1 : { "teeth" : 56, "belt" : PulleyBelt.RT25, "rootDiameter" : 107.247 * millimeter, "teethHalfWidth" : 13.49375 * millimeter, "halfWidth" : 15.0813 * millimeter, "flange" : { "diameter" : 115.12 * millimeter, "thickness" : 1.5875000000000004 * millimeter }, "faces" : [], "holes" : [{ "radius" : 25.4 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 10.00125 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }, { "radius" : 38.1 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 10.00125 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }, { "radius" : 28.398 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 10.00125 * millimeter, "angles" : [33.4349 * degree, 86.5651 * degree, 213.4349 * degree, 266.5651 * degree] }], "bore" : { "shape" : "maxSpline" }, "name" : "RT25 Plastic Pulley Kit - MAXSpline - 56 Tooth", "vendor" : "REV Robotics", "partNumber" : "REV-25-2272", "url" : "https://www.revrobotics.com/RT25-Pulleys/", "mass" : 178 * gram, "material" : "nylon", "clear" : false }
+                },
+                PulleyTeeth.T64_PLASTIC : {
+                    PulleyWidth.IN_1_2 : { "teeth" : 64, "belt" : PulleyBelt.RT25, "rootDiameter" : 123.418 * millimeter, "teethHalfWidth" : 7.14375 * millimeter, "halfWidth" : 8.7312 * millimeter, "flange" : { "diameter" : 131.29 * millimeter, "thickness" : 1.5874999999999995 * millimeter }, "faces" : [], "holes" : [{ "radius" : 25.4 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 3.651249999999999 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }, { "radius" : 38.1 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 3.651249999999999 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }, { "radius" : 50.8 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 3.651249999999999 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }, { "radius" : 28.398 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 3.651249999999999 * millimeter, "angles" : [33.4349 * degree, 86.5651 * degree, 213.4349 * degree, 266.5651 * degree] }], "bore" : { "shape" : "maxSpline" }, "name" : "RT25 Plastic Pulley Kit - MAXSpline - 64 Tooth", "vendor" : "REV Robotics", "partNumber" : "REV-25-2284", "url" : "https://www.revrobotics.com/RT25-Pulleys/", "mass" : 134 * gram, "material" : "nylon", "clear" : false },
+                    PulleyWidth.IN_1 : { "teeth" : 64, "belt" : PulleyBelt.RT25, "rootDiameter" : 123.418 * millimeter, "teethHalfWidth" : 13.49375 * millimeter, "halfWidth" : 15.0813 * millimeter, "flange" : { "diameter" : 131.29 * millimeter, "thickness" : 1.5875000000000004 * millimeter }, "faces" : [], "holes" : [{ "radius" : 25.4 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 10.00125 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }, { "radius" : 38.1 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 10.00125 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }, { "radius" : 50.8 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 10.00125 * millimeter, "angles" : [0 * degree, 60 * degree, 120 * degree, 180 * degree, 240 * degree, 300 * degree] }, { "radius" : 28.398 * millimeter, "diameter" : 5 * millimeter, "nutAcross" : 9.8 * millimeter, "nutFloor" : 10.00125 * millimeter, "angles" : [33.4349 * degree, 86.5651 * degree, 213.4349 * degree, 266.5651 * degree] }], "bore" : { "shape" : "maxSpline" }, "name" : "RT25 Plastic Pulley Kit - MAXSpline - 64 Tooth", "vendor" : "REV Robotics", "partNumber" : "REV-25-2284", "url" : "https://www.revrobotics.com/RT25-Pulleys/", "mass" : 225 * gram, "material" : "nylon", "clear" : false }
+                }
+            }
         }
     },
     PulleyVendor.TTB : {
@@ -352,6 +441,21 @@ export const PULLEYS = {
                     PulleyWidth.MM_18_5 : { "teeth" : 11, "belt" : PulleyBelt.HTD_5MM, "rootDiameter" : 12.342 * millimeter, "teethHalfWidth" : 9.25 * millimeter, "halfWidth" : 10.838 * millimeter, "flange" : { "diameter" : 18.364 * millimeter, "thickness" : 1.588 * millimeter }, "faces" : [], "bore" : { "shape" : "keyed", "diameter" : 8.025 * millimeter, "keyWidth" : 2.108 * millimeter, "keyHeight" : 5.08 * millimeter }, "name" : "11 Tooth HTD 8mm Keyed Motor Output Pulley", "vendor" : "The Thrifty Bot", "partNumber" : "TTB-0061", "url" : "https://www.thethriftybot.com/products/qty-1-11-tooth-htd-8mm-keyed-motor-output-pulley", "material" : "aluminum", "clear" : false }
                 }
             }
+        }
+    }
+};
+
+/** The pulleys without teeth each vendor makes, by vendor, type and length. */
+export const PLAIN_PULLEYS = {
+    PulleyVendor.WCP : {
+        PlainPulleyType.BELT_IDLER : {
+            PlainPulleyLength.IN_7_8 : { "length" : 0.875 * inch, "outline" : [vector(0.53125 * inch, 0 * inch), vector(0.53125 * inch, 0.0625 * inch), vector(0.366 * inch, 0.0625 * inch), vector(0.366 * inch, 0.8125 * inch), vector(0.53125 * inch, 0.8125 * inch), vector(0.53125 * inch, 0.875 * inch)], "across" : 0.502 * inch, "name" : ".732\" OD x .875\" WD Belt Idler Pulley (1/2\" Hex Bore)", "vendor" : "West Coast Products", "partNumber" : "WCP-1472", "url" : "https://wcproducts.com/products/wcp-1472", "clear" : false }
+        }
+    },
+    PulleyVendor.AM : {
+        PlainPulleyType.WINCH_SPOOL : {
+            PlainPulleyLength.IN_1_3_16 : { "length" : 1.1875 * inch, "outline" : [vector(0.315 * inch, 0 * inch), vector(0.375 * inch, 0.06 * inch), vector(0.375 * inch, 0.1875 * inch), vector(0.8125 * inch, 0.1875 * inch), vector(0.8125 * inch, 0.3125 * inch), vector(0.375 * inch, 0.3125 * inch), vector(0.375 * inch, 0.875 * inch), vector(0.8125 * inch, 0.875 * inch), vector(0.8125 * inch, 1 * inch), vector(0.375 * inch, 1 * inch), vector(0.375 * inch, 1.1275 * inch), vector(0.315 * inch, 1.1875 * inch)], "across" : 0.505 * inch, "holes" : { "circle" : 1.125 * inch, "diameter" : 0.25 * inch }, "name" : "Climber in a Box Winch Spool Pulley (1 Stage)", "vendor" : "AndyMark", "partNumber" : "am-4647_1500", "url" : "https://andymark.com/products/climber-in-a-box-winch-spool-pulley", "clear" : true },
+            PlainPulleyLength.IN_1_11_16 : { "length" : 1.6875 * inch, "outline" : [vector(0.315 * inch, 0 * inch), vector(0.375 * inch, 0.06 * inch), vector(0.375 * inch, 0.1875 * inch), vector(0.8125 * inch, 0.1875 * inch), vector(0.8125 * inch, 0.3125 * inch), vector(0.375 * inch, 0.3125 * inch), vector(0.375 * inch, 1.375 * inch), vector(0.8125 * inch, 1.375 * inch), vector(0.8125 * inch, 1.5 * inch), vector(0.375 * inch, 1.5 * inch), vector(0.375 * inch, 1.6275 * inch), vector(0.315 * inch, 1.6875 * inch)], "across" : 0.505 * inch, "holes" : { "circle" : 1.125 * inch, "diameter" : 0.25 * inch }, "name" : "Climber in a Box Winch Spool Pulley (2 Stage)", "vendor" : "AndyMark", "partNumber" : "am-4647_2000", "url" : "https://andymark.com/products/climber-in-a-box-winch-spool-pulley", "clear" : true }
         }
     }
 };

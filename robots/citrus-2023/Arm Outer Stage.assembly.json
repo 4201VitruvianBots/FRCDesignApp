@@ -1,0 +1,1989 @@
+{
+  "format": 1,
+  "name": "Arm Outer Stage",
+  "units": "in",
+  "parts": {
+    "Button Head Screw": {
+      "step": "step/Button Head Screw.step",
+      "color": "#4d4d4d",
+      "at": [
+        0,
+        -9.2407,
+        -10
+      ]
+    },
+    "Curved Cover": {
+      "step": "step/Curved Cover.step",
+      "at": [
+        0,
+        -9.2407,
+        -10
+      ]
+    },
+    "Energy Chain Tray": {
+      "step": "step/Energy Chain Tray.step",
+      "color": "#a5a5a5",
+      "at": [
+        0,
+        -9.2407,
+        -10
+      ],
+      "connectors": {
+        "echain": {
+          "at": [
+            -4.34,
+            2.6221,
+            29.222
+          ],
+          "zAxis": [
+            0,
+            0.455965,
+            -0.889998
+          ],
+          "xAxis": [
+            1,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "Left Side Plate": {
+      "step": "step/1678-23-P-0212.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        -13.11401,
+        3.66358
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Left Slotted Block": {
+      "step": "step/1678-23-P-0279.step",
+      "color": "#808080",
+      "at": [
+        -0.24,
+        -13.33526,
+        4.10641
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Right Side Plate": {
+      "step": "step/1678-23-P-0212.step",
+      "color": "#adb3ba",
+      "at": [
+        10.6875,
+        -13.11401,
+        3.66358
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Right Slotted Block": {
+      "step": "step/1678-23-P-0279.step",
+      "color": "#808080",
+      "at": [
+        7.26,
+        -13.33526,
+        4.10641
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Screw": {
+      "part": "fasteners/screw",
+      "choices": {
+        "vendor": "GENERIC",
+        "size": "NO_10_32",
+        "head": "FLAT",
+        "finish": "BLACK",
+        "length": "IN_1_375"
+      },
+      "at": [
+        -4.748913,
+        2.243059,
+        -3.274437
+      ],
+      "zAxis": [
+        0,
+        0.455964587,
+        -0.889997919
+      ],
+      "xAxis": [
+        -0.348467542,
+        -0.834213604,
+        -0.427385113
+      ]
+    },
+    "Fork Cross Tube": {
+      "step": "step/1678-23-P-0323.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        -9.2407,
+        -10
+      ]
+    },
+    "Left Climbing Fork": {
+      "step": "step/1678-23-P-0324.step",
+      "color": "#596066",
+      "at": [
+        -5.75,
+        -12.54385,
+        5.51991
+      ],
+      "zAxis": [
+        0,
+        0.94479453,
+        0.3276634
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Left Fork Bracket": {
+      "step": "step/1678-23-P-0321.step",
+      "color": "#e6e6e6",
+      "at": [
+        0,
+        -9.2407,
+        -10
+      ]
+    },
+    "Left Fork Cap": {
+      "step": "step/1678-23-P-0329.step",
+      "color": "#a5a5a5",
+      "at": [
+        -5.75,
+        -13.67403,
+        0.57455
+      ],
+      "zAxis": [
+        0,
+        0.70867257,
+        -0.70553752
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Left Fork Clamp": {
+      "step": "step/1678-23-P-0330.step",
+      "color": "#e6e6e6",
+      "at": [
+        -5.75,
+        5.43972,
+        -12.3841
+      ],
+      "zAxis": [
+        0,
+        0.32347131,
+        0.94623798
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Left Fork Gusset": {
+      "step": "step/1678-23-P-0319.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        -13.11401,
+        3.66358
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Left Fork Sleeve": {
+      "step": "step/Left Fork Sleeve.step",
+      "color": "#e6e6e6",
+      "at": [
+        0,
+        -9.2407,
+        -10
+      ]
+    },
+    "Left Fork Tip": {
+      "step": "step/1678-23-P-0328.step",
+      "color": "#adb3ba",
+      "at": [
+        -5.75,
+        0.49942,
+        -13.5362
+      ],
+      "zAxis": [
+        0,
+        -0.70867257,
+        0.70553752
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Left Fork Tube Insert": {
+      "part": "hardware/tubeNut",
+      "choices": {
+        "vendor": "REV",
+        "direction": "RIGHT"
+      },
+      "at": [
+        -5.21305,
+        4.819,
+        7.00237
+      ],
+      "zAxis": [
+        -1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        -0.762359504,
+        0.647153758
+      ]
+    },
+    "Right Climbing Fork": {
+      "step": "step/1678-23-P-0324.step",
+      "color": "#596066",
+      "at": [
+        5.75,
+        -12.54385,
+        5.51991
+      ],
+      "zAxis": [
+        0,
+        0.94479453,
+        0.3276634
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Right Fork Bracket": {
+      "step": "step/1678-23-P-0322.step",
+      "color": "#e6e6e6",
+      "at": [
+        0,
+        -9.2407,
+        -10
+      ]
+    },
+    "Right Fork Cap": {
+      "step": "step/1678-23-P-0329.step",
+      "color": "#a5a5a5",
+      "at": [
+        5.75,
+        -13.67403,
+        0.57455
+      ],
+      "zAxis": [
+        0,
+        0.70867257,
+        -0.70553752
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Right Fork Clamp": {
+      "step": "step/1678-23-P-0330.step",
+      "color": "#e6e6e6",
+      "at": [
+        5.75,
+        5.43972,
+        -12.3841
+      ],
+      "zAxis": [
+        0,
+        0.32347131,
+        0.94623798
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Right Fork Gusset": {
+      "step": "step/1678-23-P-0319.step",
+      "color": "#adb3ba",
+      "at": [
+        12.1875,
+        -13.11401,
+        3.66358
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Right Fork Sleeve": {
+      "step": "step/Right Fork Sleeve.step",
+      "color": "#e6e6e6",
+      "at": [
+        0,
+        -9.2407,
+        -10
+      ]
+    },
+    "Right Fork Tip": {
+      "step": "step/1678-23-P-0328.step",
+      "color": "#adb3ba",
+      "at": [
+        5.75,
+        0.49942,
+        -13.5362
+      ],
+      "zAxis": [
+        0,
+        -0.70867257,
+        0.70553752
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Right Fork Tube Insert": {
+      "part": "hardware/tubeNut",
+      "choices": {
+        "vendor": "REV",
+        "direction": "RIGHT"
+      },
+      "at": [
+        5.21305,
+        4.819,
+        7.00237
+      ],
+      "zAxis": [
+        1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        0.079874953,
+        -0.996804892
+      ]
+    },
+    "Left 54t Sprocket": {
+      "step": "step/54t Bearing Bore Plate 35 Chain Sprocket (217-2645).step",
+      "color": "#404040",
+      "at": [
+        0,
+        13.11181,
+        -3.66358
+      ],
+      "zAxis": [
+        0,
+        -0.88999792,
+        -0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ],
+      "buy": {
+        "name": "54t Bearing Bore Plate Sprocket (#35 Chain)",
+        "vendor": "VEXpro",
+        "partNumber": "217-2645"
+      }
+    },
+    "Left Pivot Axle": {
+      "step": "step/1678-23-P-0206.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        -9.2407,
+        -10
+      ]
+    },
+    "Left Pivot Hub": {
+      "step": "step/1678-23-P-0257.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        -13.11401,
+        3.66358
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Left Pivot Tube Plate": {
+      "step": "step/1678-23-P-0232.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        -13.11401,
+        3.66358
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Left Pivot Tube Plug": {
+      "step": "step/1678-23-P-0258.step",
+      "color": "#adb3ba",
+      "at": [
+        0.00027,
+        -13.12708,
+        3.65688
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Right 54t Sprocket": {
+      "step": "step/54t Bearing Bore Plate 35 Chain Sprocket (217-2645).step",
+      "color": "#404040",
+      "at": [
+        11.419,
+        13.11181,
+        -3.66358
+      ],
+      "zAxis": [
+        0,
+        -0.88999792,
+        -0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ],
+      "buy": {
+        "name": "54t Bearing Bore Plate Sprocket (#35 Chain)",
+        "vendor": "VEXpro",
+        "partNumber": "217-2645"
+      }
+    },
+    "Right Pivot Axle": {
+      "step": "step/1678-23-P-0206.step",
+      "color": "#adb3ba",
+      "at": [
+        11.584,
+        -9.2407,
+        -10
+      ]
+    },
+    "Right Pivot Hub": {
+      "step": "step/1678-23-P-0257.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        4.68595,
+        12.78287
+      ],
+      "zAxis": [
+        0,
+        -0.88999792,
+        -0.45596458
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Right Pivot Tube Plate": {
+      "step": "step/1678-23-P-0232.step",
+      "color": "#adb3ba",
+      "at": [
+        11.0625,
+        -13.11401,
+        3.66358
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Right Pivot Tube Plug": {
+      "step": "step/1678-23-P-0258.step",
+      "color": "#adb3ba",
+      "at": [
+        9.5,
+        -13.11401,
+        3.66358
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Left Motor": {
+      "part": "motors/falcon500V1V2",
+      "at": [
+        -3.999809,
+        -2.121643,
+        -2.56681
+      ],
+      "zAxis": [
+        -1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        0.998747854,
+        -0.050027241
+      ]
+    },
+    "Left Motor Mount": {
+      "step": "step/1678-23-P-0227.step",
+      "color": "#7f7f7f",
+      "at": [
+        0,
+        -13.11401,
+        3.66358
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Left Motor Pulley": {
+      "part": "pulleys/pulley",
+      "choices": {
+        "vendor": "WCP",
+        "belt": "HTD_5MM",
+        "bore": "FALCON"
+      },
+      "at": [
+        -4.75,
+        -2.12101,
+        -2.56395
+      ],
+      "zAxis": [
+        1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        -0.88719927,
+        -0.46138644
+      ]
+    },
+    "Left Spool Belt": {
+      "step": "step/60T HTD Belt 3.step",
+      "color": "#212124",
+      "at": [
+        0.00027,
+        -13.12708,
+        3.65688
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ],
+      "buy": {
+        "name": "60T 5mm HTD Belt, 9 mm wide",
+        "vendor": "Any"
+      }
+    },
+    "Left Thunderhex Bearing": {
+      "part": "bearings/bearing",
+      "choices": {
+        "vendor": "WCP",
+        "type": "FLANGED",
+        "bore": "ROUNDED_HEX",
+        "size": "IN_1_2",
+        "dimensions": "OD_1_125_X_0_313"
+      },
+      "at": [
+        -5.06725,
+        -3.70096,
+        0.52005
+      ],
+      "zAxis": [
+        -1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        -0.63203065,
+        -0.77494339
+      ]
+    },
+    "Right Motor": {
+      "part": "motors/falcon500V1V2",
+      "at": [
+        3.999809,
+        -2.123534,
+        -2.565558
+      ],
+      "zAxis": [
+        1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        -0.455906426,
+        0.890027713
+      ]
+    },
+    "Right Motor Mount": {
+      "step": "step/1678-23-P-0227.step",
+      "color": "#7f7f7f",
+      "at": [
+        9.25,
+        -13.11401,
+        3.66358
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Right Motor Pulley": {
+      "part": "pulleys/pulley",
+      "choices": {
+        "vendor": "WCP",
+        "belt": "HTD_5MM",
+        "bore": "FALCON"
+      },
+      "at": [
+        4.75,
+        -2.12121,
+        -2.56423
+      ],
+      "zAxis": [
+        -1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        0.05618543,
+        0.99842035
+      ]
+    },
+    "Right Spool Belt": {
+      "step": "step/60T HTD Belt 3.step",
+      "color": "#212124",
+      "at": [
+        9.41748,
+        -13.11401,
+        3.66358
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ],
+      "buy": {
+        "name": "60T 5mm HTD Belt, 9 mm wide",
+        "vendor": "Any"
+      }
+    },
+    "Right Thunderhex Bearing": {
+      "part": "bearings/bearing",
+      "choices": {
+        "vendor": "WCP",
+        "type": "FLANGED",
+        "bore": "ROUNDED_HEX",
+        "size": "IN_1_2",
+        "dimensions": "OD_1_125_X_0_313"
+      },
+      "at": [
+        5.06725,
+        -3.70082,
+        0.51977
+      ],
+      "zAxis": [
+        1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        -0.99818335,
+        -0.06024941
+      ]
+    },
+    "Guide Bearing": {
+      "step": "step/WCP-0498 Rev1.step",
+      "color": "#adb3ba",
+      "at": [
+        -4.25,
+        -9.86134,
+        19.2462
+      ],
+      "zAxis": [
+        1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "buy": {
+        "name": "6 mm Bearing, 12 mm OD",
+        "vendor": "West Coast Products",
+        "partNumber": "WCP-0498"
+      }
+    },
+    "Guide Bearing 2": {
+      "step": "step/WCP-0498 Rev1 2.step",
+      "color": "#adb3ba",
+      "at": [
+        4.25,
+        -9.86134,
+        19.2462
+      ],
+      "zAxis": [
+        -1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        -0.88999792,
+        -0.45596458
+      ],
+      "buy": {
+        "name": "6 mm Bearing, 12 mm OD",
+        "vendor": "West Coast Products",
+        "partNumber": "WCP-0498"
+      }
+    },
+    "Guide Bearing 3": {
+      "step": "step/WCP-0498 Rev1 2.step",
+      "color": "#adb3ba",
+      "at": [
+        -4.25,
+        -9.86134,
+        19.2462
+      ],
+      "zAxis": [
+        1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "buy": {
+        "name": "6 mm Bearing, 12 mm OD",
+        "vendor": "West Coast Products",
+        "partNumber": "WCP-0498"
+      }
+    },
+    "Guide Bearing 4": {
+      "step": "step/WCP-0498 Rev1.step",
+      "color": "#adb3ba",
+      "at": [
+        4.25,
+        -9.86134,
+        19.2462
+      ],
+      "zAxis": [
+        -1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        -0.88999792,
+        -0.45596458
+      ],
+      "buy": {
+        "name": "6 mm Bearing, 12 mm OD",
+        "vendor": "West Coast Products",
+        "partNumber": "WCP-0498"
+      }
+    },
+    "Left Guide Block": {
+      "step": "step/WCP-0897-001 Rev1.step",
+      "color": "#adb3ba",
+      "at": [
+        -4.25,
+        -9.86134,
+        19.2462
+      ],
+      "zAxis": [
+        1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "buy": {
+        "name": "Elevator Guide Block",
+        "vendor": "West Coast Products",
+        "partNumber": "WCP-0897-001"
+      }
+    },
+    "Left Guide Pin": {
+      "step": "step/WCP-0897-002 Rev1.step",
+      "color": "#adb3ba",
+      "at": [
+        -4.25,
+        -9.86134,
+        19.2462
+      ],
+      "zAxis": [
+        1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "buy": {
+        "name": "Elevator Guide Pin",
+        "vendor": "West Coast Products",
+        "partNumber": "WCP-0897-002"
+      }
+    },
+    "Left Slide Block": {
+      "step": "step/1678-23-P-0264.step",
+      "color": "#7f7f7f",
+      "at": [
+        -5.25,
+        -17.28173,
+        0.13472
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Right Guide Block": {
+      "step": "step/WCP-0897-001 Rev1.step",
+      "color": "#adb3ba",
+      "at": [
+        4.25,
+        -9.86134,
+        19.2462
+      ],
+      "zAxis": [
+        -1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        -0.88999792,
+        -0.45596458
+      ],
+      "buy": {
+        "name": "Elevator Guide Block",
+        "vendor": "West Coast Products",
+        "partNumber": "WCP-0897-001"
+      }
+    },
+    "Right Guide Pin": {
+      "step": "step/WCP-0897-002 Rev1.step",
+      "color": "#adb3ba",
+      "at": [
+        4.25,
+        -9.86134,
+        19.2462
+      ],
+      "zAxis": [
+        -1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        -0.88999792,
+        -0.45596458
+      ],
+      "buy": {
+        "name": "Elevator Guide Pin",
+        "vendor": "West Coast Products",
+        "partNumber": "WCP-0897-002"
+      }
+    },
+    "Right Slide Block": {
+      "step": "step/1678-23-P-0264.step",
+      "color": "#7f7f7f",
+      "at": [
+        5.25,
+        9.98477,
+        14.10392
+      ],
+      "zAxis": [
+        0,
+        -0.88999792,
+        -0.45596458
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Shoulder Screw": {
+      "part": "fasteners/shoulderScrew",
+      "choices": {
+        "vendor": "WCP",
+        "diameter": "IN_1_4",
+        "length": "IN_0_375"
+      },
+      "at": [
+        -3.493,
+        -11.08529,
+        18.61906
+      ],
+      "zAxis": [
+        1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        0.64282652,
+        -0.7660118
+      ]
+    },
+    "Shoulder Screw 2": {
+      "part": "fasteners/shoulderScrew",
+      "choices": {
+        "vendor": "WCP",
+        "diameter": "IN_1_4",
+        "length": "IN_0_375"
+      },
+      "at": [
+        3.493,
+        -11.08488,
+        18.61945
+      ],
+      "zAxis": [
+        -1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        0.7322036,
+        -0.68108581
+      ]
+    },
+    "Shoulder Screw 3": {
+      "part": "fasteners/shoulderScrew",
+      "choices": {
+        "vendor": "WCP",
+        "diameter": "IN_1_4",
+        "length": "IN_0_375"
+      },
+      "at": [
+        -3.493,
+        -8.63787,
+        19.8731
+      ],
+      "zAxis": [
+        1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        0.12503158,
+        -0.99215276
+      ]
+    },
+    "Shoulder Screw 4": {
+      "part": "fasteners/shoulderScrew",
+      "choices": {
+        "vendor": "WCP",
+        "diameter": "IN_1_4",
+        "length": "IN_0_375"
+      },
+      "at": [
+        3.493,
+        -8.63731,
+        19.87321
+      ],
+      "zAxis": [
+        -1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        0.24617222,
+        -0.9692261
+      ]
+    },
+    "Small Bearing": {
+      "part": "bearings/bearing",
+      "choices": {
+        "vendor": "WCP",
+        "type": "RADIAL",
+        "size": "IN_1_4",
+        "dimensions": "OD_0_75_X_0_281"
+      },
+      "at": [
+        -3.49788,
+        -11.08487,
+        18.61906
+      ],
+      "zAxis": [
+        1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        0.6318156,
+        0.77511873
+      ]
+    },
+    "Small Bearing 2": {
+      "part": "bearings/bearing",
+      "choices": {
+        "vendor": "WCP",
+        "type": "RADIAL",
+        "size": "IN_1_4",
+        "dimensions": "OD_0_75_X_0_281"
+      },
+      "at": [
+        3.49788,
+        -11.08512,
+        18.61897
+      ],
+      "zAxis": [
+        -1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        -0.98261476,
+        0.18565621
+      ]
+    },
+    "Small Bearing 3": {
+      "part": "bearings/bearing",
+      "choices": {
+        "vendor": "WCP",
+        "type": "RADIAL",
+        "size": "IN_1_4",
+        "dimensions": "OD_0_75_X_0_281"
+      },
+      "at": [
+        -3.49788,
+        -8.63734,
+        19.87302
+      ],
+      "zAxis": [
+        1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        0.4233549,
+        0.90596392
+      ]
+    },
+    "Small Bearing 4": {
+      "part": "bearings/bearing",
+      "choices": {
+        "vendor": "WCP",
+        "type": "RADIAL",
+        "size": "IN_1_4",
+        "dimensions": "OD_0_75_X_0_281"
+      },
+      "at": [
+        3.49788,
+        -8.63755,
+        19.87287
+      ],
+      "zAxis": [
+        -1,
+        0,
+        0
+      ],
+      "xAxis": [
+        0,
+        -0.99820003,
+        -0.05997244
+      ]
+    },
+    "Washer": {
+      "part": "fasteners/washer",
+      "choices": {
+        "vendor": "WCP",
+        "size": "QUARTER_20",
+        "type": "OD_3_8_X_0_012"
+      },
+      "at": [
+        -3.9865,
+        -10.86804,
+        19.049
+      ],
+      "zAxis": [
+        0,
+        -0.88999792,
+        -0.45596458
+      ],
+      "xAxis": [
+        0.99472746,
+        0.04676088,
+        -0.09127263
+      ]
+    },
+    "Washer 2": {
+      "part": "fasteners/washer",
+      "choices": {
+        "vendor": "WCP",
+        "size": "QUARTER_20",
+        "type": "OD_3_8_X_0_012"
+      },
+      "at": [
+        3.9865,
+        -10.87872,
+        19.04353
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        -0.99472746,
+        0.04676088,
+        -0.09127263
+      ]
+    },
+    "Washer 3": {
+      "part": "fasteners/washer",
+      "choices": {
+        "vendor": "WCP",
+        "size": "QUARTER_20",
+        "type": "OD_3_8_X_0_012"
+      },
+      "at": [
+        -3.9865,
+        -10.57722,
+        19.198
+      ],
+      "zAxis": [
+        0,
+        -0.88999792,
+        -0.45596458
+      ],
+      "xAxis": [
+        0.99472746,
+        0.04676088,
+        -0.09127263
+      ]
+    },
+    "Washer 4": {
+      "part": "fasteners/washer",
+      "choices": {
+        "vendor": "WCP",
+        "size": "QUARTER_20",
+        "type": "OD_3_8_X_0_012"
+      },
+      "at": [
+        3.98645,
+        -10.58782,
+        19.19237
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        -0.85425535,
+        -0.23703484,
+        0.46266865
+      ]
+    },
+    "Washer 5": {
+      "part": "fasteners/washer",
+      "choices": {
+        "vendor": "WCP",
+        "size": "QUARTER_20",
+        "type": "OD_3_8_X_0_012"
+      },
+      "at": [
+        -3.98645,
+        -9.39324,
+        19.80438
+      ],
+      "zAxis": [
+        0,
+        -0.88999792,
+        -0.45596458
+      ],
+      "xAxis": [
+        0.85425535,
+        -0.23703484,
+        0.46266865
+      ]
+    },
+    "Washer 6": {
+      "part": "fasteners/washer",
+      "choices": {
+        "vendor": "WCP",
+        "size": "QUARTER_20",
+        "type": "OD_3_8_X_0_012"
+      },
+      "at": [
+        3.9865,
+        -9.404,
+        19.79906
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        -0.99472746,
+        0.04676088,
+        -0.09127263
+      ]
+    },
+    "Washer 7": {
+      "part": "fasteners/washer",
+      "choices": {
+        "vendor": "WCP",
+        "size": "QUARTER_20",
+        "type": "OD_3_8_X_0_012"
+      },
+      "at": [
+        3.9865,
+        -9.11317,
+        19.94806
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        -0.99472746,
+        0.04676088,
+        -0.09127263
+      ]
+    },
+    "Washer 8": {
+      "part": "fasteners/washer",
+      "choices": {
+        "vendor": "WCP",
+        "size": "QUARTER_20",
+        "type": "OD_3_8_X_0_012"
+      },
+      "at": [
+        -3.9865,
+        -9.10249,
+        19.95353
+      ],
+      "zAxis": [
+        0,
+        -0.88999792,
+        -0.45596458
+      ],
+      "xAxis": [
+        0.99472746,
+        0.04676088,
+        -0.09127263
+      ]
+    },
+    "Left Pulley Guard": {
+      "step": "step/1678-23-P-0247.step",
+      "color": "#666b75",
+      "at": [
+        0,
+        -9.2407,
+        -10
+      ]
+    },
+    "Left String Pulley": {
+      "step": "step/125in Cable Pulley .875in PD.step",
+      "color": "#999999",
+      "at": [
+        -4.3125,
+        -10.62775,
+        17.58951
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ],
+      "connectors": {
+        "string": {
+          "at": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "zAxis": [
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      }
+    },
+    "Pulley Plate": {
+      "step": "step/1678-23-P-0240.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        -13.11401,
+        3.66358
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Pulley Plate 2": {
+      "step": "step/1678-23-P-0240.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        2.82585,
+        11.8299
+      ],
+      "zAxis": [
+        0,
+        -0.88999792,
+        -0.45596458
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Pulley Plate 3": {
+      "step": "step/1678-23-P-0240.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        -11.25391,
+        4.61654
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Pulley Plate 4": {
+      "step": "step/1678-23-P-0240.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        4.68595,
+        12.78287
+      ],
+      "zAxis": [
+        0,
+        -0.88999792,
+        -0.45596458
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Right Pulley Guard": {
+      "step": "step/1678-23-P-0249.step",
+      "color": "#666b75",
+      "at": [
+        0,
+        -9.2407,
+        -10
+      ]
+    },
+    "Right String Pulley": {
+      "step": "step/125in Cable Pulley .875in PD.step",
+      "color": "#999999",
+      "at": [
+        4.3125,
+        -10.62775,
+        17.58951
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ],
+      "connectors": {
+        "string": {
+          "at": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "zAxis": [
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      }
+    },
+    "Bottom Cross Plate": {
+      "step": "step/1678-23-P-0222.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        -9.2407,
+        -10
+      ]
+    },
+    "Bottom Tube Bracket": {
+      "step": "step/1678-23-P-0274.step",
+      "color": "#999487",
+      "at": [
+        0,
+        -9.2407,
+        -10
+      ]
+    },
+    "Left Outer Tube": {
+      "step": "step/1678-23-P-0214.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        -13.11401,
+        3.66358
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Left Tube Joint Plate": {
+      "step": "step/1678-23-P-0266.step",
+      "color": "#adb3ba",
+      "at": [
+        0.02,
+        -13.11401,
+        3.66358
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Left Tube Standoff": {
+      "step": "step/Tube Standoff.step",
+      "color": "#7f7f7f",
+      "at": [
+        -0.24,
+        -13.33526,
+        4.10641
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Right Outer Tube": {
+      "step": "step/1678-23-P-0214.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        4.68595,
+        12.78287
+      ],
+      "zAxis": [
+        0,
+        -0.88999792,
+        -0.45596458
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Right Tube Joint Plate": {
+      "step": "step/1678-23-P-0266.step",
+      "color": "#adb3ba",
+      "at": [
+        10.625,
+        -13.11401,
+        3.66358
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Right Tube Standoff": {
+      "step": "step/Tube Standoff.step",
+      "color": "#7f7f7f",
+      "at": [
+        9.26,
+        -13.33526,
+        4.10641
+      ],
+      "zAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "Top Cross Bracket": {
+      "step": "step/1678-23-P-0278.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        -9.2407,
+        -10
+      ]
+    },
+    "Top Cross Plate": {
+      "step": "step/Top Cross Plate.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        -9.2407,
+        -10
+      ]
+    },
+    "Top Cross Tube": {
+      "step": "step/1678-23-P-0220.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        -9.2407,
+        -10
+      ]
+    },
+    "Tube End Cap": {
+      "part": "tubePlugs/tubePlug",
+      "choices": {
+        "vendor": "REV",
+        "dimensions": "TUBE_2X1",
+        "wall": "MAXTUBE_CLASSIC_LIGHT"
+      },
+      "at": [
+        -4.75,
+        1.54451,
+        -3.00591
+      ],
+      "zAxis": [
+        -3.2e-07,
+        0.45596458,
+        -0.88999792
+      ],
+      "xAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ]
+    },
+    "Tube End Cap 2": {
+      "part": "tubePlugs/tubePlug",
+      "choices": {
+        "vendor": "REV",
+        "dimensions": "TUBE_2X1",
+        "wall": "MAXTUBE_CLASSIC_LIGHT"
+      },
+      "at": [
+        4.75,
+        1.54451,
+        -3.00591
+      ],
+      "zAxis": [
+        -3.2e-07,
+        0.45596458,
+        -0.88999792
+      ],
+      "xAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ]
+    },
+    "Tube End Cap 3": {
+      "part": "tubePlugs/tubePlug",
+      "choices": {
+        "vendor": "REV",
+        "dimensions": "TUBE_2X1",
+        "wall": "MAXTUBE_CLASSIC_LIGHT"
+      },
+      "at": [
+        -4.485,
+        -12.19039,
+        17.77208
+      ],
+      "zAxis": [
+        1,
+        -2.8e-07,
+        -1.4e-07
+      ],
+      "xAxis": [
+        0,
+        0.45596458,
+        -0.88999792
+      ]
+    },
+    "Tube End Cap 4": {
+      "part": "tubePlugs/tubePlug",
+      "choices": {
+        "vendor": "REV",
+        "dimensions": "TUBE_2X1",
+        "wall": "MAXTUBE_CLASSIC_LIGHT"
+      },
+      "at": [
+        4.505,
+        -12.19039,
+        17.77208
+      ],
+      "zAxis": [
+        -1,
+        2.8e-07,
+        1.4e-07
+      ],
+      "xAxis": [
+        0,
+        0.45596458,
+        -0.88999792
+      ]
+    },
+    "Tube End Cap 5": {
+      "part": "tubePlugs/tubePlug",
+      "choices": {
+        "vendor": "REV",
+        "dimensions": "TUBE_2X1",
+        "wall": "MAXTUBE_CLASSIC_LIGHT"
+      },
+      "at": [
+        -4.755,
+        -10.20559,
+        19.91815
+      ],
+      "zAxis": [
+        3.2e-07,
+        -0.45596458,
+        0.88999792
+      ],
+      "xAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ]
+    },
+    "Tube End Cap 6": {
+      "part": "tubePlugs/tubePlug",
+      "choices": {
+        "vendor": "REV",
+        "dimensions": "TUBE_2X1",
+        "wall": "MAXTUBE_CLASSIC_LIGHT"
+      },
+      "at": [
+        4.755,
+        -10.20559,
+        19.91815
+      ],
+      "zAxis": [
+        3.2e-07,
+        -0.45596458,
+        0.88999792
+      ],
+      "xAxis": [
+        0,
+        0.88999792,
+        0.45596458
+      ]
+    }
+  },
+  "folders": {
+    "Climbing Forks": [
+      "Fork Cross Tube",
+      "Left Climbing Fork",
+      "Left Fork Bracket",
+      "Left Fork Cap",
+      "Left Fork Clamp",
+      "Left Fork Gusset",
+      "Left Fork Sleeve",
+      "Left Fork Tip",
+      "Left Fork Tube Insert",
+      "Right Climbing Fork",
+      "Right Fork Bracket",
+      "Right Fork Cap",
+      "Right Fork Clamp",
+      "Right Fork Gusset",
+      "Right Fork Sleeve",
+      "Right Fork Tip",
+      "Right Fork Tube Insert"
+    ],
+    "Pivot": [
+      "Left 54t Sprocket",
+      "Left Pivot Axle",
+      "Left Pivot Hub",
+      "Left Pivot Tube Plate",
+      "Left Pivot Tube Plug",
+      "Right 54t Sprocket",
+      "Right Pivot Axle",
+      "Right Pivot Hub",
+      "Right Pivot Tube Plate",
+      "Right Pivot Tube Plug"
+    ],
+    "Spool Drive": [
+      "Left Motor",
+      "Left Motor Mount",
+      "Left Motor Pulley",
+      "Left Spool Belt",
+      "Left Thunderhex Bearing",
+      "Right Motor",
+      "Right Motor Mount",
+      "Right Motor Pulley",
+      "Right Spool Belt",
+      "Right Thunderhex Bearing"
+    ],
+    "Slide Bearings": [
+      "Guide Bearing",
+      "Guide Bearing 2",
+      "Guide Bearing 3",
+      "Guide Bearing 4",
+      "Left Guide Block",
+      "Left Guide Pin",
+      "Left Slide Block",
+      "Right Guide Block",
+      "Right Guide Pin",
+      "Right Slide Block",
+      "Shoulder Screw",
+      "Shoulder Screw 2",
+      "Shoulder Screw 3",
+      "Shoulder Screw 4",
+      "Small Bearing",
+      "Small Bearing 2",
+      "Small Bearing 3",
+      "Small Bearing 4",
+      "Washer",
+      "Washer 2",
+      "Washer 3",
+      "Washer 4",
+      "Washer 5",
+      "Washer 6",
+      "Washer 7",
+      "Washer 8"
+    ],
+    "String Pulleys": [
+      "Left Pulley Guard",
+      "Left String Pulley",
+      "Pulley Plate",
+      "Pulley Plate 2",
+      "Pulley Plate 3",
+      "Pulley Plate 4",
+      "Right Pulley Guard",
+      "Right String Pulley"
+    ],
+    "Tubes": [
+      "Bottom Cross Plate",
+      "Bottom Tube Bracket",
+      "Left Outer Tube",
+      "Left Tube Joint Plate",
+      "Left Tube Standoff",
+      "Right Outer Tube",
+      "Right Tube Joint Plate",
+      "Right Tube Standoff",
+      "Top Cross Bracket",
+      "Top Cross Plate",
+      "Top Cross Tube",
+      "Tube End Cap",
+      "Tube End Cap 2",
+      "Tube End Cap 3",
+      "Tube End Cap 4",
+      "Tube End Cap 5",
+      "Tube End Cap 6"
+    ]
+  }
+}

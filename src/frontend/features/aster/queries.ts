@@ -10,6 +10,7 @@ import {
     type UseQueryResult
 } from "@tanstack/react-query";
 import { HttpStatus } from "http-status-ts";
+import { useEffect, useId } from "react";
 import type {
     ComparedVersionsOut,
     CreateDesignIn,
@@ -27,10 +28,21 @@ import type {
     UploadKeyOut,
     VersionNameIn
 } from "@backend/features/aster/contract";
+import { PushType } from "@backend/features/push/contract";
+import {
+    KEEP_PICTURE,
+    type DesignRecord,
+    type MethodApprovalIn,
+    type MethodIn,
+    type MethodsOut
+} from "@backend/features/aster/methods-contract";
+import type { TopicId } from "../../../../skill/src/assembly/topics.ts";
+import { needsReply } from "../../../../skill/src/assembly/comment.ts";
 import {
     type PackedMesh,
     unpackMeshes
 } from "../../../../skill/src/assembly/mesh-pack.ts";
+import { LIBRARY_METHODS } from "../../../../skill/src/assembly/library-robots.ts";
 import type { Report } from "../../../../skill/src/assembly/report.ts";
 import type { AssemblyScene } from "../../../../skill/src/assembly/scene.ts";
 import {
@@ -40,10 +52,30 @@ import {
     apiPost,
     apiPut
 } from "../../lib/api-client";
-import { AppError, showReportableErrorToast } from "../../lib/errors";
+import {
+    AppError,
+    handleAppError,
+    showReportableErrorToast
+} from "../../lib/errors";
+import {
+    renderNotification,
+    showLoadingToast,
+    showSuccessToast
+} from "../../lib/notifications";
+import {
+    connectPushes,
+    subscribePushConnection,
+    subscribePushes
+} from "../../lib/push-socket";
 import { retryUnexpected } from "../../lib/query-client";
 import { takeTurns } from "../../lib/take-turns";
 import { m } from "../../paraglide/messages";
+import {
+    type ImportFrom,
+    type ImportProgress,
+    importRobot
+} from "./import/import-robot";
+import { readMethodsFile } from "./methods-file";
 import type { CommentReply } from "../assemblies/comments";
 import { useAccessData } from "../auth/access-level";
 import { withSafeLinks } from "./safe-links";
@@ -56,7 +88,10 @@ export function designQueryKey(designId: string, link: string | undefined) {
     return [DESIGNS_KEY, designId, link ?? ""];
 }
 
-function toDesignPath(designId: string): string {
+/** What the keys of a robot's files' queries have after its id. */
+const FILE_KEYS = ["scene", "pack", "report", "compare"];
+
+export function toDesignPath(designId: string): string {
     return `/designs/${encodeURIComponent(designId)}`;
 }
 
@@ -79,18 +114,55 @@ export function useDesignsQuery() {
     });
 }
 
-/** Read once a visit, unless a file it names is gone, since each read is counted as an opening. */
+/** Read once a visit, and again only when it changes or a file it names is gone. */
 export function useDesignQuery(designId: string, link: string | undefined) {
     const { isPending } = useAccessData();
     return useQuery({
         queryKey: designQueryKey(designId, link),
-        queryFn: () =>
-            apiGet<DesignOut>(toDesignPath(designId), {
-                query: linkQuery(link)
-            }),
+        queryFn: ({ client, queryKey }) => {
+            const isOpen = client.getQueryData(queryKey) !== undefined;
+            return apiGet<DesignOut>(toDesignPath(designId), {
+                query: {
+                    ...linkQuery(link),
+                    // Counted as an opening without it
+                    ...(isOpen && { again: "" })
+                }
+            });
+        },
         enabled: !isPending,
         staleTime: Infinity
     });
+}
+
+/** Keeps a robot's page as the robot now is, for as long as it's open. */
+export function useDesignPushes(designId: string): void {
+    const queryClient = useQueryClient();
+    useEffect(() => {
+        // One under way when it changes could have read it from before
+        const readAgain = () =>
+            void queryClient.invalidateQueries({
+                queryKey: [DESIGNS_KEY, designId],
+                // A file's never changes
+                predicate: ({ queryKey: [, , what] }) =>
+                    !FILE_KEYS.includes(what as string)
+            });
+        const stops = [
+            subscribePushes((message) => {
+                if (
+                    message.type === PushType.DESIGN &&
+                    message.designId === designId
+                ) {
+                    readAgain();
+                }
+            }),
+            // It could have changed before this was listening
+            subscribePushConnection((isConnected) => {
+                if (isConnected) readAgain();
+            }),
+            connectPushes({ designId })
+        ];
+        return () => stops.forEach((stop) => stop());
+    }, [queryClient, designId]);
 }
 
 function isGone(error: unknown): boolean {
@@ -249,6 +321,8 @@ export function useReportQuery(
 
 /** How often a page left open looks for what teammates and agents wrote. */
 const COMMENTS_REFRESH_MS = 60_000;
+/** The same, while an AI is on one or could soon be. */
+const WAITING_REFRESH_MS = 15_000;
 
 function commentsQueryKey(designId: string) {
     return [DESIGNS_KEY, designId, "comments"];
@@ -265,7 +339,10 @@ export function useCommentsQuery(designId: string, isEnabled: boolean) {
         queryFn: () =>
             apiGet<DesignCommentsOut>(`${toDesignPath(designId)}/comments`),
         enabled: isEnabled,
-        refetchInterval: COMMENTS_REFRESH_MS
+        refetchInterval: ({ state }) =>
+            state.data?.comments.some(needsReply)
+                ? WAITING_REFRESH_MS
+                : COMMENTS_REFRESH_MS
     });
 }
 
@@ -304,6 +381,61 @@ export function useCreateDesignMutation() {
                 exact: true
             })
     });
+}
+
+interface ImportRobotIn {
+    from: ImportFrom;
+    robot: CreateDesignIn;
+}
+
+/** Goes on after its form closes, and says how far it is in a toast. */
+export function useImportRobotMutation(onOpen: (designId: string) => void) {
+    const queryClient = useQueryClient();
+    const toastId = useId();
+    return useMutation({
+        mutationFn: async ({ from, robot }: ImportRobotIn) => {
+            window.addEventListener("beforeunload", keepOpen);
+            try {
+                return await importRobot(from, robot, (progress) =>
+                    showLoadingToast(importProgress(progress), toastId)
+                );
+            } finally {
+                window.removeEventListener("beforeunload", keepOpen);
+            }
+        },
+        onSuccess: (id, { robot: { name } }) =>
+            showSuccessToast(
+                renderNotification(m.asterImported({ name }), {
+                    text: m.asterVersionOpen(),
+                    onClick: () => onOpen(id)
+                }),
+                toastId
+            ),
+        onError: (error) =>
+            handleAppError(error, m.asterImportFailed(), toastId),
+        onSettled: () =>
+            queryClient.invalidateQueries({ queryKey: designsQueryKey })
+    });
+}
+
+/** Has the browser ask before the page is closed. */
+function keepOpen(event: BeforeUnloadEvent): void {
+    event.preventDefault();
+}
+
+function importProgress(progress: ImportProgress): string {
+    switch (progress) {
+        case "exporting":
+            return m.asterImportExporting();
+        case "reading":
+            return m.asterImportReading();
+        case "matching":
+            return m.asterImportMatching();
+        case "building":
+            return m.asterImportBuilding();
+        case "uploading":
+            return m.asterImportUploading();
+    }
 }
 
 export function useDesignSettingsMutation(
@@ -357,10 +489,11 @@ function toVersionsPath(designId: string): string {
 }
 
 /** For the robot's team alone. */
-export function useVersionsQuery(designId: string) {
+export function useVersionsQuery(designId: string, isEnabled = true) {
     return useQuery({
         queryKey: versionsQueryKey(designId),
-        queryFn: () => apiGet<DesignVersionsOut>(toVersionsPath(designId))
+        queryFn: () => apiGet<DesignVersionsOut>(toVersionsPath(designId)),
+        enabled: isEnabled
     });
 }
 
@@ -488,5 +621,177 @@ export function useDeleteProposalMutation(proposalId: string) {
             showReportableErrorToast(m.asterProposalDeleteFailed(), error),
         onSettled: () =>
             queryClient.invalidateQueries({ queryKey: designsQueryKey })
+    });
+}
+
+const METHODS_KEY = "methods";
+
+function toMethodsPath(designId: string): string {
+    return `${toDesignPath(designId)}/methods`;
+}
+
+export function methodPictureUrl(
+    designId: string,
+    hash: string,
+    link?: string
+): string {
+    // A library robot's, among the app's own files
+    if (hash.startsWith("/")) return hash;
+    const query = link ? `?link=${encodeURIComponent(link)}` : "";
+    return `/api${toDesignPath(designId)}/method-pictures/${hash}${query}`;
+}
+
+export function methodsQueryKey(topic: TopicId | undefined) {
+    return [METHODS_KEY, "topic", topic];
+}
+
+/** Every team's, on one topic or all. Read once a visit, since each read is counted. */
+export function useMethodsQuery(topic: TopicId | undefined, enabled = true) {
+    return useQuery({
+        enabled,
+        queryKey: methodsQueryKey(topic),
+        queryFn: () =>
+            apiGet<MethodsOut>("/methods", { query: topic ? { topic } : {} }),
+        staleTime: Infinity
+    });
+}
+
+export function robotMethodsQueryKey(
+    designId: string,
+    link: string | undefined
+) {
+    return [METHODS_KEY, "robot", designId, link ?? ""];
+}
+
+export function useRobotMethodsQuery(
+    designId: string,
+    link: string | undefined
+) {
+    return useQuery({
+        queryKey: robotMethodsQueryKey(designId, link),
+        queryFn: async () => {
+            const built = LIBRARY_METHODS.filter(
+                ({ robot }) => robot.id === designId
+            );
+            if (built.length > 0) return { methods: built, canApprove: false };
+            return apiGet<MethodsOut>(toMethodsPath(designId), {
+                query: linkQuery(link)
+            });
+        }
+    });
+}
+
+/** Adds a method to a robot, or changes the one named. */
+export function useSaveMethodMutation(designId: string) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, body }: { id?: string; body: MethodIn }) =>
+            id === undefined
+                ? apiPost<MethodsOut>(toMethodsPath(designId), { body })
+                : apiPut<MethodsOut>(`${toMethodsPath(designId)}/${id}`, {
+                      body
+                  }),
+        onError: (error) =>
+            showReportableErrorToast(m.asterSaveFailed(), error),
+        onSettled: () =>
+            queryClient.invalidateQueries({ queryKey: [METHODS_KEY] })
+    });
+}
+
+/**
+ * Adds a file's methods one after another, without any assembly that isn't published. Adding it
+ * again leaves those already there, by title, but for giving them an assembly published since.
+ */
+export function useAddMethodsMutation(
+    designId: string,
+    documents: { file: string }[]
+) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (file: File) => {
+            const added = readMethodsFile(await file.text());
+            const path = toMethodsPath(designId);
+            const { methods } = await apiGet<MethodsOut>(path);
+            const titles = new Set(methods.map(({ title }) => title));
+            const published = new Set(documents.map(({ file }) => file));
+            for (const { file: named, ...method } of added) {
+                const file = named && published.has(named) ? named : undefined;
+                if (!titles.has(method.title)) {
+                    titles.add(method.title);
+                    await apiPost<MethodsOut>(path, {
+                        body: { ...method, file }
+                    });
+                    continue;
+                }
+                const existing = methods.find(
+                    ({ title }) => title === method.title
+                );
+                if (!existing || existing.file || !file) continue;
+                const { id, topic, title, works, change, url } = existing;
+                await apiPut<MethodsOut>(`${path}/${id}`, {
+                    body: {
+                        topic,
+                        title,
+                        works,
+                        change,
+                        url,
+                        file,
+                        picture: existing.picture && KEEP_PICTURE
+                    }
+                });
+            }
+        },
+        onError: (error) =>
+            showReportableErrorToast(m.asterMethodsAddFileFailed(), error),
+        onSettled: () =>
+            queryClient.invalidateQueries({ queryKey: [METHODS_KEY] })
+    });
+}
+
+export function useDeleteMethodMutation(designId: string) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (id: string) =>
+            apiDelete(`${toMethodsPath(designId)}/${id}`),
+        onError: (error) =>
+            showReportableErrorToast(m.asterMethodDeleteFailed(), error),
+        onSettled: () =>
+            queryClient.invalidateQueries({ queryKey: [METHODS_KEY] })
+    });
+}
+
+export function useApproveMethodMutation(id: string) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (body: MethodApprovalIn) =>
+            apiPost(`/methods/${id}/approval`, { body }),
+        onError: (error) =>
+            showReportableErrorToast(m.asterSaveFailed(), error),
+        onSettled: () =>
+            queryClient.invalidateQueries({ queryKey: [METHODS_KEY] })
+    });
+}
+
+/** Says when a robot played, which makes it a past one. */
+export function useSaveRecordMutation(
+    designId: string,
+    link: string | undefined
+) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (body: DesignRecord) =>
+            apiPut<DesignOut>(`${toDesignPath(designId)}/record`, { body }),
+        onSuccess: (design) =>
+            queryClient.setQueryData(designQueryKey(designId, link), design),
+        onError: (error) =>
+            showReportableErrorToast(m.asterSaveFailed(), error),
+        onSettled: () =>
+            Promise.all([
+                queryClient.invalidateQueries({ queryKey: [METHODS_KEY] }),
+                queryClient.invalidateQueries({
+                    queryKey: designsQueryKey,
+                    exact: true
+                })
+            ])
     });
 }

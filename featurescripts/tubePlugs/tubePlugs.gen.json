@@ -529,6 +529,205 @@
           "url": "https://lastanvil.com/products/1-x-1-x-0-0625-end-cap"
         }
       ]
+    },
+    "sleeve": {
+      "name": "Tube Plug Sleeve",
+      "feature": "libraryTubePlugSleeve",
+      "mateConnector": "mateConnector",
+      "bottomMateConnector": "bottomMateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {
+            "dimensions": "TUBE_1X1",
+            "wall": "MAXTUBE_CLASSIC"
+          },
+          "name": "Tube Plug Sleeve (1 x 1 in, MAXTube Classic)",
+          "vendor": "West Coast Products",
+          "partNumber": "WCP-0384",
+          "material": "ABS",
+          "url": "https://wcproducts.com/products/wcp-0384"
+        },
+        {
+          "values": {
+            "dimensions": "TUBE_1X1",
+            "wall": "WALL_1_16"
+          },
+          "name": "Tube Plug Sleeve (1 x 1 in, 1/16 in Wall)",
+          "vendor": "West Coast Products",
+          "partNumber": "WCP-0383",
+          "material": "ABS",
+          "url": "https://wcproducts.com/products/wcp-0383"
+        },
+        {
+          "values": {
+            "dimensions": "TUBE_1X1",
+            "wall": "WALL_3_32"
+          },
+          "name": "Tube Plug Sleeve (1 x 1 in, 3/32 in Wall)",
+          "vendor": "West Coast Products",
+          "partNumber": "WCP-0382",
+          "material": "ABS",
+          "url": "https://wcproducts.com/products/wcp-0382"
+        },
+        {
+          "values": {
+            "dimensions": "TUBE_2X1",
+            "wall": "VERSATUBE_0_05"
+          },
+          "name": "Tube Plug Sleeve (2 x 1 in, VersaTube 0.05 in)",
+          "vendor": "West Coast Products",
+          "partNumber": "WCP-0380",
+          "material": "ABS",
+          "url": "https://wcproducts.com/products/wcp-0380"
+        },
+        {
+          "values": {
+            "dimensions": "TUBE_2X1",
+            "wall": "WALL_1_16"
+          },
+          "name": "Tube Plug Sleeve (2 x 1 in, 1/16 in Wall)",
+          "vendor": "West Coast Products",
+          "partNumber": "WCP-0379",
+          "material": "ABS",
+          "url": "https://wcproducts.com/products/wcp-0379"
+        },
+        {
+          "values": {
+            "dimensions": "TUBE_2X1",
+            "wall": "WALL_3_32"
+          },
+          "name": "Tube Plug Sleeve (2 x 1 in, 3/32 in Wall)",
+          "vendor": "West Coast Products",
+          "partNumber": "WCP-0378",
+          "material": "ABS",
+          "url": "https://wcproducts.com/products/wcp-0378"
+        },
+        {
+          "values": {
+            "dimensions": "TUBE_1_5X1_5"
+          },
+          "name": "Tube Plug Sleeve (1.5 x 1.5 in, 1/16 in Wall)",
+          "vendor": "West Coast Products",
+          "partNumber": "WCP-0381",
+          "material": "ABS",
+          "url": "https://wcproducts.com/products/wcp-0381"
+        },
+        {
+          "values": {
+            "dimensions": "TUBE_2X2"
+          },
+          "name": "Tube Plug Sleeve (2 x 2 in, 1/16 in Wall)",
+          "vendor": "West Coast Products",
+          "partNumber": "WCP-0377",
+          "material": "ABS",
+          "url": "https://wcproducts.com/products/wcp-0377"
+        }
+      ]
+    },
+    "support": {
+      "name": "Tube Internal Support",
+      "feature": "libraryTubeSupport",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {
+            "dimensions": "TUBE_1X1",
+            "wall": "MAXTUBE_CLASSIC"
+          },
+          "name": "Tube Internal Support (1 x 1 in, MAXTube Classic)",
+          "vendor": "REV Robotics",
+          "partNumber": "REV-21-2717",
+          "material": "Glass-Filled Nylon",
+          "mass": 0.005,
+          "url": "https://www.revrobotics.com/maxtube-internal-supports/"
+        },
+        {
+          "values": {
+            "dimensions": "TUBE_1X1",
+            "wall": "WALL_1_16"
+          },
+          "name": "Tube Internal Support (1 x 1 in, 1/16 in Wall)",
+          "vendor": "REV Robotics",
+          "partNumber": "REV-21-3717",
+          "material": "Glass-Filled Nylon",
+          "mass": 0.005,
+          "url": "https://www.revrobotics.com/ION-35-Sprockets/"
+        },
+        {
+          "values": {
+            "dimensions": "TUBE_1X1",
+            "wall": "WALL_1_8"
+          },
+          "name": "Tube Internal Support (1 x 1 in, 1/8 in Wall)",
+          "vendor": "REV Robotics",
+          "partNumber": "REV-21-3618",
+          "material": "Glass-Filled Nylon",
+          "mass": 0.004,
+          "url": "https://www.revrobotics.com/maxtube-internal-supports/"
+        },
+        {
+          "values": {
+            "dimensions": "TUBE_2X1",
+            "wall": "MAXTUBE_CLASSIC_LIGHT"
+          },
+          "name": "Tube Internal Support (2 x 1 in, MAXTube Classic Light)",
+          "vendor": "REV Robotics",
+          "partNumber": "REV-21-2716",
+          "material": "Glass-Filled Nylon",
+          "mass": 0.009,
+          "url": "https://www.revrobotics.com/maxtube-internal-supports/"
+        },
+        {
+          "values": {
+            "dimensions": "TUBE_2X1",
+            "wall": "MAXTUBE_CLASSIC"
+          },
+          "name": "Tube Internal Support (2 x 1 in, MAXTube Classic)",
+          "vendor": "REV Robotics",
+          "partNumber": "REV-21-2715",
+          "material": "Glass-Filled Nylon",
+          "mass": 0.009,
+          "url": "https://www.revrobotics.com/maxtube-internal-supports/"
+        },
+        {
+          "values": {
+            "dimensions": "TUBE_2X1",
+            "wall": "WALL_1_16"
+          },
+          "name": "Tube Internal Support (2 x 1 in, 1/16 in Wall)",
+          "vendor": "REV Robotics",
+          "partNumber": "REV-21-3619",
+          "material": "Glass-Filled Nylon",
+          "mass": 0.011,
+          "url": "https://www.revrobotics.com/maxtube-internal-supports/"
+        },
+        {
+          "values": {
+            "dimensions": "TUBE_2X1",
+            "wall": "WALL_1_8"
+          },
+          "name": "Tube Internal Support (2 x 1 in, 1/8 in Wall)",
+          "vendor": "REV Robotics",
+          "partNumber": "REV-21-3620",
+          "material": "Glass-Filled Nylon",
+          "mass": 0.008,
+          "url": "https://www.revrobotics.com/maxtube-internal-supports/"
+        },
+        {
+          "values": {
+            "dimensions": "TUBE_2X1",
+            "wall": "WALL_3_16"
+          },
+          "name": "Tube Internal Support (2 x 1 in, 3/16 in Wall)",
+          "vendor": "REV Robotics",
+          "partNumber": "REV-21-3623",
+          "material": "Glass-Filled Nylon",
+          "mass": 0.007,
+          "url": "https://www.revrobotics.com/maxtube-internal-supports/"
+        }
+      ]
     }
   },
   "vendors": [
@@ -562,88 +761,88 @@
       "vendor": "WCP",
       "dimensions": "TUBE_1X1",
       "wall": "WALL_1_16",
-      "width": 0.022098,
-      "height": 0.022098,
+      "width": 0.021971,
+      "height": 0.021971,
       "partNumber": "WCP-2066"
     },
     {
       "vendor": "WCP",
       "dimensions": "TUBE_1X1",
       "wall": "WALL_3_32",
-      "width": 0.0205105,
-      "height": 0.0205105,
+      "width": 0.0203835,
+      "height": 0.0203835,
       "partNumber": "WCP-2065"
     },
     {
       "vendor": "WCP",
       "dimensions": "TUBE_1X1",
       "wall": "WALL_1_8",
-      "width": 0.018923,
-      "height": 0.018923,
+      "width": 0.018796,
+      "height": 0.018796,
       "partNumber": "WCP-2064"
     },
     {
       "vendor": "WCP",
       "dimensions": "TUBE_2X1",
       "wall": "WALL_1_16",
-      "width": 0.047498,
-      "height": 0.022098,
+      "width": 0.047371,
+      "height": 0.021971,
       "partNumber": "WCP-2069"
     },
     {
       "vendor": "WCP",
       "dimensions": "TUBE_2X1",
       "wall": "WALL_3_32",
-      "width": 0.0459105,
-      "height": 0.0205105,
+      "width": 0.0457835,
+      "height": 0.0203835,
       "partNumber": "WCP-2068"
     },
     {
       "vendor": "WCP",
       "dimensions": "TUBE_2X1",
       "wall": "WALL_1_8",
-      "width": 0.044323,
-      "height": 0.018923,
+      "width": 0.044196,
+      "height": 0.018796,
       "partNumber": "WCP-2067"
     },
     {
       "vendor": "WCP",
       "dimensions": "TUBE_1_5X1_5",
       "wall": "WALL_1_16",
-      "width": 0.034798,
-      "height": 0.034798,
+      "width": 0.034671,
+      "height": 0.034671,
       "partNumber": "WCP-2071"
     },
     {
       "vendor": "WCP",
       "dimensions": "TUBE_1_5X1_5",
       "wall": "WALL_1_8",
-      "width": 0.031623,
-      "height": 0.031623,
+      "width": 0.031496,
+      "height": 0.031496,
       "partNumber": "WCP-2070"
     },
     {
       "vendor": "WCP",
       "dimensions": "TUBE_2X2",
       "wall": "WALL_1_16",
-      "width": 0.047498,
-      "height": 0.047498,
+      "width": 0.047371,
+      "height": 0.047371,
       "partNumber": "WCP-2109"
     },
     {
       "vendor": "WCP",
       "dimensions": "TUBE_2X2",
       "wall": "WALL_3_32",
-      "width": 0.0459105,
-      "height": 0.0459105,
+      "width": 0.0457835,
+      "height": 0.0457835,
       "partNumber": "WCP-2108"
     },
     {
       "vendor": "WCP",
       "dimensions": "TUBE_2X2",
       "wall": "WALL_1_8",
-      "width": 0.044323,
-      "height": 0.044323,
+      "width": 0.044196,
+      "height": 0.044196,
       "partNumber": "WCP-2107"
     },
     {

@@ -4,7 +4,7 @@
  */
 
 /** Bump when the columns' meaning changes. */
-export const EVENT_SCHEMA_VERSION = 7;
+export const EVENT_SCHEMA_VERSION = 8;
 
 /** Rows imported from the legacy app's log; see analytics.md, "Imported history". */
 export const LEGACY_SCHEMA_VERSION = 0;
@@ -13,6 +13,8 @@ export enum EventType {
     INSERT = "insert",
     /** A part exported to a STEP file; see `features/download`. */
     DOWNLOAD = "download",
+    /** A part inserted into SOLIDWORKS or Fusion; see `features/cad`. */
+    CAD_INSERT = "cad_insert",
     APP_OPEN = "app_open",
     /** One finished push or pull; see `features/version-manager`. */
     VERSION_RUN = "version_run",
@@ -34,6 +36,8 @@ export enum EventType {
     ASTER_OPEN = "aster_open",
     /** A robot published by the command, for whoever made its key. Not a use. */
     ASTER_PUBLISH = "aster_publish",
+    /** A robot first published from another CAD program's export, in place of ASTER_PUBLISH. Not a use. */
+    ASTER_IMPORT = "aster_import",
     /** A comment or a reply on a hosted robot, by a person or their AI agent. Not a use. */
     ASTER_COMMENT = "aster_comment",
     /** A hosted robot's version saved, restored or named. Not a use. */
@@ -43,11 +47,27 @@ export enum EventType {
     /** A proposal for a hosted robot made by an AI agent, closed or reopened. Not a use. */
     ASTER_PROPOSAL = "aster_proposal",
     /** A proposal merged into its robot. Not a use. */
-    ASTER_MERGE = "aster_merge"
+    ASTER_MERGE = "aster_merge",
+    /** A team somebody created to invite people to. Not a use. */
+    TEAM_CREATE = "team_create",
+    /** Someone joining a team by its link. Not a use. */
+    TEAM_JOIN = "team_join",
+    /** Proven methods looked up, by a person or their AI agent. Not a use. */
+    ASTER_LOOKUP = "aster_lookup",
+    /** A past robot's proven method added or changed. Not a use. */
+    ASTER_METHOD = "aster_method",
+    /** A change checked in a person's tab for their AI agent, without what it was or what was found. Not a use. */
+    ASTER_AGENT_CHECK = "aster_agent_check",
+    /** Parts, or one's options, looked up in a person's tab for their AI agent, without which. Not a use. */
+    ASTER_AGENT_PARTS = "aster_agent_parts"
 }
 
-/** A use is an insert or a download: each counts toward a part's usage. */
-export const USE_EVENT_TYPES = [EventType.INSERT, EventType.DOWNLOAD] as const;
+/** A use is an insert, into Onshape or another CAD program, or a download: each counts toward a part's usage. */
+export const USE_EVENT_TYPES = [
+    EventType.INSERT,
+    EventType.DOWNLOAD,
+    EventType.CAD_INSERT
+] as const;
 
 /**
  * Where a used part went. An insert's is the kind of tab it landed in, which
@@ -56,7 +76,9 @@ export const USE_EVENT_TYPES = [EventType.INSERT, EventType.DOWNLOAD] as const;
 export enum UseTarget {
     PART_STUDIO = "PARTSTUDIO",
     ASSEMBLY = "ASSEMBLY",
-    DOWNLOAD = "DOWNLOAD"
+    DOWNLOAD = "DOWNLOAD",
+    SOLIDWORKS = "SOLIDWORKS",
+    FUSION = "FUSION"
 }
 
 /** Where the use started, not whether the part is saved. */
@@ -81,7 +103,9 @@ export enum UseSource {
     /** Imported from the legacy app's log, which never recorded where a use started. */
     UNKNOWN = "unknown",
     /** An edit, which inserts each copy it changes again; see `features/edit-parts`. */
-    EDIT = "edit"
+    EDIT = "edit",
+    /** An AI agent, downloading for whoever connected it. */
+    AGENT = "agent"
 }
 
 /** What a client may send: the import is the only writer of `UNKNOWN`. */
@@ -124,5 +148,9 @@ export enum AppFeature {
     /** A use started from what the team inserted lately. */
     TEAM_RECENTS = "team_recents",
     /** A hosted robot opened, published or commented on. */
-    ASTER = "aster"
+    ASTER = "aster",
+    /** A part inserted into SOLIDWORKS. */
+    SOLIDWORKS = "solidworks",
+    /** A part inserted into Fusion. */
+    FUSION = "fusion"
 }

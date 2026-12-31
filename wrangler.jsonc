@@ -13,15 +13,21 @@
         // Route app + API paths through the Worker, and the build's assets so a
         // missing chunk is a 404 rather than the SPA's index.html (`lib/assets.ts`).
         // Every other path that misses gets index.html.
-        "run_worker_first": ["/init", "/api/*", "/auth/*", "/assets/*"]
+        "run_worker_first": [
+            "/init",
+            "/api/*",
+            "/auth/*",
+            "/assets/*",
+            "/.well-known/*"
+        ]
     },
     "observability": {
         "enabled": true
     },
-    // Inherited by every environment: refreshes FIRST's team lists weekly
+    // Inherited by every environment: refreshes FIRST's team lists nightly
     // (`teams/first-teams.ts`), off the hour every other cron lands on.
     "triggers": {
-        "crons": ["17 7 * * 1"]
+        "crons": ["17 7 * * *"]
     },
     // Use Workers Caching
     "cache": {

@@ -1966,7 +1966,7 @@ async function gen(config: Config, args: Args): Promise<number> {
         files: nodeFiles,
         config,
         dryRun: args.dry_run,
-        write: writeText,
+        write: (path, code) => (typeof code === "string" ? writeText(path, code) : writeBytes(path, code)),
         print,
         // As `main` reports a usage error
         error: (line) => printError(`fs: ${line.replace(/^error: /, "")}`),

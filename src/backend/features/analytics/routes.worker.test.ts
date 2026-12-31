@@ -88,6 +88,7 @@ function anonymousGet(path: string) {
         getOnshapeApi: () => Promise.reject(new Error("no session")),
         getUserId: () => Promise.reject(new Error("no session")),
         getUserName: () => Promise.resolve(undefined),
+        getAccount: () => Promise.resolve(undefined),
         getAccessLevel: () => Promise.reject(new Error("no session")),
         // Not a throw: an anonymous caller is simply not authenticated.
         isAuthenticated: () => Promise.resolve(false)
@@ -368,7 +369,9 @@ describe("analytics routes", () => {
                 targets: {
                     [UseTarget.ASSEMBLY]: 5,
                     [UseTarget.PART_STUDIO]: 5,
-                    [UseTarget.DOWNLOAD]: 0
+                    [UseTarget.DOWNLOAD]: 0,
+                    [UseTarget.SOLIDWORKS]: 0,
+                    [UseTarget.FUSION]: 0
                 }
             });
             expect(body.metricSeries[0]).toEqual({
@@ -380,7 +383,9 @@ describe("analytics routes", () => {
                 targets: {
                     [UseTarget.ASSEMBLY]: 5,
                     [UseTarget.PART_STUDIO]: 5,
-                    [UseTarget.DOWNLOAD]: 0
+                    [UseTarget.DOWNLOAD]: 0,
+                    [UseTarget.SOLIDWORKS]: 0,
+                    [UseTarget.FUSION]: 0
                 }
             });
         });
@@ -1799,7 +1804,9 @@ describe("analytics routes", () => {
             expect(body.targets).toEqual({
                 [UseTarget.PART_STUDIO]: 3,
                 [UseTarget.ASSEMBLY]: 1,
-                [UseTarget.DOWNLOAD]: 0
+                [UseTarget.DOWNLOAD]: 0,
+                [UseTarget.SOLIDWORKS]: 0,
+                [UseTarget.FUSION]: 0
             });
         });
 

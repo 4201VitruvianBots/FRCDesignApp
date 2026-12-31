@@ -7,18 +7,39 @@ FeatureScript by Alex Kempen.
 
 Dialog
     Device:
+        | roboRIO 2.0
         | SystemCore
         | Power Distribution Hub (PDH)
         | Robot Battery
         | 120A Main Breaker
         | Robot Radio (VH-109)
+        | CANivore CAN FD Adapter
         | Robot Signal Light (RSL)
         | SPARK MAX Brushless Motor Controller
+        | NEO Vortex Solo Adapter
+        | Talon FXS Motor Controller
         | Mini Power Module (MPM)
+        | 2x12 Position Terminal Block (16A)
+        | CANnect V2 Direct
+        | CANnect V2 Inject
+        | Power Distribution Panel 2.0 (PDP)
+        | AndyMark Power Distribution (AMPD)
+        | CANdle LED Driver
+        | Voltage Regulator Module (VRM)
+        | Pneumatic Hub (PH)
+        | Orange Pi 5
+        | Orange Pi 5 in Redux's Case
+        | Zinc-V Step-Down Regulator
+        | MitoCANdria
+        | Brainboxes SW-005 Network Switch
+        | TP-Link TL-SF1005D Network Switch
         | Powerpole 45A Pair
         | Molex SL 2-Pin Locking Housing
         | 4 AWG 90° Lug, #10 Stud
         | 4 AWG 90° Lug, 1/4 in. Stud
+        | Limelight 4 Camera
+        | Limelight 3G Camera
+        | Limelight 3 Camera
         | CANrange Distance Sensor
         | LaserCAN Distance Sensor
         | CAN Lidar Distance Sensor
@@ -28,8 +49,17 @@ Dialog
         | Banner Retroreflective Sensor (DQ12AB6LV)
         | Banner Diffuse Sensor (Q20ND)
         | Through Bore Encoder
+        | WCP ThroughBore Powered by CANcoder (1/2" Hex)
+        | CANcoder Magnetic Encoder
+        | Magnetic Limit Switch
+        | Magnetic Limit Switch Magnet
         | 5mm IR Break Beam Emitter
         | 5mm IR Break Beam Receiver
         | 3mm IR Break Beam Emitter
         | 3mm IR Break Beam Receiver
         | Pigeon 2.0 IMU
+        | Encoder Magnet (1/4 in OD x 1/2 in)
+        | Encoder Magnet (6 mm OD x 2.5 mm)
+        | Encoder Ring Magnet (1/2 in OD x 1/8 in ID)
+        | OV9281 USB Camera (38 mm Square)
+        | ThriftyCam (80 Degree Lens)

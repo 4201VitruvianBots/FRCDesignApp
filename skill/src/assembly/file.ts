@@ -7,8 +7,12 @@ import { PartsError } from "../library.ts";
  */
 export type AssemblyFile = z.infer<typeof assemblyFile>;
 export type PartEntry = AssemblyFile["parts"][string];
+export type Bought = NonNullable<z.infer<typeof buy>>;
 export type Limits = NonNullable<AssemblyFile["limits"]>;
 export type Units = AssemblyFile["units"];
+/** What a part that isn't the library's does. */
+export type Acts = NonNullable<z.infer<typeof acts>>;
+export type SpringEntry = NonNullable<AssemblyFile["springs"]>[string];
 export type Run = NonNullable<AssemblyFile["runs"]>[string];
 /** A run as a part of its own, which goes where its pulleys are. */
 export type RunEntry = Run & z.infer<z.ZodObject<typeof place>>;
@@ -54,7 +58,13 @@ const connectors = z
             /** More than one makes a pattern, as holes do. */
             at: z.union([point3, z.array(point3).min(1)]),
             zAxis: point3.default([0, 0, 1]),
-            xAxis: point3.optional()
+            xAxis: point3.optional(),
+            /** The rib or tube a zip tie here goes around: how wide it is across the wires, and how thick. */
+            tie: z
+                .strictObject({ across: positive, thickness: positive })
+                .optional(),
+            /** The opening wires go through here, such as a grommet's, along its Z. */
+            hole: z.strictObject({ diameter: positive }).optional()
         })
     )
     .optional();
@@ -86,16 +96,31 @@ const place = {
                     "a range goes from 0 or less to 0 or more"
                 )
                 .optional(),
+            /** How far it can go while another part is in a range of its own, so the two don't hit. */
+            limits: z
+                .array(
+                    z.strictObject({
+                        while: z.strictObject({
+                            part: z.string(),
+                            range: z.tuple([z.number(), z.number()])
+                        }),
+                        range: z.tuple([z.number(), z.number()])
+                    })
+                )
+                .min(1)
+                .optional(),
             /** The part that takes it along, and how far it goes for each of that one's. */
             follows: z
                 .strictObject({ part: z.string(), ratio: z.number() })
                 .optional()
         })
         .refine(
-            ({ range, follows }) => !range || !follows,
-            "what it follows has the range"
+            ({ range, limits, follows }) => !(range || limits) || !follows,
+            "what it follows has the range and limits"
         )
         .optional(),
+    /** For a gearbox: how many times what drives it turns for each turn of its output. */
+    reduction: positive.optional(),
     /** Parts it's welded, glued or pressed to. */
     fixedTo: z.array(z.string()).optional(),
     /** Places to mount on it, besides its own. A real part keeps those of the mockup it takes over from. */
@@ -112,6 +137,65 @@ const measures = z
     .strictObject({ part: z.string(), turns: positive.default(1) })
     .optional();
 
+/** The chains a sprocket can be for, and the belts a pulley can be. */
+const chainSize = z.enum(["#25", "#35"]);
+const beltSize = z.enum(["2mm GT2", "3mm GT2", "3mm HTD", "5mm HTD", "RT25"]);
+
+const axis = z.string().optional();
+
+/**
+ * What a part that isn't the library's does, so that the checks count it as they do the library's. It turns about its own
+ * Z, or that of the connector in `axis`, whose point is then the middle of what its belt, chain or gear meets. A motor's
+ * points out of its shaft, from its face.
+ */
+const acts = z
+    .discriminatedUnion("as", [
+        z
+            .strictObject({
+                as: z.literal("motor"),
+                axis,
+                /** At 12 V, after any gears inside it. Whatever isn't known is left out. */
+                stallTorqueNm: positive.optional(),
+                stallTorqueInLb: positive.optional(),
+                stallAmps: positive.optional(),
+                freeRpm: positive.optional(),
+                /** The most it gives, which says its torque from its speed, or its speed from its torque. */
+                peakWatts: positive.optional(),
+                /** Whether it stays where it is without power, as one with a worm gear in it does. */
+                holdsStill: z.boolean().optional(),
+                /** Whether its motor controller is in it. */
+                ownController: z.boolean().optional()
+            })
+            .refine(
+                ({ stallTorqueNm, stallTorqueInLb }) =>
+                    !stallTorqueNm || !stallTorqueInLb,
+                "give its stall torque once"
+            ),
+        z.strictObject({ as: z.literal("bearing"), axis }),
+        z.strictObject({ as: z.literal("wheel"), axis }),
+        z.strictObject({
+            as: z.literal("gear"),
+            axis,
+            teeth: z.int().min(6),
+            /** Its diametral pitch. */
+            pitch: positive
+        }),
+        z.strictObject({
+            as: z.literal("sprocket"),
+            axis,
+            teeth: z.int().min(6),
+            chain: chainSize
+        }),
+        z.strictObject({
+            as: z.literal("pulley"),
+            axis,
+            teeth: z.int().min(10),
+            belt: beltSize,
+            beltWidth: positive.optional()
+        })
+    ])
+    .optional();
+
 /** For a part that's bought, but isn't in the library. */
 const buy = z
     .strictObject({
@@ -125,6 +209,7 @@ const buy = z
 const made = {
     ...place,
     measures,
+    acts,
     /** Whether it only holds the place of a part still to be designed. A box or cylinder does unless it says how it's got. */
     mockup: z.boolean().optional(),
     /** Something the robot picks up, shown where it's held. It isn't part of the robot: only what it hits is checked. */
@@ -173,24 +258,51 @@ const plate = z.strictObject({
      */
     outline: z.union([
         outline,
-        z.strictObject({
-            wall: positive,
-            /** Holes and bosses by name, or a circle to go around where there's none, as `[x, y, radius]`. */
-            links: z
-                .array(
-                    z.union([
-                        z.array(z.union([z.string(), point3])).min(1),
-                        /** A strip bent along the arc through three of them. */
+        z
+            .strictObject({
+                wall: positive,
+                /** Whether it dips in between them, in a long arc wherever that leaves out much of the plate. */
+                tight: z.boolean().optional(),
+                /**
+                 * Straight parts of it to bend, by the two holes each runs between: in `by` this much, or out where it's
+                 * less than 0. Without `by`, it goes in as far as fits.
+                 */
+                arcs: z
+                    .array(
                         z.strictObject({
-                            arc: z
-                                .array(z.union([z.string(), point3]))
-                                .length(3)
+                            between: z.tuple([z.string(), z.string()]),
+                            by: z.number().optional()
                         })
-                    ])
-                )
-                .min(1)
-                .optional()
-        })
+                    )
+                    .min(1)
+                    .optional(),
+                /** Holes and bosses by name, or a circle to go around where there's none, as `[x, y, radius]`. */
+                links: z
+                    .array(
+                        z.union([
+                            z.array(z.union([z.string(), point3])).min(1),
+                            /** A strip bent along the arc through three of them. */
+                            z.strictObject({
+                                arc: z
+                                    .array(z.union([z.string(), point3]))
+                                    .length(3)
+                            })
+                        ])
+                    )
+                    .min(1)
+                    .optional()
+            })
+            .refine(
+                ({ tight, arcs, links }) =>
+                    (!tight && !arcs) ||
+                    !links ||
+                    (links.length === 1 && Array.isArray(links[0])),
+                "a tight one, or one with arcs, goes around one link of holes, or all of them"
+            )
+            .refine(
+                ({ tight, arcs }) => !tight || !arcs,
+                "a tight one picks its own arcs"
+            )
     ]),
     corner: positive.optional(),
     thickness: positive,
@@ -576,6 +688,17 @@ const entry = z.unknown().transform((value, context) => {
                     message: "has buy, so it can't have a category"
                 });
             }
+            const isDrawnAs =
+                "shape" in data &&
+                ["gear", "pulley", "hub", "shaft", "printAdapter"].includes(
+                    data.shape
+                );
+            if (data.acts && isDrawnAs) {
+                context.addIssue({
+                    code: "custom",
+                    message: `is a ${data.shape} already, so it can't have acts`
+                });
+            }
             if (change && !buy) {
                 context.addIssue({
                     code: "custom",
@@ -632,8 +755,22 @@ function kindOf(value: unknown): keyof typeof KINDS | undefined {
     return shapes.find((each) => each === shape);
 }
 
-const run = z.strictObject({
-    type: z.enum(["chain", "belt", "cable", "spring"]),
+/** How hard a spring pulls, wherever it is: a constant force one's. */
+const force = {
+    forceLb: positive.optional(),
+    forceN: positive.optional()
+};
+/** How much harder it pulls for each inch or millimeter it's stretched past its `restLength`. */
+const rate = {
+    lbPerIn: positive.optional(),
+    nPerMm: positive.optional(),
+    restLength: positive.optional()
+};
+
+const isOnce = (...values: unknown[]) => values.filter(Boolean).length === 1;
+
+const plainRun = z.strictObject({
+    type: z.enum(["chain", "belt", "cable", "spring", "elastic"]),
     /**
      * Its pulleys or sprockets: a part, or its middle at one of a hub's layers or its connectors, as `Hub.name`. For a
      * constant force spring, its coil, then what its end is on.
@@ -641,34 +778,35 @@ const run = z.strictObject({
     around: z.array(z.string()).min(2),
     /** The part that takes up its slack. */
     tensioner: z.string().optional(),
+    /** A constant force spring's. The library's say their own. */
+    ...force,
+    /** Surgical tubing's or a bungee's. */
+    ...rate,
     /** The parts it's clamped, tied or hooked to. */
     fixedTo: z.array(z.string()).optional(),
-    /** How wide a cable is. */
+    /** Where a chain is pinned to each side of what's in line with it, such as a clamp a team made: pairs of connectors. */
+    breaks: z.array(z.tuple([z.string(), z.string()])).optional(),
+    /** How wide a cable or elastic is. */
     diameter: positive.optional(),
     /**
-     * From a cable's pulleys' axes to its middle, or a list with each one's: 0 for a point that its end starts at. Without,
-     * they're cylinders it lies on.
+     * From the axes of what a cable or a belt with ends goes around to its middle, or a list with each one's: 0 for a point
+     * that its end starts at. Without, a cable's are cylinders it lies on.
      */
     radius: z
         .union([positive, z.array(z.number().nonnegative()).min(2)])
         .optional(),
     /**
-     * A cable that ends on the last of what it's around, such as a spool. It comes a quarter turn around the first, and
-     * goes counterclockwise around the first's Z.
+     * A cable or belt that goes from the first of what it's around to the last, winding once around each of those two,
+     * rather than in a loop.
      */
     ends: z.literal(true).optional(),
-    /** What size it is, where its pulleys don't say. */
-    size: z
-        .enum([
-            "2mm GT2",
-            "3mm GT2",
-            "3mm HTD",
-            "5mm HTD",
-            "RT25",
-            "#25",
-            "#35"
-        ])
+    /** Which way one with ends goes around each, seen from its Z. */
+    ways: z
+        .array(z.enum(["shortest", "clockwise", "counterclockwise"]))
+        .min(2)
         .optional(),
+    /** What size it is, where its pulleys don't say. */
+    size: z.union([beltSize, chainSize]).optional(),
     /** A belt's. */
     width: positive.optional(),
     /** How many teeth or links it's bought with. */
@@ -676,22 +814,72 @@ const run = z.strictObject({
     buy
 });
 
-const energyChain = z.strictObject({
-    /** The connector each end is on, as `Part.connector`. It leaves both along the connector's Z. */
-    from: z.string(),
-    to: z.string(),
-    links: z.int().min(4),
-    /** From one link to the next. */
-    pitch: positive,
-    /** Its bend radius, to the middle of its links. */
-    bend: positive,
-    /** Across a link, then its height, from outside. */
-    size: z.tuple([positive, positive]),
-    /** The whole chain's. */
-    massLb: positive.optional(),
-    massKg: positive.optional(),
-    buy
-});
+const run = plainRun
+    .refine(
+        ({ type, forceLb, forceN }) =>
+            type === "spring"
+                ? !(forceLb && forceN)
+                : forceLb === undefined && forceN === undefined,
+        "only a spring has a force, given once"
+    )
+    .refine(
+        ({ type, lbPerIn, nPerMm, restLength }) =>
+            type === "elastic"
+                ? restLength !== undefined && !(lbPerIn && nPerMm)
+                : !lbPerIn && !nPerMm && !restLength,
+        "an elastic needs a restLength, and maybe one of lbPerIn or nPerMm. Nothing else has them"
+    );
+
+/** A spring between two places, for its force alone: what it looks like is in `parts`, or left out. */
+const spring = z
+    .strictObject({
+        /** The connector each end is on, as `Part.connector`. */
+        between: z.tuple([z.string(), z.string()]),
+        /** Whether it pushes them apart, as a gas or compression spring does. It pulls them together without. */
+        pushes: z.literal(true).optional(),
+        ...force,
+        ...rate
+    })
+    .refine(
+        ({ forceLb, forceN, lbPerIn, nPerMm, restLength }) =>
+            isOnce(forceLb, forceN, lbPerIn, nPerMm) &&
+            Boolean(lbPerIn || nPerMm) === (restLength !== undefined),
+        "needs either a force, as forceLb or forceN, or a rate, as lbPerIn or nPerMm, with its restLength"
+    );
+
+const energyChain = z
+    .strictObject({
+        /** The connector each end is on, as `Part.connector`. It leaves both along the connector's Z. */
+        from: z.string(),
+        to: z.string(),
+        /**
+         * A connector in the middle of a round it goes back over on its way to `to`, which it then comes to from behind. Two
+         * for a guide with two round corners, which it goes straight between.
+         */
+        over: z
+            .union([z.string(), z.tuple([z.string(), z.string()])])
+            .optional(),
+        links: z.int().min(4),
+        /** One that's sold, whose sizes, weight and page are known. */
+        partNumber: z.string().optional(),
+        /** From one link to the next. */
+        pitch: positive.optional(),
+        /** Its bend radius, to the middle of its links. */
+        bend: positive.optional(),
+        /** Across a link, then its height, from outside. */
+        size: z.tuple([positive, positive]).optional(),
+        /** The whole chain's. */
+        massLb: positive.optional(),
+        massKg: positive.optional(),
+        buy
+    })
+    .refine(
+        ({ partNumber, pitch, bend, size, buy }) =>
+            partNumber
+                ? !(pitch || bend || size || buy)
+                : pitch && bend && size,
+        "an energy chain has either a partNumber from `stock energy chain`, or its own pitch, bend and size"
+    );
 
 const cable = z.strictObject({
     /** What it is, which sets its size, colors and how tight it bends: Robot wire's. */
@@ -735,7 +923,7 @@ const assemblyFile = z.strictObject({
             /** The parts whose outline is the frame perimeter; all of them without. */
             frame: z.array(z.string()).optional(),
             perimeter: positive.optional(),
-            /** The box it starts in: X, Y and Z, turned either way around Z. */
+            /** What it may be in its starting configuration: the box it starts in, X, Y and Z, turned either way around Z. */
             startSize: point3.optional(),
             startHeight: positive.optional(),
             /** The most it's ever past its frame perimeter, and tall. */
@@ -745,6 +933,8 @@ const assemblyFile = z.strictObject({
             massKg: positive.optional()
         })
         .optional(),
+    /** It's as another CAD program had it. Taken out once its parts are swapped and it's been gone through. */
+    imported: z.literal(true).optional(),
     parts: z.record(name, entry),
     /** Parts listed together, by what to call them. It moves and holds nothing. */
     folders: z.record(name, z.array(z.string()).min(1)).optional(),
@@ -758,12 +948,16 @@ const assemblyFile = z.strictObject({
             z.record(z.string(), z.union([z.number(), z.literal(false)]))
         )
         .optional(),
+    /** The pose a robot starts a match in, its starting configuration: `start` without. */
+    startingPose: poseName.optional(),
     /** Each chain or belt, by the sprockets or pulleys it's around. */
     runs: z.record(name, run).optional(),
     /** Each chain that holds wires between two parts as one slides past the other. */
     energyChains: z.record(name, energyChain).optional(),
     /** Each loop of parts, such as a four bar's. */
     linkages: z.record(name, linkage).optional(),
+    /** Each spring that's more than a strip or tubing, such as a gas spring. */
+    springs: z.record(name, spring).optional(),
     /** What's wired to what: each list is parts wired one to the next. */
     wires: z.array(z.array(z.string()).min(2)).optional(),
     /** Each wire drawn where it runs, by Robot wire's router. Its ends are wired to each other, as `wires` are. */

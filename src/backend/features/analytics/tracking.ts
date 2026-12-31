@@ -13,12 +13,19 @@ import {
     NOT_A_VERSION_RUN,
     NOT_AN_ASSEMBLY_RUN,
     SIGNED_OUT_USER_ID,
+    installUserId,
     type ElementColumns,
     type EventCore
 } from "./logged-event";
 import { namesPerson, rollupWrites } from "./rollups";
 import { libraries, users } from "../../db/schema";
-import { EVENT_SCHEMA_VERSION, EventType, UseSource } from "./usage";
+import type { CadHost } from "../cad/contract";
+import {
+    EVENT_SCHEMA_VERSION,
+    EventType,
+    type USE_EVENT_TYPES,
+    UseSource
+} from "./usage";
 import {
     failedTaskCount,
     jobOutcome,
@@ -38,7 +45,7 @@ import {
 import { canonicalValues } from "../configurations/selection";
 import { toDayKey } from "./day";
 import { creditedTeamId } from "../teams/context";
-import { getRole } from "../teams/store";
+import { getMemberships } from "../teams/store";
 import type {
     AssemblyCheckSummary,
     AssemblyRunSummary
@@ -121,7 +128,8 @@ export async function recordInserts(
                 fasten: event.fasten,
                 fastenable: event.fastenable,
                 preselected: event.preselected,
-                atInsertLocation: event.atInsertLocation
+                atInsertLocation: event.atInsertLocation,
+                cadHost: null
             },
             parameters: event.parameters
         }))
@@ -156,16 +164,50 @@ export function trackDownload(
                 fasten: null,
                 fastenable: null,
                 preselected: null,
-                atInsertLocation: null
+                atInsertLocation: null,
+                cadHost: null
             },
             event.parameters
         );
     });
 }
 
+export interface CadInsertEvent extends UseEvent {
+    host: CadHost;
+    installId: string;
+}
+
+/** As `trackInsert`, for a part its add-in put into SOLIDWORKS or Fusion. */
+export function trackCadInsert(
+    c: AppContext,
+    event: CadInsertEvent
+): Promise<void> {
+    return runInBackground(c, "record a CAD insert", () =>
+        record(
+            c.env,
+            {
+                ...columnsOfUse(
+                    EventType.CAD_INSERT,
+                    event,
+                    installUserId(event.installId),
+                    null
+                ),
+                targetElementType: null,
+                isQuickInsert: null,
+                fasten: null,
+                fastenable: null,
+                preselected: null,
+                atInsertLocation: null,
+                cadHost: event.host
+            },
+            event.parameters
+        )
+    );
+}
+
 /** The columns every use fills in; its kind adds the rest. */
 function columnsOfUse(
-    type: EventType.INSERT | EventType.DOWNLOAD,
+    type: (typeof USE_EVENT_TYPES)[number],
     event: UseEvent,
     userId: string,
     teamId: string | null
@@ -532,21 +574,54 @@ export function trackAster(
     type:
         | EventType.ASTER_OPEN
         | EventType.ASTER_PUBLISH
+        | EventType.ASTER_IMPORT
         | EventType.ASTER_COMMENT
         | EventType.ASTER_VERSION
         | EventType.ASTER_COMPARE
         | EventType.ASTER_PROPOSAL
-        | EventType.ASTER_MERGE,
+        | EventType.ASTER_MERGE
+        | EventType.ASTER_LOOKUP
+        | EventType.ASTER_METHOD
+        | EventType.ASTER_AGENT_CHECK
+        | EventType.ASTER_AGENT_PARTS,
     userId: string,
-    /** Absent for an example. */
+    /** Absent for an example, and for what's of no one robot. Someone on their own counts for no team. */
     teamId: string | undefined
 ): Promise<void> {
     return runInBackground(c, "record a hosted robot's use", async () => {
-        const role = teamId && (await getRole(getDb(c.env.DB), teamId, userId));
+        const isOnTeam =
+            teamId !== undefined &&
+            (await getMemberships(getDb(c.env.DB), userId)).some(
+                (membership) => membership.teamId === teamId
+            );
         await record(
             c.env,
             {
-                ...eventCore(type, null, userId, role ? teamId : null),
+                ...eventCore(type, null, userId, isOnTeam ? teamId : null),
+                ...NO_ELEMENT,
+                ...NOT_A_USE,
+                ...NOT_A_VERSION_RUN,
+                ...NOT_A_REPORT,
+                ...NOT_A_FEATURE_ADD,
+                ...NOT_AN_ASSEMBLY_RUN
+            },
+            []
+        );
+    });
+}
+
+/** A team created, or joined by its link, by one of its members. */
+export function trackTeam(
+    c: AppContext,
+    type: EventType.TEAM_CREATE | EventType.TEAM_JOIN,
+    userId: string,
+    teamId: string
+): Promise<void> {
+    return runInBackground(c, "record a team", async () => {
+        await record(
+            c.env,
+            {
+                ...eventCore(type, null, userId, teamId),
                 ...NO_ELEMENT,
                 ...NOT_A_USE,
                 ...NOT_A_VERSION_RUN,

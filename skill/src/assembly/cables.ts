@@ -178,6 +178,8 @@ export function cableParts(
             ({ folder }) => folder === path.slice(0, slash + 1)
         );
         const entry = inside?.file.parts[path.slice(slash + 1)];
+        const opening = entry?.connectors?.[word]?.hole;
+        if (opening) return { ...opening, units: inside!.file.units };
         if (!entry || !("shape" in entry)) return undefined;
         if (
             (entry.shape === "plate" || entry.shape === "tube") &&
@@ -207,6 +209,22 @@ export function cableParts(
         if (entry.shape !== "plate" && entry.shape !== "tube") return undefined;
         const tie = entry.ties?.[word];
         return tie && tie.across * MM_IN[inside.file.units];
+    };
+    /** What a zip tie at a part's own connector goes around, in millimeters. */
+    const ribOf = (reference: string): Band["rib"] => {
+        const [path, connector = ""] = reference.split(".");
+        const slash = path.lastIndexOf("/");
+        const inside = files.find(
+            ({ folder }) => folder === path.slice(0, slash + 1)
+        );
+        const rib =
+            inside?.file.parts[path.slice(slash + 1)]?.connectors?.[
+                connector.split("#")[0]
+            ]?.tie;
+        const mm = rib && MM_IN[inside!.file.units];
+        return (
+            rib && { across: rib.across * mm!, thickness: rib.thickness * mm! }
+        );
     };
     const laid = files.flatMap(({ file, folder }) =>
         Object.entries(file.cables ?? {}).map(([name, cable]) => {
@@ -450,7 +468,12 @@ export function cableParts(
         const height = Math.max(
             ...sorted.map(({ at }) => resolved[at].wire.conductor)
         );
-        bands[owner].push({ tie, width, height });
+        bands[owner].push({
+            tie,
+            width,
+            height,
+            rib: ribOf(first.through[i])
+        });
         const across = acrossOf(first.through[i]);
         if (across !== undefined && width > across + 0.01) {
             crowded[owner].push({ place, width, across });
@@ -515,7 +538,8 @@ export function cableParts(
         bands[owner].push({
             tie: first.ties[i],
             width: node.width,
-            height: node.height
+            height: node.height,
+            rib: ribOf(first.through[i])
         });
         const across = acrossOf(first.through[i]);
         if (across !== undefined && node.width > across + 0.01) {
@@ -994,6 +1018,8 @@ interface Band {
     tie: Frame;
     width: number;
     height: number;
+    /** What it goes around with them, where it isn't through a plate's holes. */
+    rib?: { across: number; thickness: number };
 }
 
 /** Where a routed wire is: fixed in the robot's axes, as it's routed there. */
@@ -1171,13 +1197,21 @@ function tube(line: Vec3[], radius: number, color: Color): Tube {
 }
 
 /** A zip tie's flat band around its wires, `TIE_WIDTH` wide along them. */
-function band({ tie, width, height }: Band): Tube {
+function band({ tie, width, height, rib }: Band): Tube {
     const side = cross(tie.z, tie.x);
-    const middle = add(tie.origin, scale(tie.z, height / 2 + LIFT));
-    const [a, b] = [width / 2 + TIE_BAND, height / 2 + TIE_BAND];
+    const under = rib ? rib.thickness + LIFT : 0;
+    const middle = add(tie.origin, scale(tie.z, (height - under) / 2 + LIFT));
+    const [a, b] = [
+        Math.max(width, rib?.across ?? 0) / 2 + TIE_BAND,
+        (height + under) / 2 + TIE_BAND
+    ];
+    // Around a rib it's pulled square to its corners
+    const power = rib ? 0.35 : 1;
+    const square = (value: number) =>
+        Math.sign(value) * Math.abs(value) ** power;
     const around = Array.from({ length: SIDES }, (_, s) => {
-        const angle = (2 * Math.PI * s) / SIDES;
-        return [Math.cos(angle), Math.sin(angle)] as const;
+        const angle = (2 * Math.PI * (s + (rib ? 0.5 : 0))) / SIDES;
+        return [square(Math.cos(angle)), square(Math.sin(angle))] as const;
     });
     const normals = around.map(([cos, sin]) =>
         unit(add(scale(side, cos * b), scale(tie.z, sin * a)))

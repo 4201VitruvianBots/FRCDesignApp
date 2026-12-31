@@ -1,0 +1,185 @@
+{
+  "source": "featurescripts/motors/libraryMotorTables.ts",
+  "studios": {
+    "krakenX60": {
+      "name": "Kraken X60",
+      "feature": "libraryMotor",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "Kraken X60 Brushless Motor",
+          "vendor": "West Coast Products",
+          "partNumber": "WCP-0940",
+          "url": "https://wcproducts.com/products/wcp-0940"
+        }
+      ]
+    },
+    "krakenX44": {
+      "name": "Kraken X44",
+      "feature": "libraryMotor",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "Kraken X44 Brushless Motor",
+          "vendor": "West Coast Products",
+          "partNumber": "WCP-0941",
+          "url": "https://wcproducts.com/products/wcp-0941"
+        }
+      ]
+    },
+    "neoVortex": {
+      "name": "NEO Vortex",
+      "feature": "libraryMotor",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "NEO Vortex Brushless Motor",
+          "vendor": "REV Robotics",
+          "partNumber": "REV-21-1652",
+          "url": "https://www.revrobotics.com/rev-21-1652/"
+        }
+      ]
+    },
+    "neo20": {
+      "name": "NEO V2.0",
+      "feature": "libraryMotor",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "NEO 2.0 Brushless Motor",
+          "vendor": "REV Robotics",
+          "partNumber": "REV-21-1653",
+          "url": "https://www.revrobotics.com/rev-21-1653/"
+        }
+      ]
+    },
+    "neo": {
+      "name": "NEO V1.1",
+      "feature": "libraryMotor",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "NEO Brushless Motor V1.1",
+          "vendor": "REV Robotics",
+          "partNumber": "REV-21-1650 (Discontinued)",
+          "url": "https://www.revrobotics.com/rev-21-1650/"
+        }
+      ]
+    },
+    "neo550": {
+      "name": "NEO 550",
+      "feature": "libraryMotor",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "NEO 550 Brushless Motor",
+          "vendor": "REV Robotics",
+          "partNumber": "REV-21-1651",
+          "url": "https://www.revrobotics.com/rev-21-1651/"
+        }
+      ]
+    },
+    "falcon500V3": {
+      "name": "Falcon 500 V3",
+      "feature": "libraryMotor",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "Falcon 500 Brushless Motor (V3)",
+          "vendor": "VEXpro",
+          "partNumber": "217-6515 (Discontinued)",
+          "url": "https://wcproducts.com/products/brushless-motors"
+        }
+      ]
+    },
+    "falcon500V1V2": {
+      "name": "Falcon 500 V1/2",
+      "feature": "libraryMotor",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "Falcon 500 Brushless Motor (V1/2)",
+          "vendor": "VEXpro",
+          "partNumber": "217-6515 (Discontinued)",
+          "url": "https://wcproducts.com/products/brushless-motors"
+        }
+      ]
+    },
+    "minion": {
+      "name": "Minion",
+      "feature": "libraryMotor",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "Minion Brushless Motor",
+          "vendor": "CTR Electronics",
+          "partNumber": "24-777378",
+          "url": "https://store.ctr-electronics.com/products/minion-brushless-motor"
+        }
+      ]
+    },
+    "thriftyPulsar": {
+      "name": "Thrifty Pulsar",
+      "feature": "libraryMotor",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "Thrifty Pulsar 775 Brushless Motor",
+          "vendor": "The Thrifty Bot",
+          "partNumber": "TTB-0350",
+          "url": "https://www.thethriftybot.com/products/pulsar-775"
+        }
+      ]
+    },
+    "redLine775": {
+      "name": "775 RedLine",
+      "feature": "libraryMotor",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "775 RedLine Motor",
+          "vendor": "AndyMark",
+          "partNumber": "am-3775a",
+          "url": "https://andymark.com/products/andymark-775-redline-motor"
+        }
+      ]
+    },
+    "cim": {
+      "name": "CIM",
+      "feature": "libraryMotor",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "CIM Motor",
+          "vendor": "AndyMark",
+          "partNumber": "am-0255",
+          "url": "https://andymark.com/products/2-5-in-cim-motor"
+        }
+      ]
+    }
+  }
+}

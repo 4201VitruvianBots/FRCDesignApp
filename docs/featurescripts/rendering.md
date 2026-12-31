@@ -176,7 +176,8 @@ fails.
   draft (from a plane), split by a plane, offset wire, offset face, mate connectors, deleting bodies, polylines, and construction planes and points. A
   boolean's result keeps the identity of what it changed (a union's first tool, a subtraction's targets). An
   intersection's is new. Faces it splits or trims keep their creator, found by the surface they're on, and tracking
-  queries follow them. Each piece of a split face keeps its appearance.
+  queries follow them. Each piece of a split face keeps its appearance. brepkit may fail to cut a cone with a plane,
+  depending on which way they face, so a boolean with a cone that fails is tried again with both solids turned.
 - **Offset face** (`offset-faces.ts`) moves the faces' surfaces, and every edge and corner to where they then meet. It
   can't remove or add a face, as Onshape can: a face shrinking to nothing, or a rounded edge offset without the sides
   it goes into, is an error. A freeform face has to be a spline extruded straight, and is written as a spline within
@@ -207,6 +208,11 @@ Add one in the module for its kind (`operations.ts`, `queries.ts` or `evaluation
 Threads are cosmetic, as in Onshape: a face with std's cosmetic thread attribute stays smooth, and is shaded as its
 helix, from the attribute's origin, pitch and depth. `fs/src/cli/cosmetic-thread.ts` holds that shading twice, for the
 rasterizer and as GLSL for both 3D viewers (`part-page.js` and FRCDesignApp's `part-viewer.tsx`): change both together.
+
+Decals are drawn from the `decals` attribute std's `associateDecalAttribute` sets, by `part-mesh.ts`, as the triangles of
+the face their image reaches, with where each corner is on the image: the rasterizer and both 3D viewers draw them just
+over the face. Only PNGs are, which `BLOB_DATA` carries as a `dataUrl` here alone. A render source holds them as data
+URLs, since its files are text. Aster's robots draw them too (`skill/src/assembly/`). STEP files leave decals out.
 
 Six things about brepkit shape how it's used:
 

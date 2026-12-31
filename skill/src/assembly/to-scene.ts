@@ -3,9 +3,11 @@ import { dirname, relative, resolve } from "node:path";
 import { isBattery } from "./electronics.ts";
 import { categoryOf, modificationOf } from "./category.ts";
 import { frameOutline } from "./footprint.ts";
-import { isLaterLink, isLink } from "./energy-chains.ts";
-import { type Assembly, drawnOf, movedIn } from "./load.ts";
+import { isLaterPiece, isLink, isPiece, wholeMassOf } from "./energy-chains.ts";
+import { type Assembly, drawnOf, movedIn, type Part } from "./load.ts";
 import type { Place } from "./motion.ts";
+import { plateShapeOf } from "./plate-shape.ts";
+import type { RunPart } from "./runs.ts";
 import { eachFile } from "./names.ts";
 import type {
     AssemblyDocument,
@@ -14,6 +16,8 @@ import type {
     SceneModel
 } from "./scene.ts";
 import { MM_IN } from "./shapes.ts";
+import { spinsOf } from "./spins.ts";
+import { withSlides } from "./tensioner-slides.ts";
 
 /** Names files by their path from the top assembly's folder. */
 export function fileNamer(top: string): (path: string) => string {
@@ -44,9 +48,10 @@ export function toScene(
     fileOf: (path: string) => string
 ): AssemblyScene {
     const { file, parts, poses, placed, isLeftOut } = assembly;
-    const { motion, places } = assembly;
+    const { motion, places, slides } = withSlides(assembly);
     const models: SceneModel[] = [];
     const indices = new Map<string, number>();
+    const { trains, spins, loops } = spinsOf(assembly, slides);
     const frames = poses.map((pose) => ({ pose, at: placed(pose) }));
     return {
         name: file.name,
@@ -60,12 +65,12 @@ export function toScene(
             )
         },
         parts: parts.flatMap((part, i) => {
-            // An energy chain is one part to look at
-            if (isLaterLink(part)) return [];
+            // An energy chain or rope is one part to look at
+            if (isLaterPiece(part)) return [];
             const { entry } = part;
             const id = isLink(part) ? entry.id : part.id;
-            const model = isLink(part)
-                ? { ...part.model, massGrams: part.chain.massGrams }
+            const model = isPiece(part)
+                ? { ...part.model, massGrams: wholeMassOf(part) }
                 : part.model;
             // Copies with connectors or a weight of their own are still one shape
             const key = JSON.stringify([model.key, model.massGrams]);
@@ -87,6 +92,10 @@ export function toScene(
                     url,
                     material,
                     massGrams,
+                    plate:
+                        categoryOf(part) === "cots"
+                            ? undefined
+                            : plateShapeOf(model.geometry.mesh),
                     bounds: mesh.bounds,
                     mesh
                 });
@@ -106,15 +115,25 @@ export function toScene(
                         return [[pose, [...x, ...y, ...z, ...meters]]];
                     })
                 ),
-                place: isMoved(places[i]) ? places[i] : undefined
+                place: isMoved(places[i]) ? places[i] : undefined,
+                spin: spins.get(part),
+                run: isRun(part)
+                    ? {
+                          type: part.run.type,
+                          around: part.around.map(({ part }) => part.id),
+                          loop: loops.get(part)
+                      }
+                    : undefined
             };
         }),
+        trains,
         folders: eachFile(assembly).flatMap(({ file: each, folder }) =>
             Object.entries(each.folders ?? {}).map(([name, inside]) => ({
                 id: folder + name,
                 entries: inside.map((entry) => folder + entry)
             }))
         ),
+        startingPose: assembly.file.startingPose,
         limits: limitsOf(assembly),
         assemblies: assembly.assemblies.map(({ id, name, path }) => ({
             id,
@@ -122,6 +141,10 @@ export function toScene(
             file: fileOf(path)
         }))
     };
+}
+
+function isRun(part: Part): part is RunPart {
+    return "run" in part;
 }
 
 function isMoved(place: Place): boolean {

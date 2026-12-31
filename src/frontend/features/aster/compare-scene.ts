@@ -164,14 +164,21 @@ function withMotion(
             movers: [
                 ...own.movers,
                 ...old.movers.map((mover): Mover => {
-                    const { id, follows } = mover;
+                    const { id, follows, limits } = mover;
                     return {
                         ...mover,
                         id: BEFORE + id,
                         follows: follows && {
                             ...follows,
                             mover: follows.mover + movers
-                        }
+                        },
+                        limits: limits?.map((limit) => ({
+                            ...limit,
+                            while: {
+                                ...limit.while,
+                                mover: limit.while.mover + movers
+                            }
+                        }))
                     };
                 })
             ],
@@ -197,10 +204,13 @@ function withMotion(
         },
         placeIn: (place) => {
             if ("chain" in place) {
-                return { ...place, chain: bothIn(place.chain) };
+                return { ...place, chain: place.chain.map(heldIn) };
             }
             if ("strip" in place) {
                 return { ...place, strip: bothIn(place.strip) };
+            }
+            if ("rope" in place) {
+                return { ...place, rope: place.rope.map(heldIn) };
             }
             if ("run" in place) return { run: bothIn(place.run) };
             return heldIn(place);

@@ -185,6 +185,11 @@ the app makes of them.
   — _unverified_.
 - **Inserting a part studio** with an empty configuration is refused; an
   assembly's is fine — _observed_.
+- **A list left out of a STEP export** isn't always exported at its default.
+  Two part studios whose default option's id isn't `Default`, while another
+  option's is, exported that other one, though the parts call named the true
+  default. Naming the default exports it — _observed_ (2026-12-30). That an
+  insert leaving it out takes the true default is _unverified_.
 - **Metadata** (`GET /metadata/...`) with computed properties is slow, which
   matters when it is asked once per configuration — _observed_.
 - **Units** are per document, and
@@ -194,6 +199,17 @@ the app makes of them.
   `kilogram`, `gram`, `pound` and `ounce`, with its precision in
   `unitsDisplayPrecision` under the unit's name — _unverified_. The app shows
   kilograms when it finds none it knows.
+
+## Decals
+
+- **A custom feature prints an image on a face** with std's `decalUtils.fs`: an
+  image tab's `BLOB_DATA`, a coordinate system, and the face's attribute.
+  Whether what one makes draws everywhere the Decal feature's do is
+  _unverified_.
+- They go on **planar and cylindrical faces only**, from a PNG, JPG, GIF or BMP
+  of at most 4096 by 4096 pixels, not an SVG. Transparency works — _documented_.
+- Drawings show them in shaded views only, and Render Studio shows them —
+  _documented_. A STEP export doesn't carry them — _unverified_.
 
 ## Bill of materials
 
@@ -265,7 +281,12 @@ the app makes of them.
   of a public document answer without credentials, but a translation doesn't
   ("Unauthenticated API request", 401) — _observed_. Listing a public or
   link-shared document's tabs is one of them: `fs` lists them so —
-  _observed_.
+  _observed_. A public version's Part Studio `/features` is another. Its
+  `/parasolid`, `/stl`, `/gltf`, `/tessellatededges` and `/bodydetails`, and an
+  assembly's definition and `/features`, all answer 401 — _observed_,
+  2026-12-30. `GET /documents/{did}` answers too, for a link-shared
+  enterprise document as for a public one, on cad.onshape.com as on the
+  enterprise's own address, with `public` false — _observed_, 2026-12-31.
 - **A private OAuth app can be shared with a team,** whose members then see its
   extensions; nobody else does — _observed_ by the owner, 2026-12-01.
 - **Teams** are owned by a company, or by a person (an old kind Onshape no
@@ -468,6 +489,27 @@ errors.
   answering connectors a feature attached to a part with `owner`. Auto
   Assembly's FeatureScript parts rely on all of these
   ([auto-assembly.md](./architecture/auto-assembly.md)).
+
+## STEP files
+
+- **A Part Studio's export** is AP242, written by ST-Developer. Lengths are in
+  meters. A part's name is its `PRODUCT`'s, its solid is in an
+  `ADVANCED_BREP_SHAPE_REPRESENTATION` tied to the product's own by a
+  `SHAPE_REPRESENTATION_RELATIONSHIP`, and there's no material or part number —
+  _observed_ in the vendors' files kept in `featurescripts/`.
+- **An assembly's export** is AP242, written by HOOPS Exchange, in millimeters and
+  degrees, all _observed_ in two whole robots' exports. Other programs' differ in each of these:
+    - Every `PRODUCT` is named `0`. A part's name is on its
+      `NEXT_ASSEMBLY_USAGE_OCCURRENCE`, with ` <1>` after it, and on its solids.
+    - A part used once isn't a product: its solid is in the assembly's own
+      representation.
+    - A part of several bodies is several solids, named `NAME`, `NAME_1` and so on.
+    - An `ITEM_DEFINED_TRANSFORMATION` gives the assembly's place first and the
+      part's second, the reverse of other programs'.
+    - A cone's angle is in degrees, as the file's units say.
+    - Part numbers, materials and mates aren't in it.
+- **Importing a STEP assembly** makes an assembly of it, with the subassemblies
+  and names in the file — _unverified_. `assembly export` relies on it.
 
 ## Selection messages
 

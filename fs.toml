@@ -362,11 +362,60 @@ folder = "shaftHardware"
 definition = "rollerHardwareTables.ts"
 frontend = "frcdesignlib-wheels"
 
-# The shaft hardware's spacers, released beside the library's other spacers
+# The shaft hardware's spacers, for hex, spline, HXL and 8 mm shafts, released beside the library's other spacers
 [parts.shaftSpacers]
 title = "Shaft spacers"
 folder = "shaftHardware"
 definition = "shaftSpacerTables.ts"
+frontend = "frcdesignlib-spacers"
+
+# Round spacers for #10 and 1/4 in screws, and #10-32 standoffs, from WCP, AndyMark and REV
+[parts.spacers]
+title = "Spacers"
+folder = "spacers"
+definition = "spacerTables.ts"
+frontend = "frcdesignlib-spacers"
+
+# Gussets that join box tube, and corner brackets, from WCP, The Thrifty Bot and REV
+[parts.gussets]
+title = "Gussets"
+folder = "gussets"
+definition = "gussetTables.ts"
+frontend = "frcdesignlib-structure"
+
+# 80/20's 10 series corner brackets, for its T-slot extrusion
+[parts.tslotBrackets]
+title = "T-Slot Brackets"
+folder = "tslotBrackets"
+definition = "tslotBracketTables.ts"
+frontend = "frcdesignlib-structure"
+
+# Custom crush blocks, the Custom vendor's: a block that fills box tube so its bolts don't crush it
+[parts.crushBlocks]
+title = "Crush Blocks"
+folder = "crushBlocks"
+definition = "crushBlockTables.ts"
+frontend = "frcdesignlib-structure"
+
+# Custom sprockets, the Custom vendor's: a #25 or #35 sprocket with any teeth and bore, and a hub or a circle of holes
+[parts.customSprockets]
+title = "Custom Sprockets"
+folder = "customSprockets"
+definition = "customSprocketTables.ts"
+frontend = "frcdesignlib-sprockets"
+
+# Custom spacers, the Custom vendor's: a round spacer of any size, with a round, hex or spline bore
+[parts.customSpacers]
+title = "Custom Spacers"
+folder = "customSpacers"
+definition = "customSpacerTables.ts"
+frontend = "frcdesignlib-spacers"
+
+# AndyMark's hex spacer stock, cut to length
+[parts.spacerStock]
+title = "Spacer stock"
+folder = "spacerStock"
+definition = "spacerStockTables.ts"
 frontend = "frcdesignlib-spacers"
 
 # FRC's control system: the SystemCore, power distribution, battery, main breaker, radio, signal light and SPARK MAX, each
@@ -407,7 +456,21 @@ folder = "gears"
 definition = "gearTables.ts"
 frontend = "frcdesignlib-gears"
 
-# WCP's, AndyMark's, Last Anvil's, REV's and The Thrifty Bot's HTD 5mm and GT2 3mm pulleys
+# WCP's, AndyMark's and The Thrifty Bot's bevel gears
+[parts.bevelGears]
+title = "Bevel Gears"
+folder = "bevelGears"
+definition = "bevelGearTables.ts"
+frontend = "frcdesignlib-gears"
+
+# WCP's gear racks, whole or cut to length
+[parts.gearRacks]
+title = "Gear Racks"
+folder = "gearRacks"
+definition = "gearRackTables.ts"
+frontend = "frcdesignlib-gears"
+
+# WCP's, AndyMark's, Last Anvil's, REV's and The Thrifty Bot's HTD 5mm and GT2 3mm pulleys, and REV's RT25 ones
 [parts.pulleys]
 title = "Pulleys"
 folder = "pulleys"
@@ -435,9 +498,114 @@ folder = "blockMotors"
 definition = "blockMotorTables.ts"
 frontend = "frcdesignlib-block-models"
 
+# FRC's motors in full detail, their logos as decals
+[parts.motors]
+title = "Motors"
+folder = "motors"
+definition = "libraryMotorTables.ts"
+frontend = "frcdesignlib-motors"
+
+# Vendors' swerve modules in full detail, their motors built by the motors' functions and their logos as decals
+[parts.swerves]
+title = "Swerve Modules"
+folder = "swerves"
+definition = "swerveTables.ts"
+frontend = "frcdesignlib-swerve"
+
+# Vendors' planetaries in full detail, their motors built by the motors' functions and their labels as decals
+[parts.planetaries]
+title = "Planetaries"
+folder = "planetaries"
+definition = "planetaryTables.ts"
+frontend = "frcdesignlib-gearboxes"
+
 # Vendors' swerve modules as low-detail blocks, for block CAD, their motors built by the block motors' function
 [parts.blockSwerves]
 title = "Block Swerves"
 folder = "blockSwerves"
 definition = "blockSwerveTables.ts"
 frontend = "frcdesignlib-block-models"
+
+# WCP's and AndyMark's constant force springs
+[parts.springs]
+title = "Springs"
+folder = "springs"
+definition = "springTables.ts"
+frontend = "frcdesignlib-linear-mechanism-components"
+
+# WCP's output shafts, and The Thrifty Bot's and WCP's bumper foam
+[parts.shaftsAndFoam]
+title = "Output shafts and bumper foam"
+folder = "shaftsAndFoam"
+definition = "shaftsAndFoamTables.ts"
+frontend = "frcdesignlib-extrusions"
+
+# One-off parts, each its own shape: REV's servo horns and adapters, and WCP's ratchet and pawl
+[parts.smallParts]
+title = "Servo attachments and ratchets"
+folder = "smallParts"
+definition = "smallPartTables.ts"
+frontend = "frcdesignlib-shafts"
+
+# AndyMark's and SWYFT's servos, from the small parts' feature and table
+[parts.servos]
+title = "Servos"
+folder = "smallParts"
+definition = "servoTables.ts"
+frontend = "frcdesignlib-motors"
+
+# Last Anvil Innovations' belt tensioners and idlers, and WCP's rope pulleys, from the small parts' feature and table
+[parts.beltTensioners]
+title = "Belt tensioners, idlers and rope pulleys"
+folder = "smallParts"
+definition = "beltTensionerTables.ts"
+frontend = "frcdesignlib-pulleys"
+
+# AndyMark's tube roller insert, from the small parts' feature and table
+[parts.rollerInserts]
+title = "Roller inserts"
+folder = "smallParts"
+definition = "rollerInsertTables.ts"
+frontend = "frcdesignlib-wheels"
+
+# Bumper studs and nuts, and zip ties, from the small parts' feature and table
+[parts.bumperHardware]
+title = "Bumper hardware and zip ties"
+folder = "smallParts"
+definition = "bumperHardwareTables.ts"
+frontend = "frcdesignlib-fasteners"
+
+# WCP's #25 chain attachment brackets and LAI's chain idler, from the small parts' feature and table
+[parts.chainBrackets]
+title = "Chain brackets and idlers"
+folder = "smallParts"
+definition = "chainBracketTables.ts"
+frontend = "frcdesignlib-sprockets"
+
+# AndyMark's snap latch, from the small parts' feature and table
+[parts.latches]
+title = "Latches"
+folder = "smallParts"
+definition = "latchTables.ts"
+frontend = "frcdesignlib-bumper-mounting"
+
+# A printed shroud for a 120 A breaker, from the small parts' feature and table
+[parts.breakerShrouds]
+title = "Breaker shrouds"
+folder = "smallParts"
+definition = "breakerShroudTables.ts"
+frontend = "frcdesignlib-useful-3d-prints"
+
+# WCP's miniature linear servo actuators, from the small parts' feature and table
+[parts.actuators]
+title = "Linear servo actuators"
+folder = "smallParts"
+definition = "actuatorTables.ts"
+frontend = "frcdesignlib-linear-mechanism-components"
+
+# AndyMark's air tank, compressor and cylinders, from the small parts' feature and table
+[parts.pneumatics]
+title = "Pneumatics"
+folder = "smallParts"
+definition = "pneumaticTables.ts"
+frontend = "frcdesignlib-pneumatics"

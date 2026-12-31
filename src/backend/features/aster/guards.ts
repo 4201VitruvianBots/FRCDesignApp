@@ -7,8 +7,8 @@ import {
     handledError
 } from "../../lib/api-error";
 import type { AppContext, AppContextEnv } from "../../lib/context";
-import { requireSignIn, requireSignInMiddleware } from "../auth/guards";
-import { isSignedIn } from "../auth/request-auth";
+import { requireIdentified, requireIdentifiedMiddleware } from "../auth/guards";
+import { isIdentified } from "../auth/request-auth";
 import { getRequiredParam } from "../teams/guards";
 import type { Commented } from "./comments";
 import { canCommentOnExamples, namedExample } from "./examples";
@@ -20,14 +20,14 @@ import {
 } from "./store";
 
 /** Who may look at a robot at all, before whose it is. */
-export const requireViewerMiddleware = requireSignInMiddleware;
+export const requireViewerMiddleware = requireIdentifiedMiddleware;
 
 /** As {@link requireViewerMiddleware}, for what only shows a robot: an example is anyone's to see. */
 export const requireViewerOrExampleMiddleware: MiddlewareHandler<
     AppContextEnv
 > = async (c, next) => {
-    if (!(await isSignedIn(c)) && !(await namedExample(c))) {
-        await requireSignIn(c);
+    if (!(await isIdentified(c)) && !(await namedExample(c))) {
+        await requireIdentified(c);
     }
     await next();
 };
@@ -38,10 +38,11 @@ export function designRoute(): string {
 
 /** The robot a route names, for whoever may see it. One that's private isn't told apart from none. */
 export async function requireDesign(
-    c: AppContext
+    c: AppContext,
+    id = getRequiredParam(c, "designId")
 ): Promise<{ design: DesignRow; access: DesignAccess }> {
     const db = getDb(c.env.DB);
-    const design = await getDesign(db, getRequiredParam(c, "designId"));
+    const design = await getDesign(db, id);
     const access =
         design &&
         (await getDesignAccess(
@@ -69,6 +70,14 @@ export function notManagedError(): ApiError {
     );
 }
 
+export function requireRobot(
+    { proposalFor }: DesignRow,
+    refusal: string
+): void {
+    if (proposalFor === null) return;
+    throw handledError(refusal, HttpStatus.BAD_REQUEST);
+}
+
 export async function requireManagedDesign(c: AppContext): Promise<DesignRow> {
     const { design, access } = await requireDesign(c);
     if (!access.canManage) {
@@ -79,14 +88,15 @@ export async function requireManagedDesign(c: AppContext): Promise<DesignRow> {
 
 /** The robot or example a route names, for whoever may read its comments and write them. */
 export async function requireCommentedDesign(
-    c: AppContext
+    c: AppContext,
+    id = getRequiredParam(c, "designId")
 ): Promise<Commented> {
-    const example = await namedExample(c);
+    const example = await namedExample(c, id);
     if (example) {
         if (await canCommentOnExamples(c)) return example;
         throw forbiddenError("Only admins can comment on an example.");
     }
-    const { design, access } = await requireDesign(c);
+    const { design, access } = await requireDesign(c, id);
     if (!access.isMember) {
         throw forbiddenError("Only the robot's team can comment on it.");
     }
@@ -94,8 +104,11 @@ export async function requireCommentedDesign(
 }
 
 /** The robot a route names, for its team, who alone see its versions and the files it's designed in. */
-export async function requireTeamDesign(c: AppContext): Promise<DesignRow> {
-    const { design, access } = await requireDesign(c);
+export async function requireTeamDesign(
+    c: AppContext,
+    id = getRequiredParam(c, "designId")
+): Promise<DesignRow> {
+    const { design, access } = await requireDesign(c, id);
     if (!access.isMember) {
         throw forbiddenError("Only the robot's team can see its versions.");
     }

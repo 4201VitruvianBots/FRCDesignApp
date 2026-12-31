@@ -1,0 +1,283 @@
+{
+  "format": 1,
+  "name": "Climber Right Tube",
+  "units": "in",
+  "parts": {
+    "Doubler Plate": {
+      "step": "step/1678-22-P-0623.step",
+      "color": "#adb3ba",
+      "at": [
+        -7.75,
+        2.685,
+        -29.76881
+      ]
+    },
+    "Doubler Plate 2": {
+      "step": "step/1678-22-P-0623.step",
+      "color": "#adb3ba",
+      "at": [
+        -7.75,
+        4.275,
+        -29.76881
+      ]
+    },
+    "Inner Tube": {
+      "step": "step/1678-22-P-0625.step",
+      "color": "#adb3ba",
+      "at": [
+        -7.75,
+        2.685,
+        -29.76881
+      ],
+      "connectors": {
+        "string": {
+          "at": [
+            7.815,
+            -2.715,
+            34.17
+          ],
+          "zAxis": [
+            0,
+            1,
+            0
+          ],
+          "xAxis": [
+            1,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "Hook Plate": {
+      "step": "step/1678-22-P-0616.step",
+      "color": "#adb3ba",
+      "at": [
+        -7.75,
+        2.685,
+        -29.76881
+      ]
+    },
+    "Hook Plate 2": {
+      "step": "step/1678-22-P-0616.step",
+      "color": "#adb3ba",
+      "at": [
+        -7.75,
+        4.31,
+        -29.76881
+      ]
+    },
+    "Hook Standoff": {
+      "step": "step/1678-22-P-0619.step",
+      "color": "#adb3ba",
+      "at": [
+        -7.75,
+        2.685,
+        -29.76881
+      ]
+    },
+    "Hook Standoff 2": {
+      "step": "step/1678-22-P-0619.step",
+      "color": "#adb3ba",
+      "at": [
+        -2.055,
+        2.685,
+        -29.05093
+      ]
+    },
+    "Hook Standoff 3": {
+      "step": "step/1678-22-P-0619.step",
+      "color": "#adb3ba",
+      "at": [
+        -7.75,
+        2.685,
+        -28.51881
+      ]
+    },
+    "Hook Standoff 4": {
+      "step": "step/1678-22-P-0619.step",
+      "color": "#adb3ba",
+      "at": [
+        -2.65255,
+        2.685,
+        -28.09775
+      ]
+    },
+    "Hook Standoff 5": {
+      "step": "step/1678-22-P-0619.step",
+      "color": "#adb3ba",
+      "at": [
+        -7.39808,
+        2.685,
+        -27.45027
+      ]
+    },
+    "Latch Bushing": {
+        "part": "bushings/bushing",
+        "choices": {
+            "vendor": "GENERIC",
+            "type": "FLANGED",
+            "bore": "ROUND",
+            "size": "IN_3_8",
+            "material": "BRONZE",
+            "dimensions": "OD_0_5_X_0_25"
+        },
+        "at": [
+            -2.847349,
+            -0.3775,
+            33.231433
+        ],
+        "zAxis": [
+            0,
+            -1,
+            0
+        ],
+        "xAxis": [
+            -0.879608365,
+            0,
+            0.475698564
+        ]
+    },
+    "Latch Bushing 2": {
+        "part": "bushings/bushing",
+        "choices": {
+            "vendor": "GENERIC",
+            "type": "FLANGED",
+            "bore": "ROUND",
+            "size": "IN_3_8",
+            "material": "BRONZE",
+            "dimensions": "OD_0_5_X_0_25"
+        },
+        "at": [
+            -2.847512,
+            0.3725,
+            33.230904
+        ],
+        "zAxis": [
+            0,
+            1,
+            0
+        ],
+        "xAxis": [
+            -0.994875772,
+            0,
+            0.101104887
+        ]
+    },
+    "Latch Plate": {
+      "step": "step/1678-22-P-0617.step",
+      "color": "#adb3ba",
+      "at": [
+        -26.06173,
+        2.685,
+        -25.54069
+      ],
+      "zAxis": [
+        0.29410406,
+        0,
+        0.9557734
+      ],
+      "xAxis": [
+        0.9557734,
+        0,
+        -0.29410406
+      ]
+    },
+    "Latch Plate 2": {
+      "step": "step/1678-22-P-0617.step",
+      "color": "#adb3ba",
+      "at": [
+        -26.06173,
+        3.3725,
+        -25.54069
+      ],
+      "zAxis": [
+        0.29410406,
+        0,
+        0.9557734
+      ],
+      "xAxis": [
+        0.9557734,
+        0,
+        -0.29410406
+      ]
+    },
+    "Latch Spacer": {
+      "step": "step/1678-22-P-0618.step",
+      "color": "#adb3ba",
+      "at": [
+        -25.37805,
+        2.685,
+        -27.0246
+      ],
+      "zAxis": [
+        0.29410406,
+        0,
+        0.9557734
+      ],
+      "xAxis": [
+        0.9557734,
+        0,
+        -0.29410406
+      ]
+    },
+    "Latch Spacer 2": {
+      "step": "step/1678-22-P-0618.step",
+      "color": "#adb3ba",
+      "at": [
+        -26.06173,
+        2.685,
+        -25.54069
+      ],
+      "zAxis": [
+        0.29410406,
+        0,
+        0.9557734
+      ],
+      "xAxis": [
+        0.9557734,
+        0,
+        -0.29410406
+      ]
+    },
+    "Latch Washer": {
+      "step": "step/Latch Washer.step",
+      "color": "#eaeaea",
+      "at": [
+        -7.75,
+        2.685,
+        -29.76881
+      ]
+    },
+    "Latch Washer 2": {
+      "step": "step/Latch Washer.step",
+      "color": "#eaeaea",
+      "at": [
+        -7.75,
+        3.8725,
+        -29.76881
+      ]
+    }
+  },
+  "folders": {
+    "Hook": [
+      "Hook Plate",
+      "Hook Plate 2",
+      "Hook Standoff",
+      "Hook Standoff 2",
+      "Hook Standoff 3",
+      "Hook Standoff 4",
+      "Hook Standoff 5"
+    ],
+    "Latch": [
+      "Latch Bushing",
+      "Latch Bushing 2",
+      "Latch Plate",
+      "Latch Plate 2",
+      "Latch Spacer",
+      "Latch Spacer 2",
+      "Latch Washer",
+      "Latch Washer 2"
+    ]
+  }
+}

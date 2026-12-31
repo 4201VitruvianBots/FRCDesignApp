@@ -22,12 +22,19 @@ export const VENDORS = {
     VEX: { id: "VEX", name: "VEX", company: "VEX Robotics" },
     GOBILDA: { id: "GOBILDA", name: "goBILDA", company: "goBILDA" },
     MCMASTER: { id: "MCMASTER", name: "McMaster-Carr", company: "McMaster-Carr" },
+    EIGHTY_TWENTY: { id: "EIGHTY_TWENTY", name: "80/20", company: "80/20" },
     MK: { id: "MK", name: "MK Battery", company: "MK Battery" },
     ADAFRUIT: { id: "ADAFRUIT", name: "Adafruit", company: "Adafruit Industries" },
     GRAPPLE: { id: "GRAPPLE", name: "Grapple Robotics", company: "Grapple Robotics" },
     PWF: { id: "PWF", name: "Playing With Fusion", company: "Playing With Fusion" },
     FERRULES_DIRECT: { id: "FERRULES_DIRECT", name: "Ferrules Direct", company: "Ferrules Direct" },
-    REDUX: { id: "REDUX", name: "Redux", company: "Redux Robotics" }
+    CZH_LABS: { id: "CZH_LABS", name: "CZH-LABS", company: "CZH-LABS" },
+    REDUX: { id: "REDUX", name: "Redux", company: "Redux Robotics" },
+    LIMELIGHT: { id: "LIMELIGHT", name: "Limelight", company: "Limelight Vision" },
+    ARDUCAM: { id: "ARDUCAM", name: "Arducam", company: "Arducam" },
+    ORANGE_PI: { id: "ORANGE_PI", name: "Orange Pi", company: "Orange Pi" },
+    BRAINBOXES: { id: "BRAINBOXES", name: "Brainboxes", company: "Brainboxes" },
+    TP_LINK: { id: "TP_LINK", name: "TP-Link", company: "TP-Link" }
 } as const satisfies Record<string, Vendor>;
 
 export type VendorId = keyof typeof VENDORS;

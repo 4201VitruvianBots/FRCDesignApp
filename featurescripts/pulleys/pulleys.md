@@ -2,21 +2,22 @@
 
 ## Summary
 
-FRCDesign's library pulleys, generated for FRCDesignApp: `libraryPulley`, the HTD 5mm and GT2 3mm timing pulleys of
+FRCDesign's library pulleys, generated for FRCDesignApp: `libraryPulley`, the HTD 5mm, GT2 3mm and RT25 timing pulleys of
 WCP, AndyMark, Last Anvil, REV and The Thrifty Bot that FRCDesignLib carries. They're built in one Part Studio whose
-configuration sets every parameter. Files:
+configuration sets every parameter. `libraryPlainPulley`, in a second, has the ones without teeth: WCP's belt idler
+(WCP-1472) and AndyMark's winch spools (am-4647_1500 and am-4647_2000). Files:
 
 - `pulleys.fs`: the feature.
-- `pulleyBody.fs`: `buildPulley`, which builds every pulley.
+- `pulleyBody.fs`: `buildPulley`, which builds every pulley, and `buildPlainPulley`, which turns the ones without teeth.
 - `pulleyTables.ts`: the catalog and every pulley's dimensions. It makes the enums and data in `pulleyTables.gen.fs`,
   the Part Studio's configuration, and FRCDesign's manifest `pulleys.gen.json`.
 - `vendor/`: WCP's drawings of its aluminum HTD pulleys.
 
-Every dimension is measured from its vendor's STEP file, which isn't kept. WCP's download from
+Every dimension is measured from its vendor's STEP file, which isn't kept, but for AndyMark's 24T and 42T plastic ones, below. WCP's download from
 `https://wcproducts.info/files/frc/cad/<part number>.step`, and the rest from their product pages.
 
-It's a part set (`[parts.pulleys]`, see docs/featurescripts/parts.md), not released yet. Its Part Studio, Pulley, is
-built from its definition's `STUDIOS`, never by hand.
+It's a part set (`[parts.pulleys]`, see docs/featurescripts/parts.md), not released yet. Its Part Studios, Pulley and
+Toothless pulley, are built from its definition's `STUDIOS`, never by hand.
 
 ## Strings
 
@@ -28,6 +29,7 @@ Its labels, descriptions and messages are in [pulleys.strings.txt](pulleys.strin
 | Selected vendor does not make this pulley with this bore, change the bore. | None for this belt with this bore | Bore | none |
 | Selected vendor does not make this pulley with these teeth, change the teeth. | None with this many teeth in this bore | Teeth | none |
 | Selected vendor does not make this pulley in this width, change the width. | None this wide | Width | none |
+| Selected vendor does not sell this combination, change the highlighted input. | A toothless pulley the vendor doesn't sell | The first input nothing is sold with | none |
 
 The configuration only offers what's made, so these show only in the feature's own dialog.
 
@@ -36,7 +38,7 @@ The configuration only offers what's made, so these show only in the feature's o
 | Pulley | Its vendor's name for it: WCP's `24t x 9mm Wide Aluminum Pulley (HTD 5mm, 1/2" Hex Bore)`, REV's `GT2 3mm NEO Pinion Pulley - 8mm Keyed - 16T`, AndyMark's `24 Tooth 0.5 in. Hex Bore 5 mm HTD 9 mm Wide Aluminum Pulley` |
 
 An aluminum one is Aluminum - 6061 (`ALUMINUM`). AndyMark's plastic ones are Polycarbonate (`POLYCARBONATE`), as its
-pages say, and WCP's HXL ones Nylon 12 (`NYLON_12`): WCP lists them as 3D printed (SLS). Each is black (`BLACK`) but
+pages say, REV's Nylon 6/6 (`NYLON`), and WCP's HXL ones Nylon 12 (`NYLON_12`): WCP lists them as 3D printed (SLS). Each is black (`BLACK`) but
 AndyMark's aluminum ones, which are clear anodized (`MEDIUM_GRAY`).
 
 Where its vendor publishes its weight, that is its mass override (`PUBLISHED_WEIGHTS`), exactly as published: WCP's and
@@ -49,7 +51,8 @@ number, and its product page as its Description. Bores are labeled and ordered a
 The configuration asks Vendor, Belt, Bore, Teeth and Width, laid out by `LookupTable` as the bearings' are, so each
 offers only what's made with the choices before it, and is shown only where more than one is. Teeth names the
 material, as `24T Aluminum`. Where a vendor makes two alike, the other says how it differs (`VARIANT_NAMES`): Last
-Anvil's reinforced ones, as `24T Aluminum (Reinforced)`, and WCP's older 12T SplineXS pinions, with longer teeth, as
+Anvil's reinforced ones, as `24T Aluminum (Reinforced)`, AndyMark's 42T without flanges that goes
+beside its flanged one, as `42T Plastic (Extension)`, and WCP's older 12T SplineXS pinions, with longer teeth, as
 `12T Aluminum (Long)`. The default is FRCDesign's most used, WCP's 24T, 9 mm wide, hex pulley (WCP-0564).
 
 What each vendor makes:
@@ -60,9 +63,12 @@ What each vendor makes:
 - WCP, GT2 3mm: 1/2 in hex 24T, 36T, 48T and 60T, 9 mm; SplineXS and Falcon spline 16T, 9 and 15 mm; 550 and 775
   motor 12T, 9 mm.
 - AndyMark, HTD 5mm: 1/2 in hex 24T aluminum, 9 and 18 mm; 39T plastic (its kit, two halves) for two 15 mm belts, its
-  bore taking AndyMark's hubs (Hub); 3/8 in hex 14T plastic, 9 mm.
+  bore taking AndyMark's hubs (Hub); 3/8 in hex 14T plastic, 9 mm; 3/8 in and
+  1/2 in hex 24T plastic, 9 mm; 42T plastic with a 1.125 in bearing's pocket in each end, 15 mm, and its extension.
 - Last Anvil (LAI), HTD 5mm: 1/2 in hex 18T to 36T, 9 mm, and reinforced (thicker flanges) 24T to 36T, 9 mm.
 - REV, GT2 3mm: 550 motor 12T, 9 mm; 8 mm keyed 16T, 15 mm.
+- REV, RT25: 1/2 in hex 12T, 1/2 in wide, and 16T, 1/2 in and 1 in wide; its MAXSpline plastic kits, 24T to 64T, each of which
+  makes a 1/2 in or 1 in wide pulley under one part number.
 - The Thrifty Bot, HTD 5mm: 11T 8 mm keyed, Falcon spline and SplineXS, and 48T with a 1.125 in bearing bore, each
   18.5 mm.
 
@@ -74,11 +80,12 @@ Each pulley is centered on the origin, along Z, and the same each side of its mi
    by `rise` from `flatDiameter` to its rim.
 2. Its bore is cut through:
    - a hex across its flats, or WCP's HXL (`hxlBore`);
-   - a SplineXS shaft's profile;
+   - a SplineXS or MAXSpline shaft's profile;
    - the Falcon's spline, its 14 teeth drawn with straight flanks (`falconOutline`);
    - a round bore, with a keyway toward +Y where it has one (`keyedOutline`).
 3. Its `holes` (rings of a bolt circle's clearance holes) and `windows` (sectors of an annulus) are cut, windows
-   through or from each side down to `floor`.
+   through or from each side down to `floor`. A hole may have a
+   hex pocket for a nut in each end, down to `nutFloor`.
 4. Its teeth are Robot pulley's grooves for its belt, without the clearance it adds for printing
    (`sketchPulleyGrooves`), as a ring united with the hub. The ring
    reaches 0.25 mm into the hub and halfway into each flange, so they overlap rather than meet face to face, which
@@ -92,14 +99,15 @@ bigger boss, but the 15T, which has none. Its molded HXL ones (`HXL_SHAPES`) are
 slice without. Every other pulley has its own entry in `SHAPES`.
 
 `pulleys.test.ts` builds one of each shape and checks its size and volume against its vendor's model.
-`npm run fs -- render pulleys --check-all` builds all 75.
+`npm run fs -- render pulleys --check-all` builds them all.
 
 ## Issues found
 
 - FRCDesignLib also carries these, which aren't here: their vendors' sites have no STEP file of them.
   - The Thrifty Bot's 1/2 in hex (15T to 36T) and SplineXS (18T to 48T) pulleys: their pages have a drawing only.
-  - AndyMark's 24T plastic pulleys come as separate halves and an extension, with a STEP file of each, and its 42T
-    only as the extension: neither is one model to measure.
+  - AndyMark's 24T plastic pulley with a nub bore (am-3401), whose page doesn't give its bore, and its extension (am-3404).
+- AndyMark's 24T and 42T plastic pulleys (am-3402, am-3403 and am-2234b) are its pages' sizes and FRCDesignLib's CAD of a half. The 42T's
+  extension (am-2813) is only its page's sizes, and its windows are assumed from its photos.
 - FRCDesignLib's Width options for AndyMark's plastic pulleys (single and double) aren't AndyMark's: here each is the
   kit AndyMark sells.
 - WCP sells its Falcon spline HTD 12T 15 mm wide (WCP-0319), not 9 mm as FRCDesignLib lists it.
@@ -118,7 +126,10 @@ slice without. Every other pulley has its own entry in `SHAPES`.
   to 10.6 mm (`tipDiameter`).
 - WCP's flanges on its 14T, 16T, 18T, 20T, 30T and 36T HTD pulleys bend right at the teeth's tips. Here they bend 0.5 mm
   past them, as brepkit can't unite a flange grazing the teeth. Their rims are as wide.
-- These publish no weight, so their mass is their material's: REV's (REV-21-1908, REV-21-1909), The Thrifty Bot's
+- REV's RT25 pulleys' lands are 0.31 mm inside the pitch circle, where the shared groove's are 0.56 mm. Their volumes are 3%
+  under their models', and the 12T's 6%.
+- AndyMark's winch spools' small cuts round their hubs are left out, so they're 3% over their models' volume.
+- These publish no weight, so their mass is their material's: REV's (REV-21-1908, REV-21-1909, and its RT25 ones), The Thrifty Bot's
   (TTB-0061, TTB-0062, TTB-0125, TTB-0128), and AndyMark's 14T (am-4960).
 - AndyMark's 39T kit's weight, 0.32 lb, is the kit's as sold, its screws included.
 - AndyMark's aluminum pulleys have steel flanges formed onto a 2024 aluminum body; here they're one part of 6061, and
@@ -127,4 +138,9 @@ slice without. Every other pulley has its own entry in `SHAPES`.
   third of its 36T, and its 30T SplineXS ones less than its 24T (pocketed, so maybe so). They're used as published.
 - WCP-1017's and WCP-1018's names follow WCP's pattern: its page couldn't be read when they were added. Check them
   against it.
+- REV's plastic pulleys (REV-25-2224 to REV-25-2284) are its drawings' size, and solid, where the real ones are two hollow halves:
+  - Their mass is estimated: their halves' and spacer's volume in REV's models, at 1.36 g/cm³ for glass-filled nylon, without screws.
+    Weigh one to confirm it.
+  - Left out: their screws, the two notches in each face, and the seams between their pieces.
+  - Their holes are turned 30° from REV's drawings, so their bore is placed as other MAXSpline parts' are.
 - None of the geometry has run in Onshape.
