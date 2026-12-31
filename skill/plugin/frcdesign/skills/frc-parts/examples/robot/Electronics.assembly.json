@@ -516,6 +516,18 @@
             "from": "Power Distribution Hub.channel21",
             "to": "Pigeon.wires",
             "through": ["Belly Pan.harness#1", "Belly Pan.single#1"]
+        },
+        "Ethernet": {
+            "wire": "ethernet",
+            "from": "SystemCore.ethernet",
+            "to": "Robot Radio.ethernet3"
+        },
+        "Battery Positive Lead": {
+            "wire": "battery",
+            "gauge": 4,
+            "conductor": "positive",
+            "from": "Battery.positive",
+            "to": "Main Breaker.stud1"
         }
     }
 }

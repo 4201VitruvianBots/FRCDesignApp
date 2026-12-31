@@ -456,6 +456,22 @@
         {
           "id": "power",
           "name": "Power"
+        },
+        {
+          "id": "ethernet1",
+          "name": "Ethernet 1"
+        },
+        {
+          "id": "ethernet2",
+          "name": "Ethernet 2"
+        },
+        {
+          "id": "ethernet3",
+          "name": "Ethernet 3"
+        },
+        {
+          "id": "ethernet4",
+          "name": "Ethernet 4"
         }
       ],
       "wireRoom": [

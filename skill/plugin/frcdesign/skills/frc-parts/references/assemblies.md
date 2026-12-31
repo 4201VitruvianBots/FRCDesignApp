@@ -454,11 +454,13 @@ A loop of parts, such as a four bar, needs one more thing: which connectors its 
 - `wires`: each list is parts wired one to the next.
 - `cables`: each wire that's routed and drawn, by name: `{ "wire": "power", "gauge": 12, "from": "Hub.channel4",
 "to": "Motor.power", "through": ["Pan.ties#2", "Rail.wires.back#1", "Rail.wires#1"] }`. `wire` is `power`, `battery`, `can` or
-  `ethernet`, and `gauge` its AWG where it has a choice. It leaves `from` along its Z and goes into `to` against it, through
+  `ethernet`, and `gauge` its AWG where it has a choice. `"conductor": "positive"` or `"negative"` makes it one wire of a
+  pair, such as a battery lead. It leaves `from` along its Z and goes into `to` against it, through
   each of `through` in order: a zip tie, which it runs straight through along X, or a hole, which it runs through along Z.
   For a hole through both walls of a tube, name both its sides, the one it goes in first. Motors and the library's
   electronics have connectors for each wire: `power` and `can` on a Kraken, `drivePower`, `driveCan`, `steerPower` and
-  `steerCan` on a swerve module, `channel0` to `channel23` and `can` on a PDH, `power` and `can0` to `can4` on a SystemCore.
+  `steerCan` on a swerve module, `channel0` to `channel23` and `can` on a PDH, `power`, `can0` to `can4` and `ethernet` on a
+  SystemCore, and `power` and `ethernet1` to `ethernet4` on a radio.
   A wire needs room to bend, more the thicker it is: a check says where it hasn't. It's drawn only where it is at the start.
   Wires that go through the same tie or hole lie side by side in one bundle, so make a tie's `across` and a hole's
   `diameter` wide enough for all of them: a check says where they aren't. CAN is one bus: chain it from device to device,

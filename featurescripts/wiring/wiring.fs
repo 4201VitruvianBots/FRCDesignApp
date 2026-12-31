@@ -127,7 +127,7 @@ export const ETHERNET_BLUE = color(40 / 255, 90 / 255, 200 / 255);
 export const WIRE_TYPES = {
         WireType.CAN : { "name" : "CAN", "colors" : [CAN_YELLOW, CAN_GREEN], "gauge" : WireGauge.AWG22, "bendRatio" : 5 },
         WireType.POWER : { "name" : "Power", "colors" : [WIRE_RED, WIRE_BLACK], "gauge" : WireGauge.AWG12, "bendRatio" : 5 },
-        WireType.BATTERY : { "name" : "Battery power", "colors" : [WIRE_RED, WIRE_BLACK], "gauge" : WireGauge.AWG6, "bendRatio" : 5 },
+        WireType.BATTERY : { "name" : "Battery power", "colors" : [WIRE_RED, WIRE_BLACK], "gauge" : WireGauge.AWG6, "bendRatio" : 3 },
         WireType.ETHERNET : { "name" : "Ethernet", "colors" : [ETHERNET_BLUE], "conductorDiameter" : 6 * millimeter, "linearDensity" : 40 * gram / meter, "bendRatio" : 4 }
     };
 

@@ -258,7 +258,14 @@ export const CONTROL_DEVICES: Device[] = [
         mass: 0.4 * POUND,
         role: "radio",
         // Its drawing leaves its polarity to frc-radio.vivid-hosting.net
-        terminals: [{ id: "power", name: "Power", at: [59.7, 13.7, 12.1], out: [1, 0, 0] }],
+        // Its four Ethernet ports, two at each end: which is which is assumed
+        terminals: [
+            { id: "power", name: "Power", at: [59.7, 13.7, 12.1], out: [1, 0, 0] },
+            { id: "ethernet1", name: "Ethernet 1", at: [57.5, 1, 13.2], out: [1, 0, 0] },
+            { id: "ethernet2", name: "Ethernet 2", at: [57.5, -13.5, 13.2], out: [1, 0, 0] },
+            { id: "ethernet3", name: "Ethernet 3", at: [-57.5, 7.2, 13.2], out: [-1, 0, 0] },
+            { id: "ethernet4", name: "Ethernet 4", at: [-57.5, -7.5, 13.2], out: [-1, 0, 0] }
+        ],
         wireRoom: [
             { name: "power and Ethernet", from: [60, -20, 5], to: [60 + BEND, 18, 20] },
             { name: "Ethernet", from: [-58 - BEND, -15, 5], to: [-58, 15, 20] }

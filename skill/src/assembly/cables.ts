@@ -138,7 +138,16 @@ export function cableParts(
                 (held) => framesOf(held, start)[0]
             );
             const to = ties.pop()!;
-            const wire = operations.wire(cable.wire, cable.gauge);
+            const pair = operations.wire(cable.wire, cable.gauge);
+            const wire = cable.conductor
+                ? {
+                      ...pair,
+                      colors: [
+                          pair.colors[cable.conductor === "positive" ? 0 : 1]
+                      ],
+                      gramsPerMm: pair.gramsPerMm / pair.colors.length
+                  }
+                : pair;
             const through = (cable.through ?? []).map(
                 (reference) => folder + reference
             );

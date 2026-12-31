@@ -698,6 +698,8 @@ const cable = z.strictObject({
     wire: z.enum(["power", "battery", "can", "ethernet"]),
     /** In AWG. Each wire but Ethernet has its own: 12 for power, 6 for the battery's, 22 for CAN. */
     gauge: z.int().optional(),
+    /** One wire of a pair, such as a battery lead: red for positive, black for negative. Without, both. */
+    conductor: z.enum(["positive", "negative"]).optional(),
     /** The connectors it leaves and reaches, as `Part.connector`: it runs out along the first's Z, and in against the last's. */
     from: z.string(),
     to: z.string(),
