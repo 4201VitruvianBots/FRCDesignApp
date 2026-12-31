@@ -239,8 +239,7 @@
                 "Elevator/Stages/Base Stage/Bottom Rail.leads#1",
                 "Elevator/Stages/Base Stage/Bottom Rail.leads.back#1",
                 "Drivetrain/Electronics/Belly Pan.pair#11",
-                "Drivetrain/Electronics/Belly Pan.edge#10",
-                "Drivetrain/Electronics/SB120 Mount.negative"
+                "Drivetrain/Electronics/Connector Shelf.negative"
             ]
         },
         "Drivetrain CAN 1": {
@@ -411,7 +410,7 @@
                 "Elevator Left Motor Power"
             ],
             "why": "It's tightened when the elevator goes in, before the wiring; cut the zip tie to reach it again",
-            "state": "b139813a"
+            "state": "aafe36da"
         }
     ]
 }
