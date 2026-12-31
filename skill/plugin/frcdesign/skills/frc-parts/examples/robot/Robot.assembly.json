@@ -197,8 +197,9 @@
                 "Drivetrain/Electronics/Belly Pan.harness#1",
                 "Drivetrain/Electronics/Belly Pan.harness#2",
                 "Drivetrain/Electronics/Belly Pan.pair#2",
-                "Drivetrain/Electronics/Belly Pan.pair#3",
-                "Drivetrain/Electronics/Belly Pan.pair#9"
+                "Drivetrain/Electronics/Belly Pan.single#9",
+                "Drivetrain/Electronics/Belly Pan.single#7",
+                "Drivetrain/Electronics/Belly Pan.single#8"
             ],
             "joint": "powerpole"
         },
@@ -230,8 +231,9 @@
             "gauge": 4,
             "conductor": "negative",
             "joint": "sb120",
+            "beside": true,
             "from": "Drivetrain/Electronics/Power Distribution Hub.batteryNegative",
-            "to": "Drivetrain/Electronics/Battery Positive Lead.joint",
+            "to": "Drivetrain/Electronics/Breaker Battery Lead.joint",
             "through": [
                 "Drivetrain/Electronics/Belly Pan.pair#10",
                 "Elevator/Stages/Base Stage/Bottom Rail.leads#1",
@@ -341,10 +343,14 @@
         "Elevator CAN 1": {
             "wire": "can",
             "from": "Drivetrain/Electronics/SystemCore.can1",
-            "to": "Elevator/Stages/Base Stage/Right Motor CAN.joint",
+            "to": "Elevator/Stages/Base Stage/Left Motor CAN.joint",
             "through": [
                 "Drivetrain/Electronics/Belly Pan.pair#3",
-                "Drivetrain/Electronics/Belly Pan.pair#9"
+                "Drivetrain/Electronics/Belly Pan.pair#2",
+                "Drivetrain/Electronics/Belly Pan.harness#2",
+                "Drivetrain/Electronics/Belly Pan.harness#1",
+                "Drivetrain/Electronics/Belly Pan.single#5",
+                "Drivetrain/Electronics/Belly Pan.single#4"
             ],
             "joint": "molex-sl"
         },

@@ -334,10 +334,63 @@ export const CONTROL_DEVICES: Device[] = [
             { id: "negative", name: "Input -", at: [3.4, -43, 13], out: [0, -1, 0] }
         ],
         wireRoom: [{ name: "input", from: [-9, -43 - BEND, 6], to: [9, -43, 26] }]
+    },
+    {
+        id: "SB120",
+        studio: "sb120",
+        tab: "SB120 Connector",
+        name: "SB120 Connector",
+        vendor: "ANDYMARK",
+        partNumber: "am-3858",
+        url: "https://andymark.com/products/sb120-anderson-powerpole-4-gauge-connector-with-contacts",
+        builder: "buildSb120",
+        // TODO: assumed
+        material: "POLYCARBONATE",
+        color: "BLACK",
+        // AndyMark's product page, with its contacts
+        mass: 0.2 * POUND,
+        // Its data sheet
+        terminals: [
+            { id: "contact1", name: "A contact", at: [9.55, 0, 52.3], out: [0, 0, 1] },
+            { id: "contact2", name: "A contact", at: [-9.55, 0, 52.3], out: [0, 0, 1] }
+        ]
+    },
+    {
+        id: "POWERPOLE_PAIR",
+        studio: "powerpolePair",
+        tab: "Powerpole Pair",
+        name: "Powerpole 45A Pair",
+        vendor: "WCP",
+        // Its red housing's; the black is WCP-2530
+        partNumber: "WCP-2529",
+        url: "https://wcproducts.com/products/wcp-2529",
+        builder: "buildPowerpolePair",
+        material: "POLYCARBONATE",
+        color: "BLACK",
+        // TODO: assumed, with their contacts
+        mass: 0.006,
+        terminals: [
+            { id: "red", name: "+", at: [3.95, 0, 20.6], out: [0, 0, 1] },
+            { id: "black", name: "-", at: [-3.95, 0, 20.6], out: [0, 0, 1] }
+        ]
+    },
+    {
+        id: "MOLEX_SL",
+        studio: "molexSl",
+        tab: "Molex SL 2-Pin",
+        name: "Molex SL 2-Pin Locking Housing",
+        vendor: "ANDYMARK",
+        partNumber: "am-5222",
+        url: "https://andymark.com/products/locking-2-pin-connector-kits",
+        builder: "buildMolexSl",
+        material: "NYLON",
+        color: "BLACK",
+        // TODO: assumed, with its terminals
+        mass: 0.001,
+        terminals: [{ id: "wires", name: "CAN high and low", at: [0, 0, 12], out: [0, 0, 1] }]
     }
 ];
 
-/** FRCDesignLib's Sensors & Cameras, which sensorTables.ts makes a part set of. */
 export const SENSORS: Device[] = [
     {
         id: "CANRANGE",

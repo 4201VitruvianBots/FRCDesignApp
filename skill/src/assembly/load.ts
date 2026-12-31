@@ -333,6 +333,24 @@ export class Loader {
         );
         parts.push(...cables);
         places.push(...cables.map(() => CABLE_PLACE));
+        for (const { cable, entry } of cables) {
+            if (!cable.housing) continue;
+            const { id, part, at } = cable.housing;
+            const model = this.model(id, { part }, "mm", entry.folder);
+            parts.push({
+                id,
+                entry: {
+                    id,
+                    folder: entry.folder,
+                    entry: { part },
+                    units: "mm",
+                    model,
+                    connectors: model.connectors
+                },
+                model
+            });
+            places.push({ at });
+        }
         checkRanges(file, motion);
         const framesAt = (position: Position) =>
             places.map((place, i) => {

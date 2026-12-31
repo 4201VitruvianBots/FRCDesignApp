@@ -136,6 +136,57 @@
           "url": "https://www.revrobotics.com/rev-11-1956/"
         }
       ]
+    },
+    "sb120": {
+      "name": "SB120 Connector",
+      "feature": "libraryElectronicDevice",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "SB120 Connector",
+          "vendor": "AndyMark",
+          "partNumber": "am-3858",
+          "material": "Polycarbonate",
+          "mass": 0.09071847400000001,
+          "url": "https://andymark.com/products/sb120-anderson-powerpole-4-gauge-connector-with-contacts"
+        }
+      ]
+    },
+    "powerpolePair": {
+      "name": "Powerpole Pair",
+      "feature": "libraryElectronicDevice",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "Powerpole 45A Pair",
+          "vendor": "WCP",
+          "partNumber": "WCP-2529",
+          "material": "Polycarbonate",
+          "mass": 0.006,
+          "url": "https://wcproducts.com/products/wcp-2529"
+        }
+      ]
+    },
+    "molexSl": {
+      "name": "Molex SL 2-Pin",
+      "feature": "libraryElectronicDevice",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "Molex SL 2-Pin Locking Housing",
+          "vendor": "AndyMark",
+          "partNumber": "am-5222",
+          "material": "Nylon 6/6",
+          "mass": 0.001,
+          "url": "https://andymark.com/products/locking-2-pin-connector-kits"
+        }
+      ]
     }
   },
   "vendors": [
@@ -595,6 +646,59 @@
           ]
         }
       ],
+      "beam": null
+    },
+    {
+      "device": "SB120",
+      "studio": "sb120",
+      "vendor": "ANDYMARK",
+      "partNumber": "am-3858",
+      "role": null,
+      "terminals": [
+        {
+          "id": "contact1",
+          "name": "A contact"
+        },
+        {
+          "id": "contact2",
+          "name": "A contact"
+        }
+      ],
+      "wireRoom": null,
+      "beam": null
+    },
+    {
+      "device": "POWERPOLE_PAIR",
+      "studio": "powerpolePair",
+      "vendor": "WCP",
+      "partNumber": "WCP-2529",
+      "role": null,
+      "terminals": [
+        {
+          "id": "red",
+          "name": "+"
+        },
+        {
+          "id": "black",
+          "name": "-"
+        }
+      ],
+      "wireRoom": null,
+      "beam": null
+    },
+    {
+      "device": "MOLEX_SL",
+      "studio": "molexSl",
+      "vendor": "ANDYMARK",
+      "partNumber": "am-5222",
+      "role": null,
+      "terminals": [
+        {
+          "id": "wires",
+          "name": "CAN high and low"
+        }
+      ],
+      "wireRoom": null,
       "beam": null
     }
   ]

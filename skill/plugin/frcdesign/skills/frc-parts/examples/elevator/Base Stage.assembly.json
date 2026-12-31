@@ -54,6 +54,18 @@
                     ],
                     "across": 0.6,
                     "diameter": 0.19
+                },
+                "canTie": {
+                    "face": "+y",
+                    "at": [[2.1, -0.75, 90]],
+                    "across": 0.6,
+                    "diameter": 0.19
+                },
+                "jointTie": {
+                    "face": "+y",
+                    "at": [[25.5, -0.75, 90]],
+                    "across": 0.6,
+                    "diameter": 0.19
                 }
             }
         },
@@ -1585,7 +1597,7 @@
             "wire": "power",
             "gauge": 12,
             "joint": "powerpole",
-            "slack": 0.5,
+            "slack": 1.0,
             "from": "Left Motor.power",
             "through": ["Bottom Rail.motorTies#1"]
         },
@@ -1593,16 +1605,16 @@
             "wire": "power",
             "gauge": 12,
             "joint": "powerpole",
-            "slack": 0.5,
+            "slack": 1.0,
             "from": "Right Motor.power",
-            "through": ["Bottom Rail.motorTies#2"]
+            "through": ["Bottom Rail.jointTie"]
         },
-        "Right Motor CAN": {
+        "Left Motor CAN": {
             "wire": "can",
             "joint": "molex-sl",
-            "slack": 0.5,
-            "from": "Right Motor.can",
-            "through": ["Bottom Rail.motorTies#2"]
+            "slack": 0.6,
+            "from": "Left Motor.can",
+            "through": ["Bottom Rail.canTie"]
         },
         "Motor CAN": {
             "wire": "can",

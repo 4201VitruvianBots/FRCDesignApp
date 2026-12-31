@@ -15,6 +15,9 @@ Dialog
         | Robot Signal Light (RSL)
         | SPARK MAX Brushless Motor Controller
         | Mini Power Module (MPM)
+        | SB120 Connector
+        | Powerpole 45A Pair
+        | Molex SL 2-Pin Locking Housing
         | CANrange Distance Sensor
         | LaserCAN Distance Sensor
         | CAN Lidar Distance Sensor
