@@ -5,7 +5,7 @@ import(path : "core/motorRecord.fs", version : "");
 import(path : "core/fit.fs", version : "");
 import(path : "electronics/limelightElectronics.fs", version : "");
 import(path : "electronics/revElectronics.fs", version : "");
-import(path : "electronics/sensorElectronics.fs", version : "");
+import(path : "electronics/ctreElectronics.fs", version : "");
 // Team 4201's device library: each a Part Studio defined with Robot device definition, at a version of its document
 PdpDevice::import(path : "7c62ccc72046d34b8c269680/a91fa0d3a625110dbb94a5e8/b3e9a3535c5ca78da1ee55d1", version : "9b7410349b6f2e082c214e8a");
 

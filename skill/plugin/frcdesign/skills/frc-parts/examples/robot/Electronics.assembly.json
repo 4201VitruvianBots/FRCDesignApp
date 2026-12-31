@@ -61,8 +61,8 @@
                 },
                 "breaker": {
                     "at": [
-                        [8.022, 7.663],
-                        [5.816, 8.841]
+                        [4.675, 9.215],
+                        [5.725, 6.985]
                     ],
                     "diameter": 0.266
                 },
@@ -128,14 +128,6 @@
                         [5, 1.5]
                     ],
                     "diameter": 0.19
-                },
-                "connector": {
-                    "at": [
-                        [5.374, 8.098],
-                        [6.177, 6.951],
-                        [7.872, 9.237]
-                    ],
-                    "diameter": 0.201
                 }
             },
             "ties": {
@@ -149,14 +141,14 @@
                 },
                 "pair": {
                     "at": [
-                        [4.6, -8.4, -90],
+                        [3.35, -8.0, -40],
                         [-6.5, -5.9, 180],
                         [-8.4, -3.5, 90],
                         [-5.5, 4.0, 120],
                         [5.4, 4.2, 50],
-                        [-7.6, 5.6, 180],
-                        [7.6, 5.6, 0],
-                        [-4.1, -8.6, -90],
+                        [-6.95, 5.35, 180],
+                        [6.95, 5.35, 0],
+                        [-3.35, -7.75, 220],
                         [-8.75, -0.85, 180],
                         [-1.5, -2.5, -90],
                         [2.6, 4.3, 180]
@@ -166,14 +158,14 @@
                 },
                 "edge": {
                     "at": [
-                        [-5.75, -11.65, 180],
-                        [5.75, -11.65, 0],
-                        [-6.3, -10.2, 200],
-                        [6.3, -10.2, -20],
-                        [-10.6, 5.75, 180],
-                        [10.6, 5.75, 0],
-                        [-9.1, 6.95, 125],
-                        [9.1, 6.95, 55],
+                        [-4.64, -10.7, 200],
+                        [4.64, -10.7, -20],
+                        [-5.43, -8.7, 200],
+                        [5.43, -8.7, -20],
+                        [-10.87, 5.1, 110],
+                        [10.87, 5.1, 70],
+                        [-8.7, 5.43, 112],
+                        [8.7, 5.43, 68],
                         [9.0, -1.0, 0]
                     ],
                     "across": 0.55,
@@ -346,7 +338,7 @@
         },
         "Main Breaker": {
             "partNumber": "am-0282a",
-            "at": [6.952, 8.275, 0.09],
+            "at": [5.2, 8.1, 0.09],
             "connectors": {
                 "mounts": {
                     "at": [
@@ -354,8 +346,7 @@
                         [0.525, -1.115, 0.4]
                     ]
                 }
-            },
-            "turn": 215
+            }
         },
         "Breaker Screws": {
             "part": "fasteners/screw",
@@ -484,102 +475,6 @@
             "partNumber": "WCP-1538",
             "at": [-5, -3.8, 0.09],
             "fixedTo": ["Belly Pan"]
-        },
-        "Connector Standoffs": {
-            "shape": "shaft",
-            "profile": "round",
-            "across": 0.5,
-            "bore": 0.201,
-            "length": 2.75,
-            "material": "aluminum",
-            "on": "Belly Pan.connector"
-        },
-        "Connector Shelf": {
-            "shape": "plate",
-            "thickness": 0.19,
-            "material": "aluminum",
-            "corner": 0.2,
-            "at": [6.25, 9.2, 2.84],
-            "turn": -55,
-            "outline": [
-                [0, -1.65],
-                [2.1, -1.65],
-                [2.45, -1.0],
-                [2.45, 1.0],
-                [1.2, 1.65],
-                [0.6, 1.65],
-                [0, 1.0]
-            ],
-            "holes": {
-                "standoffs": {
-                    "at": [
-                        [0.4, -1.35],
-                        [1.8, -1.35],
-                        [0.9, 1.35]
-                    ],
-                    "diameter": 0.201
-                },
-                "sb120": {
-                    "at": [
-                        [0.973, 0],
-                        [1.723, 0]
-                    ],
-                    "diameter": 0.201
-                }
-            },
-            "ties": {
-                "positive": {
-                    "at": [[2.18, -0.476, 0]],
-                    "across": 0.45,
-                    "diameter": 0.19
-                },
-                "negative": {
-                    "at": [[2.18, 0.476, 0]],
-                    "across": 0.45,
-                    "diameter": 0.19
-                }
-            }
-        },
-        "Connector Shelf Screws": {
-            "part": "fasteners/screw",
-            "choices": {
-                "vendor": "GENERIC",
-                "size": "NO_10_32",
-                "head": "BUTTON",
-                "finish": "BLACK",
-                "length": "IN_3_5"
-            },
-            "on": "Belly Pan.connector.back"
-        },
-        "Connector Shelf Nuts": {
-            "part": "fasteners/nut",
-            "choices": {
-                "vendor": "GENERIC",
-                "size": "NO_10_32",
-                "type": "NYLOCK"
-            },
-            "on": "Connector Shelf.standoffs"
-        },
-        "SB120 Screws": {
-            "part": "fasteners/screw",
-            "choices": {
-                "vendor": "GENERIC",
-                "size": "NO_10_32",
-                "head": "BUTTON",
-                "finish": "BLACK",
-                "length": "IN_1_25"
-            },
-            "on": "Connector Shelf.sb120",
-            "at": [0, 0, 0.825]
-        },
-        "SB120 Nuts": {
-            "part": "fasteners/nut",
-            "choices": {
-                "vendor": "GENERIC",
-                "size": "NO_10_32",
-                "type": "NYLOCK"
-            },
-            "on": "Connector Shelf.sb120.back"
         }
     },
     "folders": {
@@ -629,44 +524,6 @@
             "wire": "ethernet",
             "from": "SystemCore.ethernet",
             "to": "Robot Radio.ethernet3"
-        },
-        "Breaker Battery Lead": {
-            "wire": "battery",
-            "gauge": 4,
-            "conductor": "positive",
-            "joint": "sb120",
-            "slack": 2.18,
-            "from": "Main Breaker.stud1",
-            "through": ["Connector Shelf.positive"]
-        },
-        "Battery Positive Lead": {
-            "wire": "battery",
-            "gauge": 4,
-            "conductor": "positive",
-            "joint": "sb120",
-            "from": "Battery.positive",
-            "to": "Breaker Battery Lead.joint"
-        },
-        "Battery Negative Lead": {
-            "wire": "battery",
-            "gauge": 4,
-            "conductor": "negative",
-            "joint": "sb120",
-            "beside": true,
-            "from": "Battery.negative",
-            "to": "Battery Positive Lead.joint"
         }
-    },
-    "accept": [
-        {
-            "check": "tool-access",
-            "parts": ["Breaker Nuts#1", "Connector Shelf"],
-            "why": "The breaker is bolted down before the shelf goes over it. Three nuts take the shelf off again"
-        },
-        {
-            "check": "tool-access",
-            "parts": ["Breaker Nuts#2", "Connector Shelf"],
-            "why": "The breaker is bolted down before the shelf goes over it. Three nuts take the shelf off again"
-        }
-    ]
+    }
 }

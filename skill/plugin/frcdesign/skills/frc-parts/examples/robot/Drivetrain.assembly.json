@@ -54,8 +54,8 @@
                 "moduleType": "A",
                 "driveMotor": "KRAKEN_X60",
                 "steerMotor": "KRAKEN_X44",
-                "driveWiring": "POWERPOLE_BOARD",
-                "steerWiring": "POWERPOLE_BOARD",
+                "driveWiring": "RING_TERMINALS",
+                "steerWiring": "RING_TERMINALS",
                 "lPlate": "CORNER_BLOCK",
                 "lPlateSpacing": "2 in",
                 "wheelAngle": "45 deg"
@@ -80,8 +80,8 @@
                 "moduleType": "B",
                 "driveMotor": "KRAKEN_X60",
                 "steerMotor": "KRAKEN_X44",
-                "driveWiring": "POWERPOLE_BOARD",
-                "steerWiring": "POWERPOLE_BOARD",
+                "driveWiring": "RING_TERMINALS",
+                "steerWiring": "RING_TERMINALS",
                 "lPlate": "CORNER_BLOCK",
                 "lPlateSpacing": "2 in",
                 "wheelAngle": "45 deg"
@@ -106,8 +106,8 @@
                 "moduleType": "A",
                 "driveMotor": "KRAKEN_X60",
                 "steerMotor": "KRAKEN_X44",
-                "driveWiring": "POWERPOLE_BOARD",
-                "steerWiring": "POWERPOLE_BOARD",
+                "driveWiring": "RING_TERMINALS",
+                "steerWiring": "RING_TERMINALS",
                 "lPlate": "BELOW_FRAME",
                 "lPlateSpacing": "2 in",
                 "wheelAngle": "45 deg"
@@ -132,8 +132,8 @@
                 "moduleType": "B",
                 "driveMotor": "KRAKEN_X60",
                 "steerMotor": "KRAKEN_X44",
-                "driveWiring": "POWERPOLE_BOARD",
-                "steerWiring": "POWERPOLE_BOARD",
+                "driveWiring": "RING_TERMINALS",
+                "steerWiring": "RING_TERMINALS",
                 "lPlate": "BELOW_FRAME",
                 "lPlateSpacing": "2 in",
                 "wheelAngle": "45 deg"
@@ -303,7 +303,7 @@
                 "Electronics/Belly Pan"
             ],
             "why": "This season's field is flat, and these mount the ordinary way, with screws from above",
-            "state": "6ccd2f45"
+            "state": "5f197baf"
         }
     ]
 }

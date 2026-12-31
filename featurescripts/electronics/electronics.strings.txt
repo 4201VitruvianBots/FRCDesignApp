@@ -35,8 +35,8 @@ Dialog
         | TP-Link TL-SF1005D Network Switch
         | Powerpole 45A Pair
         | Molex SL 2-Pin Locking Housing
-        | 4 AWG 90° Lug, #10 Stud
-        | 4 AWG 90° Lug, 1/4 in. Stud
+        | 4 AWG 90 Degree Lug, #10 Stud
+        | 4 AWG 90 Degree Lug, 1/4 in. Stud
         | Limelight 4 Camera
         | Limelight 3G Camera
         | Limelight 3 Camera
