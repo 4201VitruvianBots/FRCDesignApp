@@ -623,8 +623,10 @@
       "gauge": 14,
       "from": "Arm/Climber/Kraken X44.powerLead",
       "through": [
-        "Arm/Outer Stage/Left Side Plate.wireTop",
-        "Arm/Outer Stage/Pivot Sprocket.wireFront",
+        "Arm/Climber/Rear Bracket.wireTop",
+        "Arm/Climber/Left Side Plate.wireEnd",
+        "Arm/Outer Stage/Left Side Plate.wireClimb",
+        "Arm/Outer Stage/Pivot Sprocket.wireLow",
         "Pivot/Left Rear Tower Tube.wireTie",
         "Drivetrain/Belly Pan.armRise"
       ],
@@ -757,9 +759,10 @@
         "Arm/Energy Chain",
         "Arm/Outer Stage/Energy Chain Guide.wirePassage",
         "Arm/Outer Stage/Left Side Plate.wirePort2",
-        "Arm/Outer Stage/Left Side Plate.wireRear",
-        "Arm/Outer Stage/Left Side Plate.wireOver",
-        "Arm/Outer Stage/Left Side Plate.wireTop"
+        "Arm/Outer Stage/Left Side Plate.wireCan",
+        "Arm/Outer Stage/Left Side Plate.wireClimb",
+        "Arm/Climber/Left Side Plate.wireEnd",
+        "Arm/Climber/Rear Bracket.wireTop"
       ]
     },
     "Climber Extension Can": {
@@ -768,8 +771,9 @@
       "from": "Arm/Climber/Kraken X44.canLead",
       "to": "Arm/Outer Stage/Climber Extension Kraken.can",
       "through": [
-        "Arm/Outer Stage/Left Side Plate.wireTop",
-        "Arm/Outer Stage/Left Side Plate.wireRise",
+        "Arm/Climber/Rear Bracket.wireTop",
+        "Arm/Climber/Left Side Plate.wireEnd",
+        "Arm/Outer Stage/Left Side Plate.wireClimb",
         "Arm/Outer Stage/Left Side Plate.wireEntry"
       ]
     },
@@ -837,6 +841,27 @@
     }
   },
   "accept": [
+    {
+      "check": "wire-route",
+      "parts": [
+        "Climber Power"
+      ],
+      "why": "No energy chain fits between the arm and the pivot chain, so its slack folds forward along the arm's side"
+    },
+    {
+      "check": "wire-route",
+      "parts": [
+        "Climber Can"
+      ],
+      "why": "No energy chain fits between the arm and the pivot chain, so its slack folds forward along the arm's side"
+    },
+    {
+      "check": "wire-route",
+      "parts": [
+        "Climber Extension Can"
+      ],
+      "why": "No energy chain fits between the arm and the pivot chain, so its slack folds forward along the arm's side"
+    },
     {
       "check": "overlap",
       "parts": [
