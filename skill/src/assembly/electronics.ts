@@ -84,6 +84,12 @@ export function checkElectronics(
         parts.map((part) => [part, new Set()])
     );
     const partOf = (reference: string) => reference.replace(/[.#].*$/, "");
+    // A lug only carries a wire to what it's bolted on
+    const reached = (name: string) =>
+        partsNamed(assembly, name).flatMap((part) => {
+            const mount = isLug(part) && boltedTo(part);
+            return mount ? partsNamed(assembly, mount) : [part];
+        });
     // A wire that plugs into another's joint reaches what that one comes from
     const jointFrom = new Map(
         eachFile(assembly).flatMap(({ file: each, folder }) =>
@@ -111,7 +117,7 @@ export function checkElectronics(
             wire.map((name) => folder + name)
         );
         for (const wire of [...named, ...cables]) {
-            const ends = wire.map((name) => partsNamed(assembly, name));
+            const ends = wire.map(reached);
             ends.slice(1).forEach((to, i) => {
                 for (const a of ends[i]) {
                     for (const b of to) {
@@ -293,19 +299,44 @@ function liesFlat({ part, at }: World): boolean {
     return Math.abs([at.x, at.y, at.z][thinnest][2]) > 0.7;
 }
 
-/** Parts where a device's wires have to go, in any pose. */
+function isLug({ model }: Part): boolean {
+    return /^electronics\/lbf\d+$/.test(model.part ?? "");
+}
+
+/** The part a lug is `on`. */
+function boltedTo({ entry }: Part): string | undefined {
+    const { on } = entry.entry as { on?: string | string[] };
+    const mount = Array.isArray(on) ? on[0] : on;
+    return mount && entry.folder + mount.replace(/[.#].*$/, "");
+}
+
+/** Parts where a device's wires have to go, in any pose, unless they're routed. */
 export function checkWireRoom(
     assembly: Assembly,
     start: readonly World[],
     findings: Finding[]
 ): void {
     const inWay = new Map<string, { finding: Finding; ids: Set<string> }>();
+    const mounts = new Map(
+        assembly.parts.filter(isLug).map((lug) => [lug.id, boltedTo(lug)])
+    );
+    const routed = new Set(
+        assembly.parts
+            .filter(isCable)
+            .flatMap(({ cable, entry }) =>
+                [cable.from, cable.to].map(
+                    (end) =>
+                        `${mounts.get(end) ?? end} ${(entry.entry as { wire?: string }).wire}`
+                )
+            )
+    );
     for (const pose of assembly.poses) {
         const worlds = worldsIn(assembly, start, pose);
         for (const { part, at } of worlds) {
             for (const [i, room] of (
                 part.model.electrical?.wireRoom ?? []
             ).entries()) {
+                if (routed.has(`${part.id} ${room.name}`)) continue;
                 const body = placed(boxMesh(room.from, room.to), at);
                 const area = { box: boxOf(body) };
                 const blocking = worlds.filter(

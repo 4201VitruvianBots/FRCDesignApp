@@ -9,8 +9,8 @@ where they stand, each in its own color.
 Files:
 
 - `electronics.fs`: the feature.
-- `limelightElectronics.fs`, `revElectronics.fs`, `powerElectronics.fs`, `signalElectronics.fs`, `sensorElectronics.fs`: a
-  function for each device, building it from its dimensions with `elevatorBlocks/blockShapes.fs`.
+- `limelightElectronics.fs`, `revElectronics.fs`, `powerElectronics.fs`, `signalElectronics.fs`, `connectorElectronics.fs`,
+  `sensorElectronics.fs`: a function for each device, building it from its dimensions with `elevatorBlocks/blockShapes.fs`.
 - `electronicTables.ts`: the devices and their properties. It generates `electronicTables.gen.fs` and FRCDesign's
   manifest (`electronics.gen.json`).
 - `sensorTables.ts`: the sensors' set and manifest (`sensors.gen.json`), from the same tables.
@@ -38,6 +38,10 @@ messages of its own.
 | Robot Signal Light | Robot Signal Light (RSL) | AndyMark | am-3583 | 49 g | Werma's data sheet |
 | SPARK MAX | SPARK MAX Brushless Motor Controller | REV | REV-11-2158 | 113 g | REV's STEP file |
 | Mini Power Module | Mini Power Module (MPM) | REV | REV-11-1956 | 57 g, estimated | REV's STEP file |
+| Powerpole Pair | Powerpole 45A Pair | WCP | WCP-2529 | 6 g, assumed | FRCDesignLib's Kraken X60 powerpole board (WCP-1380) |
+| Molex SL 2-Pin | Molex SL 2-Pin Locking Housing | AndyMark | am-5222 | 1 g, assumed | The same board |
+| 4 AWG 90° Lug, #10 Stud | 4 AWG 90° Lug, #10 Stud | Ferrules Direct | LBF410 | 12 g | [Ferrules Direct's product page](https://www.ferrulesdirect.com/products/lbf410) |
+| 4 AWG 90° Lug, 1/4 in. Stud | 4 AWG 90° Lug, 1/4 in. Stud | Ferrules Direct | LBF414 | 12 g | [Ferrules Direct's product page](https://www.ferrulesdirect.com/products/lbf414-90-degree-long-barrel-compression-lug-4awg-1-4-stud) |
 | CANrange | CANrange Distance Sensor | WCP | WCP-1699 | 17 g, without its enclosure | [CTRE's guide](https://ctre.download/files/user-manual/CANrange%20User's%20Guide.pdf) |
 | LaserCAN | LaserCAN Distance Sensor | Grapple Robotics | lasercan | 1.9 g, estimated | [Grapple's drawing](https://github.com/GrappleRobotics/LaserCAN/blob/master/LaserCAN-Major-Dimensions.pdf) |
 | CAN Lidar Sensor | CAN Lidar Distance Sensor | AndyMark | am-5684 | 9.7 g, estimated | [AndyMark's specifications](https://docs.andymark.com/frc-electronics/can-sensors/can-lidar-am-5684/specifications) |
@@ -63,7 +67,8 @@ A device sits with its mounting face on the XY plane, centered on the origin and
 there. The signal light's is its panel's top face, with its stem through the panel.
 
 Each power terminal has a mate connector named for what goes there, such as `batteryPositive`, pointing the way its wire
-leaves. The manifest names them, says what each device does in a robot, and gives the room its wires need to bend, for
+leaves. The battery's and the main breaker's are where a lug sits, pointing out along its bolt, and a lug's is where its
+wire goes in. The manifest names them, says what each device does in a robot, and gives the room its wires need to bend, for
 FRCDesign's assembly checks.
 
 1. The device's builder makes its pieces, one for each color, with `buildPiece` in millimeters.
@@ -122,6 +127,13 @@ number, so a robot's parts list counts it twice for a pair.
   am-6000_2GB and am-6000_4GB, alike but for their memory, so its part number is what they share.
 - Housings' materials are assumed to be ABS, but for the battery's and the signal light's.
 - The battery's terminals and the recesses they stand in are scaled off MK's drawing, which gives only its size.
+- **The lugs need measuring.** Their drawing isn't to scale and leaves out how far the barrel is from the hole: 14 mm is
+  scaled off the shop's photo. The tongue's 2 mm and the bend's 6 mm are assumed. Their weight is the shop's shipping weight.
+- **The LBF410 doesn't fit the main breaker.** Its hole is 5.6 mm, and Bussmann's sheet gives 1/4"-28 studs, 6.35 mm across.
+  The LBF414 is the same lug for a 1/4 in. stud.
+- The main breaker's nuts are drawn a lug's thickness, 2 mm, up its studs, so a lug fits under them.
+- The Powerpole pair's and the Molex SL's weights are assumed. The Molex SL is a plain block. The Powerpole pair has one
+  part number, its red housing's; the black one is WCP-2530.
 - Only MK's battery is here. FRCDesignLib offers five others, which 14% of its inserts choose.
 - The radio is the first VH-109. V2 (WCP-2212) has another housing, whose dimensions aren't published.
 - **Terminals nobody has labeled:** which of the main breaker's studs is the battery's, the radio's polarity, and which of

@@ -467,14 +467,22 @@ A loop of parts, such as a four bar, needs one more thing: which connectors its 
   each cable from one's `can` to the next's, and end it at the PDH's `can`, where it's terminated.
   Where wires cross from one assembly to another, give each its own half and join them loose, as teams do with a bulkhead:
   one half leaves out `to` and ends in its `joint` (`powerpole`, `molex-sl`, `ethernet` or `sb120`), `slack` (2 in unless
-  given) past its last tie, the way it leaves that tie; the other half's `to` is that wire's `joint`, such as
+  given) past its last tie, the way it leaves that tie. Each side's half of the connector is drawn and in the parts list, but
+  for `ethernet`, which is only a sleeve. So `slack` has to be at least one half's length: 0.8 in for a Powerpole, 0.5 in for
+  a Molex SL and 2.1 in for an SB120. The other half's `to` is that wire's `joint`, such as
   `"Elevator/Left Motor Power.joint"`, with the same `joint`, `wire` and `gauge`. So each side is wired, tied back from the joint,
   and checked on its own, and the robot warns of a joint nothing plugs into. Give a run on the same side of the joint,
-  such as a battery's other lead into its SB120, `"beside": true`. Put the CAN bus for each mechanism on its own SystemCore
+  such as a battery's other lead into its SB120, `"beside": true`: it goes in beside the wire its `to` names, which can be
+  any in the joint. Put the CAN bus for each mechanism on its own SystemCore
   `can` port, so a mechanism's chain starts at its joint.
+  4 AWG leads end in 90° lugs: put an `electronics/lbf410` (for a #10 stud, the battery's) or `electronics/lbf414` (for a
+  1/4 in stud, the main breaker's) `on` each terminal, such as `"on": "Battery.positive"`, turned so its wire leaves where
+  there's room, and take the wire from or to its `wire`, such as `"from": "Battery Lug.wire"`.
+- Leave the main breaker where someone can reach it quickly and safely, with nothing over its button: it's how a robot is
+  shut off in a hurry, and inspectors check.
 - The battery isn't in the robot's weight, as FIRST weighs a robot without it, and comes out to get a tool to what's behind it.
 - The library's electronics know what they do, where their power terminals are (connectors such as `batteryPositive`, which
-  `show` lists), and the room their wires need. For one it doesn't have, use a `box` of the right size with `buy`, and
+  `show` lists), and the room their wires need, which is only checked until those wires are in `cables`. For one it doesn't have, use a `box` of the right size with `buy`, and
   `"electrical"`: `battery`, `main-breaker`, `power-distribution`, `robot-controller`, `radio`, `signal-light`,
   `motor-controller`, `imu` or `sensor`.
 - `"measures": { "part": "Arm Pivot", "turns": 1 }` on an absolute encoder names the part or assembly whose `turn` it measures, and how many

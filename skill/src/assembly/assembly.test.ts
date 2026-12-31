@@ -5392,8 +5392,15 @@ describe("a routed wire", () => {
                 .map(({ check, message }) => `${check} ${message}`);
         const mated = joined({});
         const [wire, rest] = mated.parts.filter(isCable);
-        expect(wire.cable.line.at(-1)![0] / 25.4).toBeCloseTo(9, 1);
-        expect(rest.cable.line.at(-1)![0] / 25.4).toBeCloseTo(9, 1);
+        // Into the back of each half, which meet 3 in past the tie
+        expect(wire.cable.line.at(-1)![0]).toBeCloseTo(9 * 25.4 - 20.6, 1);
+        expect(rest.cable.line.at(-1)![0]).toBeCloseTo(9 * 25.4 + 20.6, 1);
+        expect(mated.parts.map(({ id }) => id)).toEqual(
+            expect.arrayContaining([
+                "Wire Anderson Powerpole",
+                "Rest Anderson Powerpole"
+            ])
+        );
         expect(wire.cable.places).toEqual([
             "Start",
             "Pan",
@@ -5407,6 +5414,78 @@ describe("a routed wire", () => {
             "wire-route Nothing plugs into Wire's Anderson Powerpole."
         );
         expect(findings(joined(undefined as never))).toEqual([]);
+    });
+
+    it("joins both of a battery's leads in one SB120", () => {
+        const lead = (from: string, conductor: string, rest: object) => ({
+            wire: "battery",
+            gauge: 4,
+            conductor,
+            joint: "sb120",
+            from: `${from}.w`,
+            ...rest
+        });
+        const assembly = load(
+            {
+                Start: end(0.5, 1),
+                Beside: { ...end(0.5, 1), at: [0.5, 1, 0.09] },
+                End: end(18.5, -1),
+                Far: { ...end(18.5, -1), at: [18.5, 1, 0.09] },
+                Pan: {
+                    ...pan({ at: [[6, 3, 0]], across: 0.5 }),
+                    fixedTo: ["Start", "End"]
+                }
+            },
+            {
+                cables: {
+                    Wire: lead("Start", "positive", {
+                        through: ["Pan.t"],
+                        slack: 3
+                    }),
+                    Return: lead("Beside", "negative", {
+                        to: "Wire.joint",
+                        beside: true
+                    }),
+                    Rest: lead("End", "positive", { to: "Wire.joint" }),
+                    // Named from a wire that plugs in itself
+                    Back: lead("Far", "negative", {
+                        to: "Rest.joint",
+                        beside: true
+                    })
+                }
+            }
+        );
+        const ends = new Map(
+            assembly.parts
+                .filter(isCable)
+                .map(({ id, cable }) => [id, cable.line.at(-1)!])
+        );
+        const joint = 9 * 25.4;
+        for (const [id, side] of [
+            ["Wire", -1],
+            ["Return", -1],
+            ["Rest", 1],
+            ["Back", 1]
+        ] as const) {
+            expect(ends.get(id)![0], id).toBeCloseTo(joint + side * 52.4, 1);
+        }
+        // Each pole's two wires in line, the poles apart
+        expect(ends.get("Rest")![1]).toBeCloseTo(ends.get("Wire")![1], 1);
+        expect(ends.get("Back")![1]).toBeCloseTo(ends.get("Return")![1], 1);
+        expect(
+            Math.abs(ends.get("Wire")![1] - ends.get("Return")![1])
+        ).toBeCloseTo(24.2, 1);
+        const halves = assembly.parts
+            .map(({ id }) => id)
+            .filter((id) => id.endsWith("SB120"));
+        expect(halves).toEqual(["Wire SB120", "Rest SB120"]);
+        expect(
+            allOf(assembly).filter(
+                ({ check, parts }) =>
+                    check === "loose-part" &&
+                    parts.some((part) => halves.includes(part))
+            )
+        ).toEqual([]);
     });
 
     it("is tied to a tube's face", () => {

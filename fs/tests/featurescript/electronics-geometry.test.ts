@@ -161,7 +161,13 @@ const MEASURED: Record<string, Measured> = {
         high: [22.48, 24.6, 12.95],
         diameter: 3.264,
         holes: [[-14.478, 14.478], [14.478, -14.478]]
-    }
+    },
+    // The Kraken X60's powerpole board in FRCDesignLib, their tongues past where they meet
+    powerpolePair: { low: [-7.96, -3.95, -3.9], high: [7.96, 3.95, 20.6] },
+    molexSl: { low: [-3.7, -2.65, 0], high: [3.7, 2.65, 11.7] },
+    // Ferrules Direct's pages, its barrel 14 mm from its hole
+    lbf410: { low: [-6.4, -6.85, 0], high: [18.55, 6.85, 28.9] },
+    lbf414: { low: [-8.4, -6.85, 0], high: [18.55, 6.85, 28.9] }
 };
 
 it("measures every device", () => {

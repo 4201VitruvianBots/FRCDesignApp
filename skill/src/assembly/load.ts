@@ -228,6 +228,7 @@ const MATERIALS: Record<string, { density: number; color: Color }> = {
     foam: { density: 45, color: [0.7, 0.14, 0.17, 1] },
     pvc: { density: 1400, color: [0.96, 0.96, 0.94, 1] }
 };
+type StepEntry = Extract<PartEntry, { step: string }>;
 const UNKNOWN_COLOR: Color = [0.69, 0.72, 0.78, 1];
 const LB = 453.59237;
 
@@ -335,21 +336,36 @@ export class Loader {
         places.push(...cables.map(() => CABLE_PLACE));
         for (const { cable, entry } of cables) {
             if (!cable.housing) continue;
-            const { id, part, at } = cable.housing;
-            const model = this.model(id, { part }, "mm", entry.folder);
+            const { id, part, at, on } = cable.housing;
+            const made: Exclude<PartEntry, { assembly: string }> =
+                typeof part === "string"
+                    ? { part }
+                    : {
+                          step: `${part.model}.step`,
+                          buy: part.buy,
+                          massLb: part.massLb,
+                          color: part.color,
+                          fixedTo: [on]
+                      };
+            const model =
+                typeof part === "string"
+                    ? this.model(id, made, "mm", entry.folder)
+                    : this.exported(id, made as StepEntry, part.model);
             parts.push({
                 id,
                 entry: {
                     id,
                     folder: entry.folder,
-                    entry: { part },
+                    entry: made,
                     units: "mm",
                     model,
                     connectors: model.connectors
                 },
                 model
             });
-            places.push({ at });
+            places.push({
+                at: typeof part === "string" ? at : within(at, part.at)
+            });
         }
         checkRanges(file, motion);
         const framesAt = (position: Position) =>
@@ -675,14 +691,22 @@ export class Loader {
         });
     }
 
+    /** One of the library's models exported from FRCDesignLib, in millimeters. */
+    private exported(id: string, entry: StepEntry, name: string): Model {
+        const text = this.library.models?.[name];
+        if (!text) throw new PartsError(`${id}: the library has no ${name}`);
+        const model = this.step(id, entry, "mm", "", text);
+        const own = entry.massLb! * LB;
+        return { ...model, ...entry.buy, massGrams: own };
+    }
+
     private step(
         id: string,
-        entry: Extract<PartEntry, { step: string }>,
+        entry: StepEntry,
         units: Units,
-        folder: string
+        folder: string,
+        text = readText(resolve(folder, entry.step))
     ): Model {
-        const path = resolve(folder, entry.step);
-        const text = readText(path);
         const key = JSON.stringify([text, units, { ...entry, ...NOWHERE }]);
         return this.kept(key, () => {
             const solids = new Solids();

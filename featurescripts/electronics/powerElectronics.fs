@@ -44,7 +44,8 @@ export const buildMainBreaker = function(context is Context, id is Id)
                 ]], millimeter);
         buildPiece(context, id + "studs", MEDIUM_GRAY, [[
                     prism(Z_DIRECTION, 9, 11.2, mapArray(studs, at => rectangle([at[0] - 8, at[1] - 7.8], [at[0] + 8, at[1] + 7.8]))),
-                    prism(Z_DIRECTION, 10, 16.5, mapArray(studs, at => circle(at, 11.5))),
+                    // Their nuts, up by a lug's thickness
+                    prism(Z_DIRECTION, 13.2, 18.7, mapArray(studs, at => circle(at, 11.5))),
                     // M6
                     prism(Z_DIRECTION, 10, 21.2, mapArray(studs, at => circle(at, 6)))
                 ]], millimeter);

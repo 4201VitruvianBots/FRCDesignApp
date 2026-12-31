@@ -65,9 +65,9 @@ export interface CablePlace {
     tight: { place: string; diameter: number }[];
     /** The zip ties it's first in that hold more than fit between their holes, in millimeters. */
     crowded: { place: string; width: number; across: number }[];
+    /** Its half of its joint's connector, in the robot's axes. */
+    housing?: { id: string; part: Housing; at: Frame; on: string };
     /** Its joint: whether another wire plugs into it, or it into another's, and whether the two halves match. */
-    /** Its half of its joint's connector, a library part, in the robot's axes. */
-    housing?: { id: string; part: string; at: Frame };
     plug?: {
         kind: JointKind;
         isPlugged: boolean;
@@ -78,6 +78,22 @@ export interface CablePlace {
 
 type JointKind = "powerpole" | "molex-sl" | "ethernet" | "sb120";
 
+/** A library part, or a model exported from FRCDesignLib, given where its own axes sit in the half's. */
+export type Housing =
+    | string
+    | {
+          model: string;
+          at: Frame;
+          buy: {
+              name: string;
+              vendor: string;
+              partNumber: string;
+              url: string;
+          };
+          massLb: number;
+          color: string;
+      };
+
 /**
  * Each joint's connector: its name, and the library part each side's half is, drawn from where they meet to `half`
  * millimeters back, where its wires go in, resting `lift` above what its wire is tied to. Single wires go in
@@ -87,7 +103,7 @@ const JOINTS: Record<
     JointKind,
     {
         name: string;
-        part?: string;
+        part?: Housing;
         half: number;
         lift: number;
         spacing: number;
@@ -99,13 +115,13 @@ const JOINTS: Record<
         part: "electronics/powerpolePair",
         half: 20.6,
         lift: 3.95,
-        spacing: 7.9
+        spacing: 7.92
     },
     "molex-sl": {
         name: "Molex SL connector",
         part: "electronics/molexSl",
-        half: 12,
-        lift: 3.3,
+        half: 11.7,
+        lift: 2.65,
         spacing: 2.54
     },
     ethernet: {
@@ -115,12 +131,25 @@ const JOINTS: Record<
         spacing: 0,
         color: [0.85, 0.85, 0.85, 1]
     },
+    // FRCDesignLib's Battery Connector, in Control System
     sb120: {
         name: "SB120",
-        part: "electronics/sb120",
-        half: 52.3,
-        lift: 10.3,
-        spacing: 19.1
+        part: {
+            model: "sb120",
+            at: frame([0, -10.31, 24.71], [0, 1, 0], [-1, 0, 0]),
+            buy: {
+                name: "SB120 Connector",
+                vendor: "AndyMark",
+                partNumber: "am-3858",
+                url: "https://andymark.com/products/sb120-anderson-powerpole-4-gauge-connector-with-contacts"
+            },
+            // AndyMark's, with its contacts
+            massLb: 0.2,
+            color: "#c8102e"
+        },
+        half: 52.4,
+        lift: 10.31,
+        spacing: 24.2
     }
 };
 
@@ -526,6 +555,11 @@ export function cableParts(
                               own.at.origin,
                               scale(own.at.z, isNear ? -1 : 1),
                               own.at.x
+                          ),
+                          // What holds its wire last
+                          on: (cable.through?.at(-1) ?? cable.from).replace(
+                              /[.#].*$/,
+                              ""
                           )
                       }
                     : undefined;

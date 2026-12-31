@@ -135,6 +135,8 @@ viewer. `skill/src/assembly/` holds the file format and checks,
 - **Wires join between assemblies at loose joints**, named by the wire that
   ends in one, so each side is wired and checked alone, the way a team builds a
   mechanism before it goes on the robot. A joint isn't a part, and nothing
-  holds it but its wires' ties.
+  holds it but its wires' ties. Its connector is: a half on each side, built in
+  FeatureScript, or a STEP model exported from FRCDesignLib and kept in
+  `skill/models/` where FeatureScript doesn't build it.
 - **Poses are checked where they end**, not on the way, which would take many
   times as long.

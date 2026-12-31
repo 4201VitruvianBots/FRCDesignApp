@@ -793,9 +793,13 @@ function checkGroups(
 /** That everything on a robot is in one of its mechanisms. */
 function checkMechanisms({ file, parts }: Assembly, findings: Finding[]): void {
     if (file.kind !== "robot") return;
+    const connectors = new Set(
+        parts.filter(isCable).map(({ cable }) => cable.housing?.id)
+    );
     const own = parts.filter(
         (part) =>
             !part.entry.folder &&
+            !connectors.has(part.id) &&
             !isMockup(part) &&
             !isLaterLink(part) &&
             !isCable(part)

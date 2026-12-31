@@ -137,23 +137,6 @@
         }
       ]
     },
-    "sb120": {
-      "name": "SB120 Connector",
-      "feature": "libraryElectronicDevice",
-      "mateConnector": "mateConnector",
-      "location": null,
-      "records": [
-        {
-          "values": {},
-          "name": "SB120 Connector",
-          "vendor": "AndyMark",
-          "partNumber": "am-3858",
-          "material": "Polycarbonate",
-          "mass": 0.09071847400000001,
-          "url": "https://andymark.com/products/sb120-anderson-powerpole-4-gauge-connector-with-contacts"
-        }
-      ]
-    },
     "powerpolePair": {
       "name": "Powerpole Pair",
       "feature": "libraryElectronicDevice",
@@ -187,6 +170,40 @@
           "url": "https://andymark.com/products/locking-2-pin-connector-kits"
         }
       ]
+    },
+    "lbf410": {
+      "name": "4 AWG 90\u00b0 Lug, #10 Stud",
+      "feature": "libraryElectronicDevice",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "4 AWG 90\u00b0 Lug, #10 Stud",
+          "vendor": "Ferrules Direct",
+          "partNumber": "LBF410",
+          "material": "Tin-plated copper",
+          "mass": 0.012,
+          "url": "https://www.ferrulesdirect.com/products/lbf410"
+        }
+      ]
+    },
+    "lbf414": {
+      "name": "4 AWG 90\u00b0 Lug, 1/4 in. Stud",
+      "feature": "libraryElectronicDevice",
+      "mateConnector": "mateConnector",
+      "location": null,
+      "records": [
+        {
+          "values": {},
+          "name": "4 AWG 90\u00b0 Lug, 1/4 in. Stud",
+          "vendor": "Ferrules Direct",
+          "partNumber": "LBF414",
+          "material": "Tin-plated copper",
+          "mass": 0.012,
+          "url": "https://www.ferrulesdirect.com/products/lbf414-90-degree-long-barrel-compression-lug-4awg-1-4-stud"
+        }
+      ]
     }
   },
   "vendors": [
@@ -217,6 +234,10 @@
     {
       "id": "PWF",
       "name": "Playing With Fusion"
+    },
+    {
+      "id": "FERRULES_DIRECT",
+      "name": "Ferrules Direct"
     }
   ],
   "electronics": [
@@ -649,25 +670,6 @@
       "beam": null
     },
     {
-      "device": "SB120",
-      "studio": "sb120",
-      "vendor": "ANDYMARK",
-      "partNumber": "am-3858",
-      "role": null,
-      "terminals": [
-        {
-          "id": "contact1",
-          "name": "A contact"
-        },
-        {
-          "id": "contact2",
-          "name": "A contact"
-        }
-      ],
-      "wireRoom": null,
-      "beam": null
-    },
-    {
       "device": "POWERPOLE_PAIR",
       "studio": "powerpolePair",
       "vendor": "WCP",
@@ -696,6 +698,36 @@
         {
           "id": "wires",
           "name": "CAN high and low"
+        }
+      ],
+      "wireRoom": null,
+      "beam": null
+    },
+    {
+      "device": "LUG_4_AWG_NO_10",
+      "studio": "lbf410",
+      "vendor": "FERRULES_DIRECT",
+      "partNumber": "LBF410",
+      "role": null,
+      "terminals": [
+        {
+          "id": "wire",
+          "name": "The wire, in its barrel"
+        }
+      ],
+      "wireRoom": null,
+      "beam": null
+    },
+    {
+      "device": "LUG_4_AWG_1_4",
+      "studio": "lbf414",
+      "vendor": "FERRULES_DIRECT",
+      "partNumber": "LBF414",
+      "role": null,
+      "terminals": [
+        {
+          "id": "wire",
+          "name": "The wire, in its barrel"
         }
       ],
       "wireRoom": null,

@@ -15,10 +15,10 @@ import { vendorEnum, type VendorId } from "../../fs/src/cli/vendors.ts";
 import { KeyMap } from "../../fs/src/util/pyformat.ts";
 import { jsonDumps } from "../../fs/src/util/text.ts";
 
-export const ElectronicVendor = vendorEnum("ElectronicVendor", ["REV", "ANDYMARK", "WCP", "MK", "ADAFRUIT", "GRAPPLE", "PWF"]);
+export const ElectronicVendor = vendorEnum("ElectronicVendor", ["REV", "ANDYMARK", "WCP", "MK", "ADAFRUIT", "GRAPPLE", "PWF", "FERRULES_DIRECT"]);
 
 /** Each material, as robotProperties.fs names it, and as Onshape shows it. */
-const MATERIALS = { ABS: "ABS", POLYCARBONATE: "Polycarbonate", NYLON: "Nylon 6/6", CIRCUIT_BOARD: "FR-4" };
+const MATERIALS = { ABS: "ABS", POLYCARBONATE: "Polycarbonate", NYLON: "Nylon 6/6", CIRCUIT_BOARD: "FR-4", TINNED_COPPER: "Tin-plated copper" };
 
 export interface Device {
     /** Its option of the feature's Device. */
@@ -35,7 +35,7 @@ export interface Device {
     /** What its housing is made of. */
     material: keyof typeof MATERIALS;
     /** Its housing's color, as robotProperties.fs names it. */
-    color: "BLACK" | "LIGHT_GRAY" | "WHITE";
+    color: "BLACK" | "LIGHT_GRAY" | "WHITE" | "MEDIUM_GRAY";
     /** In kilograms. */
     mass: number;
     /** What it does in a robot, for FRCDesign's assembly checks. */
@@ -91,6 +91,28 @@ const HEAVY_BEND = 50.8;
 const BEND = 38.1;
 
 const POUND = 0.45359237;
+
+/** Ferrules Direct's 90 degree lugs for 4 AWG, by the stud they fit. */
+function lug(id: string, stud: string, partNumber: string, slug: string, builder: string): Device {
+    return {
+        id,
+        studio: partNumber.toLowerCase(),
+        tab: `4 AWG 90° Lug, ${stud} Stud`,
+        name: `4 AWG 90° Lug, ${stud} Stud`,
+        vendor: "FERRULES_DIRECT",
+        partNumber,
+        url: `https://www.ferrulesdirect.com/products/${slug}`,
+        builder,
+        material: "TINNED_COPPER",
+        color: "MEDIUM_GRAY",
+        // The shop's shipping weight
+        mass: 0.012,
+        terminals: [{ id: "wire", name: "The wire, in its barrel", at: [LUG_BARREL, 0, 28.9], out: [0, 0, 1] }]
+    };
+}
+
+/** From a lug's hole to its barrel's middle, in millimeters. TODO: scaled off the shop's photo: measure one. */
+const LUG_BARREL = 14;
 
 /** Adafruit's IR break beam, by its lights' diameter: a studio for each half, since each is placed by itself. */
 function breakBeam(light: 3 | 5, partNumber: string, rangeMm: number, tip: number): Device[] {
@@ -212,8 +234,8 @@ export const CONTROL_DEVICES: Device[] = [
         role: "battery",
         // MK's drawing labels them
         terminals: [
-            { id: "positive", name: "+, to the main breaker", at: [70, -24.6, 163.3], out: [0, 0, 1] },
-            { id: "negative", name: "-, to the power distribution's -", at: [-70, -24.6, 163.3], out: [0, 0, 1] }
+            { id: "positive", name: "+, to the main breaker", at: [69, -24.6, 158.3], out: [-1, 0, 0] },
+            { id: "negative", name: "-, to the power distribution's -", at: [-69, -24.6, 158.3], out: [1, 0, 0] }
         ],
         wireRoom: [{ name: "battery", from: [-90, -38, 168], to: [90, -10, 168 + HEAVY_BEND] }]
     },
@@ -234,8 +256,8 @@ export const CONTROL_DEVICES: Device[] = [
         role: "main-breaker",
         // TODO: which is the battery's: the sheet doesn't say, but the breaker's own label does
         terminals: [
-            { id: "stud1", name: "Stud, battery or load as the breaker is labeled", at: [13.34, 28.32, 21.2], out: [0, 1, 0] },
-            { id: "stud2", name: "Stud, battery or load as the breaker is labeled", at: [-13.34, -28.32, 21.2], out: [0, -1, 0] }
+            { id: "stud1", name: "Stud, battery or load as the breaker is labeled", at: [13.34, 28.32, 11.2], out: [0, 0, 1] },
+            { id: "stud2", name: "Stud, battery or load as the breaker is labeled", at: [-13.34, -28.32, 11.2], out: [0, 0, 1] }
         ],
         wireRoom: [
             { name: "battery", from: [3, 37, 11], to: [24, 37 + HEAVY_BEND, 24] },
@@ -336,26 +358,6 @@ export const CONTROL_DEVICES: Device[] = [
         wireRoom: [{ name: "input", from: [-9, -43 - BEND, 6], to: [9, -43, 26] }]
     },
     {
-        id: "SB120",
-        studio: "sb120",
-        tab: "SB120 Connector",
-        name: "SB120 Connector",
-        vendor: "ANDYMARK",
-        partNumber: "am-3858",
-        url: "https://andymark.com/products/sb120-anderson-powerpole-4-gauge-connector-with-contacts",
-        builder: "buildSb120",
-        // TODO: assumed
-        material: "POLYCARBONATE",
-        color: "BLACK",
-        // AndyMark's product page, with its contacts
-        mass: 0.2 * POUND,
-        // Its data sheet
-        terminals: [
-            { id: "contact1", name: "A contact", at: [9.55, 0, 52.3], out: [0, 0, 1] },
-            { id: "contact2", name: "A contact", at: [-9.55, 0, 52.3], out: [0, 0, 1] }
-        ]
-    },
-    {
         id: "POWERPOLE_PAIR",
         studio: "powerpolePair",
         tab: "Powerpole Pair",
@@ -370,8 +372,8 @@ export const CONTROL_DEVICES: Device[] = [
         // TODO: assumed, with their contacts
         mass: 0.006,
         terminals: [
-            { id: "red", name: "+", at: [3.95, 0, 20.6], out: [0, 0, 1] },
-            { id: "black", name: "-", at: [-3.95, 0, 20.6], out: [0, 0, 1] }
+            { id: "red", name: "+", at: [3.96, 0, 20.6], out: [0, 0, 1] },
+            { id: "black", name: "-", at: [-3.96, 0, 20.6], out: [0, 0, 1] }
         ]
     },
     {
@@ -387,8 +389,10 @@ export const CONTROL_DEVICES: Device[] = [
         color: "BLACK",
         // TODO: assumed, with its terminals
         mass: 0.001,
-        terminals: [{ id: "wires", name: "CAN high and low", at: [0, 0, 12], out: [0, 0, 1] }]
-    }
+        terminals: [{ id: "wires", name: "CAN high and low", at: [0, 0, 11.7], out: [0, 0, 1] }]
+    },
+    lug("LUG_4_AWG_NO_10", "#10", "LBF410", "lbf410", "buildLug10"),
+    lug("LUG_4_AWG_1_4", "1/4 in.", "LBF414", "lbf414-90-degree-long-barrel-compression-lug-4awg-1-4-stud", "buildLug14")
 ];
 
 export const SENSORS: Device[] = [
@@ -688,7 +692,7 @@ export const CONTENTS = [
     new Import("core/robotProperties.fs"),
     new Import("core/tappedHole.fs"),
     ElectronicDevice,
-    new Code('const CIRCUIT_BOARD = material("FR-4", 1.85 * gram / centimeter ^ 3);'),
+    new Code('const CIRCUIT_BOARD = material("FR-4", 1.85 * gram / centimeter ^ 3);\n' + 'const TINNED_COPPER = material("Tin-plated copper", 8.9 * gram / centimeter ^ 3);'),
     new Code(
         "/** What builds each device, and its properties. */\n" +
             `export const ELECTRONIC_DEVICES = ${nested(
