@@ -11,6 +11,7 @@ import {
     cross,
     dot,
     type Frame,
+    frame,
     norm,
     scale,
     sub,
@@ -64,7 +65,47 @@ export interface CablePlace {
     tight: { place: string; diameter: number }[];
     /** The zip ties it's first in that hold more than fit between their holes, in millimeters. */
     crowded: { place: string; width: number; across: number }[];
+    /** Its joint: whether another wire plugs into it, or it into another's, and whether the two halves match. */
+    plug?: {
+        kind: JointKind;
+        isPlugged: boolean;
+        mate?: string;
+        isMatched: boolean;
+    };
 }
+
+type JointKind = "powerpole" | "molex-sl" | "ethernet" | "sb120";
+
+/** Each joint's mated connector, drawn on the end of the wire that owns it: its name, and its size and color, in millimeters. */
+const JOINTS: Record<
+    JointKind,
+    { name: string; radius: number; length: number; color: Color }
+> = {
+    powerpole: {
+        name: "Anderson Powerpole",
+        radius: 4.5,
+        length: 50,
+        color: [0.75, 0.1, 0.1, 1]
+    },
+    "molex-sl": {
+        name: "Molex SL connector",
+        radius: 4,
+        length: 30,
+        color: [0.1, 0.1, 0.1, 1]
+    },
+    ethernet: {
+        name: "Ethernet coupler",
+        radius: 9,
+        length: 45,
+        color: [0.85, 0.85, 0.85, 1]
+    },
+    sb120: {
+        name: "SB120",
+        radius: 15,
+        length: 110,
+        color: [0.45, 0.45, 0.48, 1]
+    }
+};
 
 export function isCable(part: Part): part is CablePart {
     return "cable" in part;
@@ -131,13 +172,25 @@ export function cableParts(
                     `${id} goes to ${reference}, which is ${held.length} places. Name one, like ${reference}#1`
                 );
             };
-            const ends = [cable.from, ...(cable.through ?? []), cable.to].map(
-                one
-            );
+            const plugsInto =
+                cable.to?.endsWith(".joint") &&
+                folder + cable.to.slice(0, -".joint".length);
+            const ends = [
+                cable.from,
+                ...(cable.through ?? []),
+                ...(cable.to && !plugsInto ? [cable.to] : [])
+            ].map(one);
             const [from, ...ties] = ends.map(
                 (held) => framesOf(held, start)[0]
             );
-            const to = ties.pop()!;
+            if (!cable.to) {
+                if (!cable.joint) {
+                    throw new PartsError(
+                        `${id} needs a to, or a joint to end in`
+                    );
+                }
+            }
+            const own = cable.to && !plugsInto ? ties.pop()! : undefined;
             const pair = operations.wire(cable.wire, cable.gauge);
             const wire = cable.conductor
                 ? {
@@ -160,51 +213,130 @@ export function cableParts(
                 ends,
                 from,
                 ties,
-                to,
+                own,
+                plugsInto: plugsInto || undefined,
                 wire,
                 through,
                 holes
             };
         })
     );
+    // A joint is `slack` past the last tie, the way the wire leaves it: its Z, out of the joint, that way
+    const jointOf = ({
+        cable,
+        file,
+        from,
+        ties,
+        holes,
+        wire
+    }: (typeof laid)[number]) => {
+        const last = ties.at(-1);
+        if (!last) {
+            const slack = (cable.slack ?? 2) * MM_IN[file.units];
+            return frame(add(from.origin, scale(from.z, slack)), from.z);
+        }
+        const isHole = Boolean(holes.at(-1));
+        const before = ties.at(-2) ?? from;
+        const run = isHole ? last.z : last.x;
+        const way = scale(
+            run,
+            Math.sign(dot(run, sub(last.origin, before.origin))) || 1
+        );
+        const at = isHole
+            ? last.origin
+            : add(last.origin, scale(last.z, wire.conductor / 2 + LIFT));
+        const slack = (cable.slack ?? 2) * MM_IN[file.units];
+        return frame(add(at, scale(way, slack)), way);
+    };
+    const joints = new Map(
+        laid
+            .filter(({ cable }) => !cable.to)
+            .map((each) => [each.id, jointOf(each)])
+    );
+    const plugged = new Set(
+        laid
+            .filter(({ cable }) => !cable.beside)
+            .map(({ plugsInto }) => plugsInto)
+    );
+    const resolved = laid.map((each) => {
+        const { id, cable, own, plugsInto } = each;
+        const joint = joints.get(id);
+        let to: Frame;
+        if (own) to = own;
+        else if (plugsInto) {
+            const into = joints.get(plugsInto);
+            if (!into) {
+                throw new PartsError(
+                    `${id} plugs into ${cable.to}, but ${plugsInto} is no wire that ends in a joint`
+                );
+            }
+            to = cable.beside ? frame(into.origin, scale(into.z, -1)) : into;
+        } else to = frame(joint!.origin, scale(joint!.z, -1));
+        const mate =
+            plugsInto && laid.find(({ id: other }) => other === plugsInto);
+        const isMatched =
+            !mate ||
+            (mate.cable.joint === cable.joint &&
+                mate.cable.wire === cable.wire &&
+                mate.wire.gauge === each.wire.gauge);
+        // Its end rests where the joint does, on what the other half is tied to last
+        const restsOn = mate ? mate.through.slice(-1) : [];
+        return {
+            ...each,
+            to,
+            restsOn,
+            plug: cable.joint && {
+                kind: cable.joint,
+                isPlugged: cable.beside
+                    ? plugged.has(plugsInto)
+                    : Boolean(plugsInto) || plugged.has(id),
+                mate: plugsInto,
+                isMatched
+            }
+        };
+    });
 
     const keyOf = (tie: Frame) =>
         tie.origin.map((each) => each.toFixed(1)).join();
-    const keys = laid.map(({ ties }) => ties.map(keyOf));
-    const trunk = trunksOf(laid, keys);
+    const keys = resolved.map(({ ties }) => ties.map(keyOf));
+    const trunk = trunksOf(resolved, keys);
 
     // Wires through one zip tie or hole lie side by side in it, each on the side it comes from and goes to
     const bundles = new Map<string, { at: number; tie: number }[]>();
-    laid.forEach(({ ties }, at) =>
+    resolved.forEach(({ ties }, at) =>
         ties.forEach((_, i) => {
             const key = keys[at][i];
             if (trunk.nodes.has(key)) return;
             bundles.set(key, [...(bundles.get(key) ?? []), { at, tie: i }]);
         })
     );
-    const offsets = laid.map(({ ties }) => ties.map(() => 0));
-    const bands = laid.map(() => [] as Band[]);
-    const crowded = laid.map(
+    const offsets = resolved.map(({ ties }) => ties.map(() => 0));
+    const bands = resolved.map(() => [] as Band[]);
+    const crowded = resolved.map(
         () => [] as { place: string; width: number; across: number }[]
     );
-    const tight = laid.map(() => [] as { place: string; diameter: number }[]);
+    const tight = resolved.map(
+        () => [] as { place: string; diameter: number }[]
+    );
     for (const members of bundles.values()) {
         const [{ at: owner, tie: i }] = members;
-        const first = laid[owner];
+        const first = resolved[owner];
         const tie = first.ties[i];
         const hole = first.holes[i];
         const side = canonical(hole ? tie.x : cross(tie.z, tie.x));
         const along = ({ at, tie: k }: { at: number; tie: number }) => {
-            const points = [laid[at].from, ...laid[at].ties, laid[at].to].map(
-                ({ origin }) => dot(sub(origin, tie.origin), side)
-            );
+            const points = [
+                resolved[at].from,
+                ...resolved[at].ties,
+                resolved[at].to
+            ].map(({ origin }) => dot(sub(origin, tie.origin), side));
             const ends = points[0] + points[points.length - 1];
             return points[k] + points[k + 2] + ends / 100;
         };
         const sorted = [...members].sort(
             (a, b) => along(a) - along(b) || a.at - b.at
         );
-        const widths = sorted.map(({ at }) => widthOf(laid[at].wire));
+        const widths = sorted.map(({ at }) => widthOf(resolved[at].wire));
         const width =
             widths.reduce((a, b) => a + b, 0) +
             BUNDLE_GAP * (widths.length - 1);
@@ -231,7 +363,7 @@ export function cableParts(
             continue;
         }
         const height = Math.max(
-            ...sorted.map(({ at }) => laid[at].wire.conductor)
+            ...sorted.map(({ at }) => resolved[at].wire.conductor)
         );
         bands[owner].push({ tie, width, height });
         const across = acrossOf(first.through[i]);
@@ -240,9 +372,26 @@ export function cableParts(
         }
     }
 
+    // A joint sits beside the others from its tie, as its wire does in it
+    const shifts = new Map(
+        resolved.flatMap(({ id, cable, ties, holes }, at) => {
+            const i = ties.length - 1;
+            if (cable.to || i < 0) return [];
+            const tie = ties[i];
+            const side = holes[i] ? tie.x : cross(tie.z, tie.x);
+            return [[id, scale(side, offsets[at][i])] as const];
+        })
+    );
+    resolved.forEach((each) => {
+        const shift = shifts.get(
+            each.cable.to ? (each.plugsInto ?? "") : each.id
+        );
+        if (shift) each.to = { ...each.to, origin: add(each.to.origin, shift) };
+    });
+
     for (const node of trunk.nodes.values()) {
         const [owner, i] = node.first;
-        const first = laid[owner];
+        const first = resolved[owner];
         const place = labelOf(first.through[i].replace(/[.#].*$/, ""));
         if (node.isHole) {
             const hole = first.holes[i]!;
@@ -268,9 +417,22 @@ export function cableParts(
         }
     }
 
-    return laid.map(
+    return resolved.map(
         (
-            { id, file, folder, cable, ends, from, ties, to, wire, holes },
+            {
+                id,
+                file,
+                folder,
+                cable,
+                ends,
+                from,
+                ties,
+                to,
+                wire,
+                holes,
+                plug,
+                restsOn
+            },
             at
         ): CablePart => {
             const mounts = ties.map((tie, i) =>
@@ -302,7 +464,7 @@ export function cableParts(
                 mounts,
                 { at: to.origin, along: scale(to.z, -1) }
             );
-            const key = `cable ${cable.wire} ${cable.gauge} ${hashOf(
+            const key = `cable ${cable.wire} ${cable.gauge} ${cable.joint} ${hashOf(
                 JSON.stringify([route.legs, bands[at]], (_, v: unknown) =>
                     typeof v === "number" ? Math.round(v * 100) : v
                 )
@@ -318,6 +480,7 @@ export function cableParts(
                     holes.map(Boolean),
                     to,
                     bands[at],
+                    plug && !plug.mate ? plug.kind : undefined,
                     isDrawn
                 )
             );
@@ -338,22 +501,31 @@ export function cableParts(
                 cable: {
                     id,
                     from: partOf(cable.from),
-                    to: partOf(cable.to),
-                    through: (cable.through ?? []).map(partOf),
+                    to: cable.to ? partOf(cable.to) : id,
+                    through: [
+                        ...(cable.through ?? []).map(partOf),
+                        ...restsOn.map((reference) =>
+                            reference.replace(/[.#].*$/, "")
+                        )
+                    ],
                     wire,
                     length: route.length,
                     places: [
-                        cable.from,
-                        ...(cable.through ?? []),
+                        ...[cable.from, ...(cable.through ?? [])].map(
+                            (reference) => labelOf(partOf(reference))
+                        ),
                         cable.to
-                    ].map((reference) => labelOf(partOf(reference))),
+                            ? labelOf(partOf(cable.to))
+                            : `its ${JOINTS[cable.joint!].name}`
+                    ],
                     problems: route.problems,
                     moves: ends.some(({ joint }) => joint !== undefined),
                     line: route.legs.flatMap((leg, i) =>
                         i ? leg.slice(1) : leg
                     ),
                     tight: tight[at],
-                    crowded: crowded[at]
+                    crowded: crowded[at],
+                    plug
                 }
             };
         }
@@ -707,6 +879,7 @@ function cableModel(
     isHole: boolean[],
     to: Frame,
     held: Band[],
+    joint: JointKind | undefined,
     isDrawn: boolean
 ): CableModel {
     const conductors = alongside(route.legs, from, ties, isHole, to, wire);
@@ -714,6 +887,28 @@ function cableModel(
         tube(line, wire.conductor / 2, color)
     );
     const bands = held.map(band);
+    if (joint) {
+        const { radius, length: long, color } = JOINTS[joint];
+        // It rests on what its wire is tied to
+        const last = ties.at(-1);
+        const end =
+            last && !isHole.at(-1)
+                ? add(
+                      route.legs.at(-1)!.at(-1)!,
+                      scale(last.z, radius - wire.conductor / 2)
+                  )
+                : route.legs.at(-1)!.at(-1)!;
+        bands.push(
+            tube(
+                [
+                    add(end, scale(to.z, long / 2)),
+                    add(end, scale(to.z, -long / 2))
+                ],
+                radius,
+                color
+            )
+        );
+    }
     const gauge = wire.gauge ? `${wire.gauge} ` : "";
     return {
         key,
@@ -998,6 +1193,27 @@ export function checkCables(
                           : `${own} can't be routed ${between}.`,
                 fix: `Move or turn a zip tie ${between}, or leave ${length(2 * cable.wire.bend, file.units)} to bend in.`,
                 inFile: "Change its through, or where those ties are"
+            });
+        }
+        const { plug } = cable;
+        if (plug && !plug.isMatched) {
+            findings.push({
+                check: "wire-route",
+                severity: "error",
+                parts: [cable.id, plug.mate!],
+                message: `${own} and ${labelOf(plug.mate!)} don't match where they join.`,
+                fix: "Give both the same joint, wire and gauge.",
+                inFile: "Change its joint, wire or gauge"
+            });
+        }
+        if (plug && !plug.isPlugged && file.kind === "robot") {
+            findings.push({
+                check: "wire-route",
+                severity: "warning",
+                parts: [cable.id],
+                message: `Nothing plugs into ${own}'s ${JOINTS[plug.kind].name}.`,
+                fix: `Run a wire to ${cable.id}.joint, or leave it for what's added later.`,
+                inFile: "Add a cable whose to is its joint"
             });
         }
         if (cable.moves) {

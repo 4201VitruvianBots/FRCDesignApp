@@ -700,9 +700,18 @@ const cable = z.strictObject({
     gauge: z.int().optional(),
     /** One wire of a pair, such as a battery lead: red for positive, black for negative. Without, both. */
     conductor: z.enum(["positive", "negative"]).optional(),
-    /** The connectors it leaves and reaches, as `Part.connector`: it runs out along the first's Z, and in against the last's. */
+    /**
+     * The connectors it leaves and reaches, as `Part.connector`: it runs out along the first's Z, and in against the last's.
+     * Without `to`, it ends in its `joint`, `slack` past its last tie. Another file's cable plugs into that as `Name.joint`.
+     */
     from: z.string(),
-    to: z.string(),
+    to: z.string().optional(),
+    /** The connector at its `to` end, where two files' wires join: both halves must be the same. */
+    joint: z.enum(["powerpole", "molex-sl", "ethernet", "sb120"]).optional(),
+    /** How far past its last tie its joint is. Without, 2 in. */
+    slack: positive.optional(),
+    /** It runs into the joint it plugs into from that wire's own side, as another contact of one connector: a battery's two leads into its SB120. */
+    beside: z.literal(true).optional(),
     /** The zip ties it goes through, in order, as connectors: it lies on each one's Z side, along its X either way. */
     through: z.array(z.string()).optional()
 });

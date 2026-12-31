@@ -132,5 +132,9 @@ viewer. `skill/src/assembly/` holds the file format and checks,
   so a wire bends in Aster as it does in Onshape. It's drawn where it runs at the
   start, as a part in the robot's axes, and doesn't follow what moves. A wire
   may bend over the edge of what it's tied to, but never passes through it.
+- **Wires join between assemblies at loose joints**, named by the wire that
+  ends in one, so each side is wired and checked alone, the way a team builds a
+  mechanism before it goes on the robot. A joint isn't a part, and nothing
+  holds it but its wires' ties.
 - **Poses are checked where they end**, not on the way, which would take many
   times as long.

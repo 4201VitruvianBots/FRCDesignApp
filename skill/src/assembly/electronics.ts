@@ -83,14 +83,35 @@ export function checkElectronics(
     const wired = new Map<Part, Set<Part>>(
         parts.map((part) => [part, new Set()])
     );
+    const partOf = (reference: string) => reference.replace(/[.#].*$/, "");
+    // A wire that plugs into another's joint reaches what that one comes from
+    const jointFrom = new Map(
+        eachFile(assembly).flatMap(({ file: each, folder }) =>
+            Object.entries(each.cables ?? {})
+                .filter(([, { to }]) => !to)
+                .map(([name, { from }]) => [
+                    folder + name,
+                    folder + partOf(from)
+                ])
+        )
+    );
     for (const { file: each, folder } of eachFile(assembly)) {
-        const cables = Object.values(each.cables ?? {}).map(({ from, to }) =>
-            [from, to].map((reference) => reference.replace(/[.#].*$/, ""))
+        const cables = Object.values(each.cables ?? {}).map(({ from, to }) => [
+            folder + partOf(from),
+            ...(to === undefined
+                ? []
+                : to.endsWith(".joint")
+                  ? [
+                        jointFrom.get(folder + to.slice(0, -".joint".length)) ??
+                            folder + partOf(to)
+                    ]
+                  : [folder + partOf(to)])
+        ]);
+        const named = (each.wires ?? []).map((wire) =>
+            wire.map((name) => folder + name)
         );
-        for (const wire of [...(each.wires ?? []), ...cables]) {
-            const ends = wire.map((name) =>
-                partsNamed(assembly, folder + name)
-            );
+        for (const wire of [...named, ...cables]) {
+            const ends = wire.map((name) => partsNamed(assembly, name));
             ends.slice(1).forEach((to, i) => {
                 for (const a of ends[i]) {
                     for (const b of to) {

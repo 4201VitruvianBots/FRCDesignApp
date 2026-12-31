@@ -35,6 +35,14 @@
                     "face": "-z",
                     "at": [[14.5, 0]],
                     "diameter": 0.8
+                },
+                "can": {
+                    "face": "+y",
+                    "at": [
+                        [1.6, 0],
+                        [24.4, 0]
+                    ],
+                    "diameter": 0.3
                 }
             },
             "ties": {
@@ -1571,5 +1579,36 @@
             "why": "The Thrifty Bot puts these screws where their heads just lap the bearing",
             "state": "74b4a328"
         }
-    ]
+    ],
+    "cables": {
+        "Left Motor Power": {
+            "wire": "power",
+            "gauge": 12,
+            "joint": "powerpole",
+            "slack": 0.5,
+            "from": "Left Motor.power",
+            "through": ["Bottom Rail.motorTies#1"]
+        },
+        "Right Motor Power": {
+            "wire": "power",
+            "gauge": 12,
+            "joint": "powerpole",
+            "slack": 0.5,
+            "from": "Right Motor.power",
+            "through": ["Bottom Rail.motorTies#2"]
+        },
+        "Right Motor CAN": {
+            "wire": "can",
+            "joint": "molex-sl",
+            "slack": 0.5,
+            "from": "Right Motor.can",
+            "through": ["Bottom Rail.motorTies#2"]
+        },
+        "Motor CAN": {
+            "wire": "can",
+            "from": "Right Motor.can",
+            "to": "Left Motor.can",
+            "through": ["Bottom Rail.can#2", "Bottom Rail.can#1"]
+        }
+    }
 }

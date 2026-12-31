@@ -167,7 +167,8 @@
                         [-9.1, 6.95, 125],
                         [9.1, 6.95, 55],
                         [9.0, -1.0, 0],
-                        [3.88, 6.0, -90]
+                        [6.9, 5.2, 90],
+                        [7.95, 7.4, 90]
                     ],
                     "across": 0.55,
                     "diameter": 0.19
@@ -527,8 +528,27 @@
             "wire": "battery",
             "gauge": 4,
             "conductor": "positive",
-            "from": "Battery.positive",
-            "to": "Main Breaker.stud1"
+            "joint": "sb120",
+            "slack": 2.4,
+            "from": "Battery.positive"
+        },
+        "Battery Negative Lead": {
+            "wire": "battery",
+            "gauge": 4,
+            "conductor": "negative",
+            "joint": "sb120",
+            "beside": true,
+            "from": "Battery.negative",
+            "to": "Battery Positive Lead.joint"
+        },
+        "Breaker Battery Lead": {
+            "wire": "battery",
+            "gauge": 4,
+            "conductor": "positive",
+            "joint": "sb120",
+            "from": "Main Breaker.stud1",
+            "to": "Battery Positive Lead.joint",
+            "through": ["Belly Pan.edge#11"]
         }
     }
 }

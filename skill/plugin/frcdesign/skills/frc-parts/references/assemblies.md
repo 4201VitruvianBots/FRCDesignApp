@@ -465,6 +465,13 @@ A loop of parts, such as a four bar, needs one more thing: which connectors its 
   Wires that go through the same tie or hole lie side by side in one bundle, so make a tie's `across` and a hole's
   `diameter` wide enough for all of them: a check says where they aren't. CAN is one bus: chain it from device to device,
   each cable from one's `can` to the next's, and end it at the PDH's `can`, where it's terminated.
+  Where wires cross from one assembly to another, give each its own half and join them loose, as teams do with a bulkhead:
+  one half leaves out `to` and ends in its `joint` (`powerpole`, `molex-sl`, `ethernet` or `sb120`), `slack` (2 in unless
+  given) past its last tie, the way it leaves that tie; the other half's `to` is that wire's `joint`, such as
+  `"Elevator/Left Motor Power.joint"`, with the same `joint`, `wire` and `gauge`. So each side is wired, tied back from the joint,
+  and checked on its own, and the robot warns of a joint nothing plugs into. Give a run on the same side of the joint,
+  such as a battery's other lead into its SB120, `"beside": true`. Put the CAN bus for each mechanism on its own SystemCore
+  `can` port, so a mechanism's chain starts at its joint.
 - The battery isn't in the robot's weight, as FIRST weighs a robot without it, and comes out to get a tool to what's behind it.
 - The library's electronics know what they do, where their power terminals are (connectors such as `batteryPositive`, which
   `show` lists), and the room their wires need. For one it doesn't have, use a `box` of the right size with `buy`, and

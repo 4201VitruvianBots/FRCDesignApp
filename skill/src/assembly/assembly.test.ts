@@ -5352,6 +5352,63 @@ describe("a routed wire", () => {
         ]);
     });
 
+    it("ends in a joint that another wire plugs into", () => {
+        const joined = (into: object, kind?: string) =>
+            load(
+                {
+                    Start: end(0.5, 1),
+                    End: end(18.5, -1),
+                    Pan: pan({ at: [[6, 3, 0]] })
+                },
+                {
+                    ...(kind && { kind }),
+                    cables: {
+                        Wire: {
+                            wire: "power",
+                            gauge: 12,
+                            from: "Start.w",
+                            through: ["Pan.t"],
+                            joint: "powerpole",
+                            slack: 3
+                        },
+                        ...(into && {
+                            Rest: {
+                                wire: "power",
+                                gauge: 12,
+                                from: "End.w",
+                                to: "Wire.joint",
+                                joint: "powerpole",
+                                ...into
+                            }
+                        })
+                    }
+                }
+            );
+        const findings = (assembly: Assembly) =>
+            allOf(assembly)
+                .filter(({ parts }) =>
+                    parts.some((part) => part === "Wire" || part === "Rest")
+                )
+                .map(({ check, message }) => `${check} ${message}`);
+        const mated = joined({});
+        const [wire, rest] = mated.parts.filter(isCable);
+        expect(wire.cable.line.at(-1)![0] / 25.4).toBeCloseTo(9, 1);
+        expect(rest.cable.line.at(-1)![0] / 25.4).toBeCloseTo(9, 1);
+        expect(wire.cable.places).toEqual([
+            "Start",
+            "Pan",
+            "its Anderson Powerpole"
+        ]);
+        expect(findings(mated)).toEqual([]);
+        expect(findings(joined({ gauge: 10 }))).toContain(
+            "wire-route Rest and Wire don't match where they join."
+        );
+        expect(findings(joined(undefined as never, "robot"))).toContain(
+            "wire-route Nothing plugs into Wire's Anderson Powerpole."
+        );
+        expect(findings(joined(undefined as never))).toEqual([]);
+    });
+
     it("is tied to a tube's face", () => {
         const assembly = load({
             Rail: {
