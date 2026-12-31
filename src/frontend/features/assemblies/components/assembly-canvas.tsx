@@ -44,7 +44,8 @@ export interface CanvasHandle {
     fit: (
         only?: ReadonlySet<string>,
         from?: CommentView["direction"],
-        covered?: number
+        covered?: number,
+        coveredAside?: number
     ) => void;
     view: () => CommentView | undefined;
     /** `covered` is how many pixels at the bottom are under something. */
@@ -209,8 +210,13 @@ export function AssemblyCanvas(props: AssemblyCanvasProps): ReactNode {
         );
     }, [pins, scene, colors, isDark]);
     useImperativeHandle(ref, () => ({
-        fit: (only, from, covered) =>
-            stageRef.current?.fit(true, { only, from, covered }),
+        fit: (only, from, covered, coveredAside) =>
+            stageRef.current?.fit(true, {
+                only,
+                from,
+                covered,
+                coveredAside
+            }),
         view: () => stageRef.current?.view(),
         lookFrom: (view, covered) => stageRef.current?.lookFrom(view, covered),
         capture: () =>

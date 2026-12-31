@@ -14,6 +14,8 @@ function viewName(view: ViewId): string {
             return m.assemblyViewerPlates();
         case "mechanisms":
             return m.assemblyViewerMechanisms();
+        case "connections":
+            return m.assemblyViewerConnections();
     }
 }
 
