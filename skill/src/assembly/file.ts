@@ -59,12 +59,18 @@ const connectors = z
             at: z.union([point3, z.array(point3).min(1)]),
             zAxis: point3.default([0, 0, 1]),
             xAxis: point3.optional(),
-            /** The rib or tube a zip tie here goes around: how wide it is across the wires, and how thick. */
+            /** The rib or tube a zip tie here goes around: how wide and thick it is, and how far it's turned from the wires. */
             tie: z
-                .strictObject({ across: positive, thickness: positive })
+                .strictObject({
+                    across: positive,
+                    thickness: positive,
+                    turn: z.number().gt(-90).lt(90).optional()
+                })
                 .optional(),
             /** The opening wires go through here, such as a grommet's, along its Z. */
-            hole: z.strictObject({ diameter: positive }).optional()
+            hole: z.strictObject({ diameter: positive }).optional(),
+            /** Where the wires of a pair of its terminals come together, such as `drivePower`, to go on along its Z. */
+            joins: z.string().optional()
         })
     )
     .optional();

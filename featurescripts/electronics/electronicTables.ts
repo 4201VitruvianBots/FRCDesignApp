@@ -194,6 +194,27 @@ function breakBeam(light: 3 | 5, partNumber: string, rangeMm: number, tip: numbe
 }
 
 /**
+ * The Power Distribution Panel 2.0's channels, each a hole for + and one for - beside it, its wires leaving sideways. From
+ * above with the battery terminals at the left, 0 to 11 run along the near side, and 23 down to 12 along the far one.
+ */
+function panelChannels(): Terminal[] {
+    // Its two blocks of twelve holes, 7.5 mm apart
+    const holes = [-83.3, 8.3].flatMap((start) => Array.from({ length: 12 }, (_, i) => start + (i + 0.5) * 7.5));
+    return Array.from({ length: 24 }, (_, channel) => {
+        const isNear = channel < 12;
+        const side = isNear ? -1 : 1;
+        const pair = 2 * (isNear ? channel : 23 - channel);
+        const terminal = (half: string, sign: string, hole: number): Terminal => ({
+            id: `channel${channel}${half}`,
+            name: `Channel ${channel}, ${sign}`,
+            at: [holes[hole]!, side * 52, 24.5],
+            out: [0, side, 0]
+        });
+        return [terminal("Positive", "+", isNear ? pair + 1 : pair), terminal("Negative", "-", isNear ? pair : pair + 1)];
+    }).flat();
+}
+
+/**
  * The Power Distribution Hub's channels, each a pair of lever terminals, + above -, its wire leaving sideways. From
  * above with the battery terminals nearest, 0 to 9 run up the right (+X) from the battery end, 10 to 19 back down the
  * left, and the small 20 to 23 run down toward its CAN.
@@ -659,7 +680,8 @@ export const CONTROL_DEVICES: Device[] = [
         // Its label names them
         terminals: [
             { id: "batteryPositive", name: "Battery +, from the main breaker", at: [-109, -2.5, 26.3], out: [0, 1, 0] },
-            { id: "batteryNegative", name: "Battery -, from the battery", at: [-96, 50.6, 26.3], out: [0, 1, 0] }
+            { id: "batteryNegative", name: "Battery -, from the battery", at: [-96, 50.6, 26.3], out: [0, 1, 0] },
+            ...panelChannels()
         ],
         wireRoom: [
             { name: "battery +", from: [-118, -2.5, 19.3], to: [-100.1, 17.5, 35.6] },

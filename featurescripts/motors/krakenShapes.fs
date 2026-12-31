@@ -16,7 +16,10 @@ const BUMP_ANGLE = 42.5 * degree;
 const MOUNTING_ANGLES = mapArray(range(1, 11), i => i * 30 * degree);
 const MOUNTING_DEPTH = 6.35;
 // How far off +X its wires leave its terminals: clear of its screws, and of a motor beside it
-const RING_ANGLE = 40 * degree;
+export const RING_ANGLE = 12 * degree;
+// From a ring's screw to its wire's end, in millimeters
+export const POWER_RING_LENGTH = 21.5;
+export const CAN_RING_LENGTH = 21;
 
 /** A Kraken's outline around its shaft: round, with its bump on +X. */
 export function krakenOutline(radius is number, bump is number) returns array
@@ -110,10 +113,10 @@ export function buildKrakenTerminals(context is Context, id is Id, power is arra
 /** The wires crimped to its terminals: power's, `power` as in `buildKrakenTerminals`, and CAN's, all out past its cover toward its bump. `drop` is how much lower CAN's leave than they start. */
 export function buildKrakenRings(context is Context, id is Id, power is array, can is array, drop is number)
 {
-    const rings = { "red" : { "at" : power, "ring" : 8.2, "wire" : 4.2, "length" : 21.5, "side" : 1, "color" : STANDARD_COLORS[StandardColor.RED] },
-            "black" : { "at" : power, "ring" : 8.2, "wire" : 4.2, "length" : 21.5, "side" : -1, "color" : BLACK },
-            "yellow" : { "at" : can, "ring" : 6.4, "wire" : 2, "length" : 21, "side" : 1, "color" : WIRE_YELLOW },
-            "green" : { "at" : can, "ring" : 6.4, "wire" : 2, "length" : 21, "side" : -1, "color" : WIRE_GREEN } };
+    const rings = { "red" : { "at" : power, "ring" : 8.2, "wire" : 4.2, "length" : POWER_RING_LENGTH, "side" : 1, "color" : STANDARD_COLORS[StandardColor.RED] },
+            "black" : { "at" : power, "ring" : 8.2, "wire" : 4.2, "length" : POWER_RING_LENGTH, "side" : -1, "color" : BLACK },
+            "yellow" : { "at" : can, "ring" : 6.4, "wire" : 2, "length" : CAN_RING_LENGTH, "side" : 1, "color" : WIRE_YELLOW },
+            "green" : { "at" : can, "ring" : 6.4, "wire" : 2, "length" : CAN_RING_LENGTH, "side" : -1, "color" : WIRE_GREEN } };
     for (var name, ring in rings)
     {
         const ringId = id + name;
