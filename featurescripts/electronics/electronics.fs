@@ -2,14 +2,20 @@ FeatureScript 2960;
 import(path : "onshape/std/common.fs", version : "2960.0");
 
 import(path : "core/coreUtils.fs", version : "");
+import(path : "core/decals.fs", version : "");
 import(path : "core/robotFeature.fs", version : "");
 import(path : "core/robotProperties.fs", version : "");
 import(path : "core/tappedHole.fs", version : "");
+import(path : "electronics/connectorElectronics.fs", version : "");
+import(path : "electronics/ctreElectronics.fs", version : "");
 import(path : "electronics/limelightElectronics.fs", version : "");
+import(path : "electronics/networkElectronics.fs", version : "");
+import(path : "electronics/niElectronics.fs", version : "");
 import(path : "electronics/powerElectronics.fs", version : "");
 import(path : "electronics/revElectronics.fs", version : "");
 import(path : "electronics/sensorElectronics.fs", version : "");
 import(path : "electronics/signalElectronics.fs", version : "");
+import(path : "electronics/swyftElectronics.fs", version : "");
 import(path : "elevatorBlocks/blockShapes.fs", version : "");
 // Also exports the enum used as a parameter type
 export import(path : "electronics/electronicTables.gen.fs", version : "");
@@ -59,23 +65,51 @@ export const libraryElectronicDevice = defineFeature(function(context is Context
 
         cleanup(context, id + "deleteSketches", qCreatedBy(id, EntityType.BODY)->qSketchFilter(SketchObject.YES));
         setDeviceProperties(context, body, device);
+        for (var i, decal in device.decals == undefined ? [] : device.decals)
+        {
+            if (decal.radius == undefined)
+            {
+                printFlat(context, id + "decal" + i, body, decal.on, decal.image, decal.size, decal.system);
+            }
+            else
+            {
+                printRound(context, id + "decal" + i, body, decal.on, decal.image, decal.size, decal.system, decal.radius, false);
+            }
+        }
     });
 
 const BUILDERS = {
+        "buildRoboRio" : buildRoboRio,
         "buildSystemCore" : buildSystemCore,
+        "buildVoltageRegulatorModule" : buildVoltageRegulatorModule,
+        "buildPowerDistributionPanel" : buildPowerDistributionPanel,
+        "buildAndyMarkPowerDistribution" : buildAndyMarkPowerDistribution,
+        "buildCandle" : buildCandle,
+        "buildLimelight4" : buildLimelight4,
+        "buildLimelight3G" : buildLimelight3G,
+        "buildLimelight3" : buildLimelight3,
+        "buildCanivore" : buildCanivore,
         "buildPowerDistributionHub" : buildPowerDistributionHub,
         "buildMiniPowerModule" : buildMiniPowerModule,
         "buildSparkMax" : buildSparkMax,
+        "buildVortexSoloAdapter" : buildVortexSoloAdapter,
+        "buildTalonFxs" : buildTalonFxs,
         "buildBattery" : buildBattery,
         "buildMainBreaker" : buildMainBreaker,
+        "buildTerminalBlock" : buildTerminalBlock,
+        "buildCannectDirect" : buildCannectDirect,
+        "buildCannectInject" : buildCannectInject,
         "buildRadio" : buildRadio,
         "buildSignalLight" : buildSignalLight,
         "buildCanRange" : buildCanRange,
+        "buildCanCoder" : buildCanCoder,
         "buildLaserCan" : buildLaserCan,
         "buildAndyMarkLidar" : buildAndyMarkLidar,
         "buildFusionTimeOfFlight" : buildFusionTimeOfFlight,
         "buildRevDistanceSensor" : buildRevDistanceSensor,
         "buildColorSensor" : buildColorSensor,
+        "buildMagneticLimitSwitch" : buildMagneticLimitSwitch,
+        "buildLimitSwitchMagnet" : buildLimitSwitchMagnet,
         "buildRetroreflectiveSensor" : buildRetroreflectiveSensor,
         "buildDiffuseSensor" : buildDiffuseSensor,
         "buildBreakBeamEmitter5" : buildBreakBeamEmitter5,
@@ -83,7 +117,24 @@ const BUILDERS = {
         "buildBreakBeamEmitter3" : buildBreakBeamEmitter3,
         "buildBreakBeamReceiver3" : buildBreakBeamReceiver3,
         "buildThroughBoreEncoder" : buildThroughBoreEncoder,
-        "buildPigeon" : buildPigeon
+        "buildWcpThroughBoreEncoder" : buildWcpThroughBoreEncoder,
+        "buildPigeon" : buildPigeon,
+        "buildLongEncoderMagnet" : buildLongEncoderMagnet,
+        "buildFlatEncoderMagnet" : buildFlatEncoderMagnet,
+        "buildRingEncoderMagnet" : buildRingEncoderMagnet,
+        "buildUsbCamera38" : buildUsbCamera38,
+        "buildThriftyCam" : buildThriftyCam,
+        "buildPneumaticHub" : buildPneumaticHub,
+        "buildOrangePi5" : buildOrangePi5,
+        "buildZincV" : buildZincV,
+        "buildOrangePiCase" : buildOrangePiCase,
+        "buildMitoCandria" : buildMitoCandria,
+        "buildBrainboxesSwitch" : buildBrainboxesSwitch,
+        "buildTpLinkSwitch" : buildTpLinkSwitch,
+        "buildPowerpolePair" : buildPowerpolePair,
+        "buildMolexSl" : buildMolexSl,
+        "buildLug10" : buildLug10,
+        "buildLug14" : buildLug14
     };
 
 function makeMountingHoles(context is Context, id is Id, body is Query, device is map)
@@ -110,7 +161,10 @@ function setDeviceProperties(context is Context, body is Query, device is map)
     setProperty(context, { "entities" : body, "propertyType" : PropertyType.NAME, "value" : device.name });
     setDescription(context, body, device);
     setProperty(context, { "entities" : body, "propertyType" : PropertyType.VENDOR, "value" : device.vendor });
-    setProperty(context, { "entities" : body, "propertyType" : PropertyType.PART_NUMBER, "value" : device.partNumber });
+    if (device.partNumber != undefined)
+    {
+        setProperty(context, { "entities" : body, "propertyType" : PropertyType.PART_NUMBER, "value" : device.partNumber });
+    }
     setProperty(context, { "entities" : body, "propertyType" : PropertyType.MATERIAL, "value" : device.material });
     // Its circuit boards and plates aren't modeled, so its volume doesn't give its weight
     setProperty(context, { "entities" : body, "propertyType" : PropertyType.MASS_OVERRIDE, "value" : device.mass });

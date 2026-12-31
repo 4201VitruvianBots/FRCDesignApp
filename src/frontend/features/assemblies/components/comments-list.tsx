@@ -6,20 +6,22 @@ import {
     Divider,
     Group,
     Image,
+    Loader,
     NavLink,
     Stack,
     Text,
-    Textarea,
     Tooltip
 } from "@mantine/core";
 import { GitBranchIcon, LinkBreakIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type {
-    CommentMessage,
-    PlacedComment
+import {
+    needsReply,
+    type CommentMessage,
+    type PlacedComment
 } from "../../../../../skill/src/assembly/comment.ts";
 import { labelOf } from "../../../../../skill/src/assembly/report.ts";
 import type { ScenePart } from "../../../../../skill/src/assembly/scene.ts";
+import { formatShortTimeAgo, formatTimeAgo } from "../../../lib/format-time";
 import { useIsPhone } from "../../../lib/layout";
 import { showErrorToast } from "../../../lib/notifications";
 import {
@@ -29,9 +31,12 @@ import {
     StatusColor
 } from "../../../lib/style-constants";
 import { m } from "../../../paraglide/messages";
+import { tagName } from "../tag-name";
 import { commentTypeName } from "../comment-type-name";
+import { useHover } from "../hovering";
 import { type CommentReply, type CommentStore, isGone } from "../comments";
 import type { VersionsShown } from "./assembly-viewer";
+import { CommentInput } from "./comment-input";
 import { ViewerMenu } from "./viewer-menu";
 
 interface CommentsListProps {
@@ -56,6 +61,7 @@ export function CommentsList(props: CommentsListProps): ReactNode {
     const { store, parts, active, isHighlighted, versions } = props;
     const { onShow, onShowParts, onMenu, menuItems } = props;
     const isPhone = useIsPhone();
+    const hover = useHover();
     const activeRef = useRef<HTMLDivElement>(null);
     // What opens under a comment, or one opened from its pin, can be past the list's end
     useEffect(() => {
@@ -84,13 +90,20 @@ export function CommentsList(props: CommentsListProps): ReactNode {
                             </Text>
                         }
                         description={
-                            // Its thread links to them
-                            !isActive &&
-                            comment.parts.length > 0 && (
-                                <PartNames
-                                    names={comment.parts}
-                                    parts={parts}
-                                />
+                            // Its thread says it all
+                            !isActive && (
+                                <>
+                                    {whenSaid(comment)}
+                                    {comment.parts.length > 0 && (
+                                        <>
+                                            {" · "}
+                                            <PartNames
+                                                names={comment.parts}
+                                                parts={parts}
+                                            />
+                                        </>
+                                    )}
+                                </>
                             )
                         }
                         leftSection={
@@ -101,11 +114,23 @@ export function CommentsList(props: CommentsListProps): ReactNode {
                             )
                         }
                         rightSection={
-                            comment.type !== "change" && (
-                                <Badge variant="light" color={CATEGORY_COLOR}>
-                                    {commentTypeName(comment.type)}
-                                </Badge>
-                            )
+                            <Group gap="xs" wrap="nowrap">
+                                {comment.isWorking && !isActive && (
+                                    <Tooltip
+                                        label={m.assemblyViewerAiWorking()}
+                                    >
+                                        <Loader size="xs" />
+                                    </Tooltip>
+                                )}
+                                {comment.type !== "auto" && (
+                                    <Badge
+                                        variant="light"
+                                        color={CATEGORY_COLOR}
+                                    >
+                                        {commentTypeName(comment.type)}
+                                    </Badge>
+                                )}
+                            </Group>
                         }
                         styles={{
                             description: {
@@ -119,6 +144,7 @@ export function CommentsList(props: CommentsListProps): ReactNode {
                                 isActive && isHighlighted ? undefined : comment
                             )
                         }
+                        {...hover(comment.parts)}
                     />
                 </ViewerMenu>
                 {isActive && (
@@ -128,6 +154,7 @@ export function CommentsList(props: CommentsListProps): ReactNode {
                         comment={comment}
                         onShowParts={onShowParts}
                         versions={versions}
+                        onClose={() => onShow(undefined)}
                     />
                 )}
             </div>
@@ -160,18 +187,31 @@ interface ThreadProps extends Pick<
     "store" | "parts" | "onShowParts" | "versions"
 > {
     comment: PlacedComment;
+    /** Absent where it's always open. */
+    onClose?: () => void;
+}
+
+/** When a comment was last written on, after its author where that's an AI. */
+function whenSaid({ messages }: PlacedComment): string {
+    const when = formatShortTimeAgo(Date.parse(messages.at(-1)!.at));
+    const [first] = messages;
+    return first.by === "ai" ? `${authorName(first)} · ${when}` : when;
 }
 
 /** A comment's picture and replies, and a box for another. */
-function Thread(props: ThreadProps): ReactNode {
-    const { store, parts, comment, onShowParts, versions } = props;
+export function Thread(props: ThreadProps): ReactNode {
+    const { store, parts, comment, onShowParts, versions, onClose } = props;
     const [text, setText] = useState("");
     const [isSending, setIsSending] = useState(false);
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const isOpen = comment.status === "open";
     const [{ version }] = comment.messages;
+    const changes = store.changesFor?.(comment) ?? [];
     const isOlder =
-        versions && version !== undefined && version < versions.version;
+        changes.length === 0 &&
+        versions &&
+        version !== undefined &&
+        version < versions.version;
 
     /** Starts the reply, for whoever picks it to say why. */
     const choose = (option: number) => {
@@ -216,6 +256,11 @@ function Thread(props: ThreadProps): ReactNode {
                     }
                 />
             ))}
+            {comment.tagged && (
+                <Text size="sm" c={StatusColor.DIMMED}>
+                    {comment.tagged.map(tagName).join(", ")}
+                </Text>
+            )}
             {store.proposalsFor?.(comment).map(({ id, name, onOpen }) => (
                 <Button
                     key={id}
@@ -227,13 +272,56 @@ function Thread(props: ThreadProps): ReactNode {
                     {name}
                 </Button>
             ))}
-            <Textarea
+            {changes.map(({ number, at, note, onOpen }) => (
+                <Card key={number} withBorder p="xs">
+                    <Group gap="xs" justify="space-between" wrap="nowrap">
+                        <div>
+                            <Text size="sm" fw={FontWeight.SEMI_BOLD}>
+                                {m.asterFixedIn({ number })}
+                            </Text>
+                            <Text size="xs" c={StatusColor.DIMMED}>
+                                {formatTimeAgo(Date.parse(at))}
+                            </Text>
+                        </div>
+                        <Button
+                            size="compact-sm"
+                            variant="light"
+                            onClick={onOpen}
+                        >
+                            {m.asterSeeChanges()}
+                        </Button>
+                    </Group>
+                    {note && (
+                        <Text size="sm" mt="xs">
+                            {note}
+                        </Text>
+                    )}
+                </Card>
+            ))}
+            {comment.isWorking && (
+                <Group gap="xs">
+                    <Loader size="xs" />
+                    <Text size="sm" c={StatusColor.DIMMED}>
+                        {m.assemblyViewerAiWorking()}
+                    </Text>
+                </Group>
+            )}
+            {store.isHeard === false &&
+                needsReply(comment) &&
+                !comment.isWorking && (
+                    <Text size="sm" c={StatusColor.DIMMED}>
+                        {m.assemblyViewerNotHeard()}
+                    </Text>
+                )}
+            <CommentInput
                 ref={inputRef}
-                autosize
-                maxRows={6}
                 placeholder={m.assemblyViewerReply()}
                 value={text}
-                onChange={(event) => setText(event.currentTarget.value)}
+                onChange={setText}
+                onSubmit={() => {
+                    if (text.trim() && !isSending) void send({});
+                }}
+                onQuit={onClose ?? (() => inputRef.current?.blur())}
             />
             <Group gap="xs">
                 <Button
@@ -280,6 +368,7 @@ interface PartNamesProps {
 /** What a comment is about, with what's no longer there marked. */
 function PartNames(props: PartNamesProps): ReactNode {
     const { names, parts, onShow } = props;
+    const hover = useHover();
     const gone = names.filter((name) => isGone(parts, name));
     const there = names.filter((name) => !gone.includes(name));
     const label = there.map(labelOf).join(", ");
@@ -291,6 +380,7 @@ function PartNames(props: PartNamesProps): ReactNode {
                     inherit
                     ta="start"
                     onClick={() => onShow(there)}
+                    {...hover(there)}
                 >
                     {label}
                 </Anchor>

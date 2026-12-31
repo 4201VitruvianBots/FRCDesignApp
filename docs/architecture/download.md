@@ -20,10 +20,18 @@ which anyone may download.
   inside, the footer inserts, and the download is a menu item.
 - A hand-modeled part's export runs under the caller's own session, never a
   background one, so Onshape's permissions on the document are the caller's.
+- An AI agent's export runs under the session of whoever connected it, who has
+  to be an admin of the main library, asked again each time, and to have turned
+  that on when they connected it. It ends when they sign out of that
+  session, disconnect the agent, or connect it again without it.
+- Besides library parts, such an agent exports any assembly from its link, but
+  only of a document that opens with no sign-in. The check is made with no
+  credentials, so it never reaches the admin's private documents.
 - A generated part's stored file comes from the release its manifest names, in
   the version the library loaded. It is served to anyone, signed in or not.
-- The export is of the version-pinned tab, at the whole selection's overrides,
-  as an insert would send them; never a configuration key.
+- The export is of the version-pinned tab, at every value of the selection that
+  applies, defaults included, since Onshape can export another option for a list
+  left out; never a configuration key.
 - The status and file routes answer only for a translation of a library
   document.
 - A hand-modeled part's file is never stored: a second download is a second
@@ -39,6 +47,13 @@ which anyone may download.
   session would let anyone download without an Onshape account, but would spend
   that account's API allocation on every anonymous visitor and bypass Onshape's
   own permission check. Asking the caller to sign in keeps every call theirs.
+- **Only admins' agents download, for now.** It helps build the library's parts
+  in FeatureScript, which then need no export, so it isn't offered to anyone
+  else and the skill doesn't mention it. Remove it once they're built. An export spends
+  the admin's Onshape allocation, so connecting an agent alone doesn't permit it. The
+  session is kept in KV by the key's hash, and losing it only means allowing it
+  again. A team's vendor preferences don't change what an agent asked for, since
+  it names its file and its answer by what it chose.
 - **Streamed through the Worker.** Onshape's external data needs the caller's
   token, which never leaves KV, so the browser can't fetch it directly.
 - **No cache, but for generated parts.** Exports are per caller, and caching

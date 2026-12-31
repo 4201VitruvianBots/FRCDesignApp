@@ -1,6 +1,22 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { ModalsProvider } from "@mantine/modals";
-import { screen, within } from "@testing-library/react";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    onTestFinished,
+    vi
+} from "vitest";
+import { ARTICLES } from "../../../../../skill/src/assembly/articles.ts";
+import { modals, ModalsProvider } from "@mantine/modals";
+import { Notifications } from "@mantine/notifications";
+import {
+    act,
+    fireEvent,
+    screen,
+    waitFor,
+    within
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
     type AccessData,
@@ -8,6 +24,7 @@ import {
 } from "@backend/features/auth/access-level";
 import { ApiErrorKind } from "@backend/lib/api-error";
 import { LibraryId } from "@backend/features/library/library-id";
+import { type AgentsOut, allowPath } from "@backend/features/agents/contract";
 import type {
     OpenedProposal,
     DesignOut,
@@ -31,6 +48,10 @@ import {
     Mechanism
 } from "../../../../../skill/src/assembly/motion.ts";
 import type { AssemblyScene } from "../../../../../skill/src/assembly/scene.ts";
+import type {
+    MethodsOut,
+    ProvenMethod
+} from "@backend/features/aster/methods-contract";
 import { compareScenes } from "../compare-scene";
 import { placeComments } from "../place-comments";
 import { withSafeLinks } from "../safe-links";
@@ -47,8 +68,11 @@ const mocks = vi.hoisted(() => ({
     apiGetGzipped: vi.fn(),
     navigate: vi.fn(),
     back: vi.fn(),
-    openUploadKey: vi.fn()
+    openUploadKey: vi.fn(),
+    importRobot: vi.fn()
 }));
+
+vi.mock("../import/import-robot", () => ({ importRobot: mocks.importRobot }));
 
 vi.mock("../../../lib/api-client", () => ({
     apiGet: mocks.apiGet,
@@ -77,18 +101,30 @@ vi.mock("../../../lib/library", async (importOriginal) => ({
 }));
 
 const { teamContextQueryKey } = await import("../../teams/queries");
-const { designQueryKey, designsQueryKey } = await import("../queries");
+const { designQueryKey, designsQueryKey, methodsQueryKey } =
+    await import("../queries");
+const { openMethodForm } = await import("../open-method-forms");
+const { MethodForm } = await import("./method-form");
+const { ArticlePage } = await import("./article-page");
+const { MethodLibrary } = await import("./method-library");
+const { RobotMethods } = await import("./robot-methods");
+const { MethodLinks } = await import("./method-links");
+const { agentsQueryKey } = await import("../../agents/queries");
 const { DesignList } = await import("./design-list");
 const { NewRobotForm } = await import("./new-robot-form");
 const { AsterNavbar } = await import("./aster-navbar");
 const { SharePanel } = await import("./share-panel");
 const { HostedRobot } = await import("./hosted-robot");
+const { useAiChanges } = await import("../use-ai-changes");
 const { VersionList } = await import("./version-list");
 const { ProposalList } = await import("./proposal-list");
+const { SignInForm } = await import("../../accounts/components/sign-in-form");
 const { ConnectAgent } = await import("../../agents/components/connect-agent");
+const { AllowAgent } = await import("../../agents/components/allow-agent");
 
 afterEach(() => {
     vi.clearAllMocks();
+    mocks.apiGet.mockReset();
     sessionStorage.clear();
 });
 
@@ -97,6 +133,7 @@ const TEAM = {
     id: "team-1",
     first: FIRST,
     role: TeamRole.MEMBER,
+    isInvited: false,
     settings: DEFAULT_TEAM_SETTINGS
 };
 
@@ -104,11 +141,11 @@ function robot(id: string, over: Partial<DesignSummary> = {}): DesignSummary {
     return { id, name: `Robot ${id}`, team: FIRST, isPublic: false, ...over };
 }
 
-function client(signedIn = true) {
+function client(signedIn = true, maxAccessLevel = AccessLevel.USER) {
     const queryClient = createTestQueryClient();
     for (const libraryId of Object.values(LibraryId)) {
         queryClient.setQueryData<AccessData>(accessDataQueryKey(libraryId), {
-            maxAccessLevel: AccessLevel.USER,
+            maxAccessLevel,
             signedIn,
             seenHints: []
         });
@@ -142,10 +179,13 @@ function renderShare(manage: DesignOut["manage"], isPublic = false) {
 }
 
 describe("the robots listed", () => {
-    it("offers a new one only to somebody on a team", () => {
-        renderList({ mine: [], examples: [], shared: [robot("a")] }, []);
-        screen.getByText(/aren't on a team/);
-        expect(screen.queryByText("New robot")).toBeNull();
+    it("offers a new one, or a team, to somebody on none", () => {
+        renderList(
+            { mine: [], examples: [], library: [], shared: [robot("a")] },
+            []
+        );
+        screen.getByRole("button", { name: "New robot" });
+        screen.getByRole("button", { name: "Create team" });
         screen.getByText("Robot a");
     });
 
@@ -153,6 +193,7 @@ describe("the robots listed", () => {
         renderList({
             mine: [robot("a", { isPublic: true }), robot("b")],
             examples: [],
+            library: [],
             shared: []
         });
         expect(screen.getAllByText("Public")).toHaveLength(1);
@@ -184,14 +225,84 @@ it("keeps to the robot's name and a menu in the navbar on a phone", async () => 
     await userEvent.click(screen.getByTitle("Menu"));
     const items = await screen.findAllByRole("menuitem");
     expect(items.map(({ textContent }) => textContent)).toEqual([
+        "Proven methods",
         "Proposals",
         "Versions",
         "Share",
         expect.stringMatching(/^(Light|Dark) mode$/),
         "Team",
+        "Leave feedback",
         "Settings"
     ]);
     vi.mocked(window.matchMedia).mockRestore();
+});
+
+it("signs in with an emailed code, and asks a new account for its name", async () => {
+    mocks.apiPost.mockResolvedValue({ id: "a", email: "a@b.org", name: "" });
+    mocks.apiPut.mockResolvedValue({});
+    renderWithProviders(<SignInForm />, client(false));
+    screen.getByRole("button", { name: "Sign in with Onshape" });
+    await userEvent.type(screen.getByLabelText("Email"), "a@b.org");
+    await userEvent.click(
+        screen.getByRole("button", { name: "Email me a code" })
+    );
+    expect(mocks.apiPost).toHaveBeenLastCalledWith("/account/sign-in-code", {
+        body: { email: "a@b.org" }
+    });
+    await userEvent.type(await screen.findByLabelText("Code"), "123 456");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(mocks.apiPost).toHaveBeenLastCalledWith("/account/sign-in", {
+        body: { email: "a@b.org", code: "123456" }
+    });
+    await userEvent.type(await screen.findByLabelText("Your name"), "Sam");
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(mocks.apiPut).toHaveBeenCalledWith("/account", {
+        body: { name: "Sam" }
+    });
+});
+
+describe("the navbar's AI button", () => {
+    const renderNavbar = (agents: AgentsOut["agents"], signedIn = true) => {
+        const queryClient = client(signedIn);
+        queryClient.setQueryData<AgentsOut>(agentsQueryKey, { agents });
+        renderWithProviders(
+            <ModalsProvider>
+                <AsterNavbar />
+            </ModalsProvider>,
+            queryClient
+        );
+    };
+
+    it("shows how to connect one, for the site it's opened on", async () => {
+        renderNavbar([]);
+        await userEvent.click(
+            screen.getByRole("button", { name: "Connect AI" })
+        );
+        await screen.findByText("Set up your AI agent");
+        screen.getByDisplayValue("/plugin install frcdesign@frcdesign");
+        screen.getByDisplayValue(
+            `Sign in to FRCDesignApp with --app ${window.location.origin}`
+        );
+        screen.getByDisplayValue(
+            `/plugin marketplace add ${window.location.origin}/api/agent-plugin/marketplace.json`
+        );
+        await userEvent.click(screen.getByText("Codex or other"));
+        screen.getByDisplayValue(/\/agent-plugin\/frcdesign\.zip/);
+    });
+
+    it("says when one is connected, and lists it", async () => {
+        renderNavbar([{ id: "a", name: "Laptop", lastUsedAt: 0 }]);
+        await userEvent.click(
+            screen.getByRole("button", { name: "AI connected" })
+        );
+        await screen.findByText("Laptop");
+        screen.getByText("Connect another agent");
+    });
+
+    it("isn't there for somebody signed out", () => {
+        renderNavbar([], false);
+        expect(screen.queryByText("Connect AI")).toBeNull();
+    });
 });
 
 it("makes a robot, then shows its key and page", async () => {
@@ -212,11 +323,116 @@ it("makes a robot, then shows its key and page", async () => {
     });
 });
 
+describe("importing a robot", () => {
+    const choose = async (start: string) => {
+        renderWithProviders(
+            <>
+                <Notifications />
+                <NewRobotForm teams={[TEAM]} />
+            </>,
+            client()
+        );
+        await userEvent.type(screen.getByLabelText("Name"), "Old bot");
+        await userEvent.click(screen.getByRole("radio", { name: start }));
+    };
+    const importButton = () =>
+        screen.getByRole<HTMLButtonElement>("button", { name: "Import" });
+    const asked = { teamId: "team-1", name: "Old bot" };
+
+    it("makes one of a STEP file, then offers to open it", async () => {
+        mocks.importRobot.mockResolvedValue("new");
+        await choose("STEP file");
+        expect(importButton().disabled).toBe(true);
+        const step = new File(["ISO-10303-21;"], "robot.step");
+        const input =
+            document.querySelector<HTMLInputElement>("input[type=file]")!;
+        fireEvent.change(input, { target: { files: [step] } });
+        await userEvent.click(importButton());
+        expect(mocks.importRobot.mock.calls[0].slice(0, 2)).toEqual([
+            { step },
+            asked
+        ]);
+        // One for each corner toasts can be in, which jsdom can't hide
+        const [open] = await screen.findAllByRole("button", { name: "Open" });
+        await userEvent.click(open);
+        expect(mocks.navigate).toHaveBeenCalledWith({
+            to: "/aster/$designId",
+            params: { designId: "new" }
+        });
+        expect(mocks.apiPost).not.toHaveBeenCalled();
+    });
+
+    it("makes one of an assembly in Onshape, by its tab's link", async () => {
+        mocks.importRobot.mockResolvedValue("new");
+        await choose("Onshape");
+        const link = screen.getByLabelText("Link to the assembly");
+        await userEvent.type(link, "https://cad.onshape.com/documents/d");
+        expect(importButton().disabled).toBe(true);
+        await userEvent.type(link, "/w/ws/e/el");
+        await userEvent.click(importButton());
+        const onshape = {
+            documentId: "d",
+            instanceType: "w",
+            instanceId: "ws",
+            elementId: "el"
+        };
+        expect(mocks.importRobot.mock.calls[0].slice(0, 2)).toEqual([
+            { onshape },
+            asked
+        ]);
+    });
+
+    it("says which still need cleaning up", () => {
+        const published = {
+            picture: "a",
+            parts: 3,
+            massGrams: 1,
+            isMassPartial: true,
+            units: "in" as const
+        };
+        renderList({
+            mine: [
+                robot("a", { published: { ...published, isImported: true } }),
+                robot("b", { published })
+            ],
+            examples: [],
+            library: [],
+            shared: []
+        });
+        expect(screen.getAllByText("Needs cleanup")).toHaveLength(1);
+    });
+});
+
+it("makes a robot of one's own, with a team or without", async () => {
+    mocks.apiPost.mockResolvedValue({ id: "new", uploadKey: "secret" });
+    const { unmount } = renderWithProviders(
+        <NewRobotForm teams={[]} />,
+        client()
+    );
+    expect(screen.queryByLabelText("Team")).toBeNull();
+    await userEvent.type(screen.getByLabelText("Name"), "Mine");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    unmount();
+
+    renderWithProviders(<NewRobotForm teams={[TEAM]} />, client());
+    await userEvent.type(screen.getByLabelText("Name"), "Mine");
+    await userEvent.click(screen.getByRole("combobox", { name: "Team" }));
+    await userEvent.click(
+        await screen.findByRole("option", { name: "Just me" })
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(mocks.apiPost.mock.calls).toEqual([
+        ["/designs", { body: { teamId: undefined, name: "Mine" } }],
+        ["/designs", { body: { teamId: undefined, name: "Mine" } }]
+    ]);
+});
+
 it("shows the examples to somebody on no team", () => {
     renderList(
         {
             mine: [],
             examples: [robot("a", { team: undefined })],
+            library: [],
             shared: []
         },
         []
@@ -230,13 +446,14 @@ it("shows the examples to somebody signed out, and asks them to sign in for the 
     queryClient.setQueryData<DesignsOut>(designsQueryKey, {
         mine: [],
         examples: [robot("a", { team: undefined })],
+        library: [],
         shared: []
     });
     renderWithProviders(<DesignList />, queryClient);
     screen.getByText("Robot a");
-    screen.getByText("Sign in to Onshape to see your team's robots");
+    screen.getByText("Sign in to see your team's robots");
     screen.getByRole("button", { name: "Sign in" });
-    expect(screen.queryByText(/aren't on a team/)).toBeNull();
+    expect(screen.queryByText("New robot")).toBeNull();
 });
 
 describe("sharing", () => {
@@ -443,6 +660,124 @@ it("replies to a comment on a hosted robot, for its team alone", async () => {
         body: { text: "Done", status: "resolved" }
     });
     await screen.findByText("Resolved");
+});
+
+describe("what an AI changed", () => {
+    const scene = {
+        name: "Robot",
+        units: "in",
+        poses: ["start"],
+        models: [],
+        parts: [],
+        assemblies: [],
+        folders: [],
+        packs: []
+    };
+    const versions = [
+        {
+            number: 3,
+            at: "2026-03-01T00:00:00Z",
+            by: "ai",
+            note: "Now 1/4 in",
+            comments: ["one"]
+        },
+        { number: 2, at: "2026-02-01T00:00:00Z" }
+    ];
+    const document = { file: "a.json", name: "Robot", scene: "s", report: "r" };
+    const design: DesignOut = {
+        ...robot("one"),
+        documents: [document],
+        canComment: true,
+        version: 3,
+        manage: {}
+    };
+    const comments = [
+        comment({ file: "a.json", parts: [], status: "resolved" })
+    ];
+    beforeEach(() => {
+        mocks.apiGet.mockImplementation((path) => {
+            if (path.endsWith("/files/s")) return Promise.resolve(scene);
+            if (path.endsWith("/comments")) {
+                return Promise.resolve({ comments });
+            }
+            if (path.endsWith("/proposals")) {
+                return Promise.resolve({ proposals: [] });
+            }
+            if (path.endsWith("/versions")) {
+                return Promise.resolve({ versions });
+            }
+            if (path.endsWith("/compare")) {
+                const [to, from] = versions;
+                return Promise.resolve({
+                    from: { ...from, document },
+                    to: { ...to, document }
+                });
+            }
+            return new Promise(() => undefined);
+        });
+    });
+    afterEach(() => {
+        localStorage.clear();
+    });
+
+    it("for a comment is opened from it", async () => {
+        renderWithProviders(
+            <HostedRobot design={design} link={undefined} />,
+            client()
+        );
+        await userEvent.click(await screen.findByText("Comments"));
+        await userEvent.click(await screen.findByText("Thicker"));
+        await screen.findByText("Changed in version 3");
+        screen.getByText("Now 1/4 in");
+        await userEvent.click(screen.getByText("See changes"));
+        expect(mocks.navigate).toHaveBeenCalledWith(
+            expect.objectContaining({ search: { compare: 2, to: 3 } })
+        );
+    });
+
+    it("is undone beside the comment, which is open again", async () => {
+        mocks.apiPost.mockImplementation((path: string) =>
+            Promise.resolve(
+                path.endsWith("/versions") ? { versions } : { comments }
+            )
+        );
+        renderWithProviders(
+            <HostedRobot design={design} link={undefined} compare={2} to={3} />,
+            client()
+        );
+        await screen.findByText("Thicker");
+        await userEvent.click(await screen.findByText("Undo this change"));
+        await waitFor(() => expect(mocks.back).toHaveBeenCalled());
+        expect(mocks.apiPost.mock.calls).toEqual([
+            ["/designs/one/versions", { body: { from: 2 } }],
+            ["/designs/one/comments/one", { body: { status: "open" } }]
+        ]);
+    });
+
+    it("is told once to whoever has seen the robot before", async () => {
+        const Told = () => {
+            useAiChanges("one", true);
+            return <Notifications />;
+        };
+        const show = () => renderWithProviders(<Told />, client());
+        const settled = () =>
+            waitFor(() =>
+                expect(localStorage.getItem("aster-seen-one")).toBe("3")
+            );
+        show().unmount();
+        const first = show();
+        await settled();
+        expect(screen.queryByText("AI changed this robot")).toBeNull();
+        first.unmount();
+
+        localStorage.setItem("aster-seen-one", "2");
+        show();
+        await screen.findByText("AI changed this robot");
+        await userEvent.click(screen.getByText("See changes"));
+        expect(mocks.navigate).toHaveBeenCalledWith(
+            expect.objectContaining({ search: { compare: 2, to: 3 } })
+        );
+    });
 });
 
 describe("versions", () => {
@@ -902,8 +1237,67 @@ it("connects an agent only once someone chooses to", async () => {
     screen.getByText("7F3A-99C1");
     expect(mocks.apiPost).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Connect" }));
-    expect(mocks.apiPost).toHaveBeenCalledWith("/agents", { body: agent });
+    expect(mocks.apiPost).toHaveBeenCalledWith("/agents", {
+        body: { ...agent, canDownload: false }
+    });
     await screen.findByText("Agent connected.");
+});
+
+it("sends an app that asked to sign in back with its person's answer", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const url = "https://claude.ai/api/mcp/auth_callback?code=1";
+    mocks.apiPost.mockResolvedValue({ url });
+    const query = new URLSearchParams({
+        client_id: "https://claude.ai/oauth/mcp-oauth-client-metadata",
+        redirect_uri: "https://claude.ai/api/mcp/auth_callback"
+    });
+    const requestOf = () =>
+        new URLSearchParams(allowPath(query.toString()).split("?")[1]).get(
+            "request"
+        )!;
+    const request = requestOf();
+    const { unmount } = renderWithProviders(
+        <AllowAgent request={request} />,
+        client()
+    );
+    screen.getByText("Connect Claude to Aster?");
+    screen.getByText("You'll go back to claude.ai.");
+    expect(mocks.apiPost).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(mocks.apiPost).toHaveBeenCalledWith("/agents/sign-in", {
+        body: { request, isAllowed: false }
+    });
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(url));
+    unmount();
+
+    query.set("redirect_uri", "https://evil.example");
+    renderWithProviders(<AllowAgent request={requestOf()} />, client());
+    screen.getByText("This app can't connect to Aster.");
+    expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
+});
+
+it("lets an agent download from Onshape only when an admin turns it on", async () => {
+    mocks.apiPost.mockResolvedValue(undefined);
+    const agent = { keyHash: "0".repeat(64), name: "Laptop" };
+    const { unmount } = renderWithProviders(
+        <ConnectAgent agent={agent} />,
+        client()
+    );
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    unmount();
+    renderWithProviders(
+        <ConnectAgent agent={agent} />,
+        client(true, AccessLevel.ADMIN)
+    );
+    await userEvent.click(
+        screen.getByLabelText("Let it download parts from Onshape")
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Connect" }));
+    expect(mocks.apiPost).toHaveBeenCalledWith("/agents", {
+        body: { ...agent, canDownload: true }
+    });
 });
 
 it("keeps only a published part's links to websites", () => {
@@ -928,4 +1322,240 @@ it("keeps only a published part's links to websites", () => {
         undefined,
         undefined
     ]);
+});
+
+describe("proven methods", () => {
+    const method: ProvenMethod = {
+        id: "m",
+        topic: "chain-tension",
+        title: "Sliding idler",
+        works: "Slots in both plates",
+        change: "Easier to reach",
+        robot: {
+            id: "one",
+            name: "Lockdown",
+            team: FIRST,
+            isPublic: true,
+            season: 2024
+        },
+        isApproved: false,
+        at: "2026-01-01T00:00:00.000Z"
+    };
+    const renderLibrary = (canApprove: boolean, robot = method.robot) => {
+        // Read again after a change, which another test's answers would break
+        mocks.apiGet.mockReturnValue(new Promise(() => undefined));
+        const queryClient = client();
+        queryClient.setQueryData<MethodsOut>(methodsQueryKey("turret"), {
+            methods: [{ ...method, robot }],
+            canApprove
+        });
+        renderWithProviders(
+            <MethodLibrary topic="turret" onTopic={vi.fn()} />,
+            queryClient
+        );
+    };
+
+    it("say why each worked and what its team would change", () => {
+        renderLibrary(false);
+        screen.getByText("Slots in both plates");
+        screen.getByText("Easier to reach");
+        screen.getByText(/Lockdown · 2024 season/);
+        screen.getByText("In review");
+        expect(screen.queryByText("Approve")).toBeNull();
+    });
+
+    it("are under the article on their topic, whose examples open the model", () => {
+        mocks.apiGet.mockReturnValue(new Promise(() => undefined));
+        const queryClient = client();
+        queryClient.setQueryData<MethodsOut>(methodsQueryKey("arm-pivot"), {
+            methods: [{ ...method, topic: "arm-pivot" }],
+            canApprove: false
+        });
+        renderWithProviders(
+            <ArticlePage topic="arm-pivot" article={ARTICLES["arm-pivot"]!} />,
+            queryClient
+        );
+        screen.getByText("HXL or another large tube");
+        screen.getByText("Sliding idler");
+        expect(
+            screen
+                .getAllByText("Open model")
+                .map((each) => each.closest("a")!.getAttribute("href"))
+        ).toContainEqual(
+            expect.stringMatching(/^\/aster\/citrus-2023\?assembly=Arm/)
+        );
+    });
+
+    it("aren't passed off as the words of a team whose CAD they're from", () => {
+        renderLibrary(false, { ...method.robot, builtBy: 9999 });
+        screen.getByText("Read from CAD");
+        screen.getByText(new RegExp(`${FIRST.program} 9999 · Lockdown`));
+        screen.getByText("What it is");
+        screen.getByText("What to weigh");
+        expect(screen.queryByText("Why it worked")).toBeNull();
+    });
+
+    it("are linked to from guidance, each at the model that shows it", () => {
+        const queryClient = client();
+        const shown = { ...method, file: "Arm Drive.assembly.json" };
+        queryClient.setQueryData<MethodsOut>(methodsQueryKey(method.topic), {
+            methods: [shown],
+            canApprove: false
+        });
+        renderWithProviders(<MethodLinks topic="chain-tension" />, queryClient);
+        const linkOf = (text: RegExp) =>
+            screen.getByText(text).closest("a")!.getAttribute("href");
+        expect(linkOf(/Sliding idler .*2024/)).toBe(
+            "/aster/one?assembly=Arm+Drive.assembly.json"
+        );
+        // A library robot's opens with the parts it's about picked out
+        expect(linkOf(/72 links \(FRC 1678, 2023\)/)).toContain(
+            "/aster/citrus-2023?assembly=Arm.assembly.json&parts=Base%2FLeft+Arm+Chain"
+        );
+        expect(linkOf(/How teams did it/)).toBe(
+            "/aster/proven?topic=chain-tension"
+        );
+    });
+
+    it("are added from a file, but for those already there", async () => {
+        mocks.apiGet.mockResolvedValue({
+            methods: [method],
+            canApprove: false
+        });
+        mocks.apiPost.mockResolvedValue({ methods: [], canApprove: false });
+        mocks.apiPut.mockResolvedValue({ methods: [], canApprove: false });
+        const { container } = renderWithProviders(
+            <RobotMethods
+                design={{
+                    ...robot("one"),
+                    record: { season: 2024 },
+                    documents: [
+                        {
+                            file: "Lift.yaml",
+                            name: "Lift",
+                            scene: "scene",
+                            report: "report"
+                        }
+                    ],
+                    canComment: true,
+                    manage: {}
+                }}
+                link={undefined}
+            />,
+            client()
+        );
+        const { topic, title, works, change } = method;
+        const written = { topic, title, works, change };
+        const added = { ...written, title: "Fixed spacing" };
+        const file = new File(
+            [
+                JSON.stringify({
+                    methods: [
+                        { ...written, works: "Reworded", file: "Lift.yaml" },
+                        { ...added, file: "Unpublished.yaml" }
+                    ]
+                })
+            ],
+            "methods.json",
+            { type: "application/json" }
+        );
+        await userEvent.upload(container.querySelector("input")!, file);
+        await waitFor(() => expect(mocks.apiPost).toHaveBeenCalledTimes(1));
+        expect(mocks.apiPost).toHaveBeenCalledWith("/designs/one/methods", {
+            body: added
+        });
+        // Its words are kept, and only the assembly it had none of is added
+        expect(mocks.apiPut).toHaveBeenCalledTimes(1);
+        expect(mocks.apiPut).toHaveBeenCalledWith("/designs/one/methods/m", {
+            body: { ...written, file: "Lift.yaml" }
+        });
+    });
+
+    it("are shown of the library's robots to somebody signed out", () => {
+        const queryClient = client(false);
+        renderWithProviders(
+            <MethodLibrary topic="climber" onTopic={vi.fn()} />,
+            queryClient
+        );
+        screen.getByText(/FRC 1678 · Citrus Circuits' Margie/);
+        screen.getByText("Open model");
+        screen.getByText("The Blue Alliance");
+        screen.getByText("Sign in to see other teams' methods");
+        expect(mocks.apiGet).not.toHaveBeenCalled();
+    });
+
+    it("are approved as they were read", async () => {
+        mocks.apiPost.mockResolvedValue(undefined);
+        renderLibrary(true);
+        await userEvent.click(screen.getByRole("button", { name: "Approve" }));
+        expect(mocks.apiPost).toHaveBeenCalledWith("/methods/m/approval", {
+            body: { isApproved: true, at: method.at }
+        });
+    });
+
+    it("aren't saved without what the team would change", async () => {
+        mocks.apiPut.mockResolvedValue({ methods: [], canApprove: false });
+        renderWithProviders(
+            <MethodForm
+                designId="one"
+                record={method.robot}
+                documents={[]}
+                method={{ ...method, change: "" }}
+            />,
+            client()
+        );
+        const save = screen.getByRole("button", { name: "Save" });
+        expect(save.hasAttribute("disabled")).toBe(true);
+        await userEvent.type(screen.getByLabelText("What we'd change"), "Tabs");
+        await userEvent.click(save);
+        expect(mocks.apiPut).toHaveBeenCalledWith(
+            "/designs/one/methods/m",
+            expect.objectContaining({
+                body: expect.objectContaining({ change: "Tabs" }) as unknown
+            })
+        );
+    });
+
+    it("start empty after another is saved", async () => {
+        mocks.apiPost.mockResolvedValue({ methods: [], canApprove: false });
+        const Open = () => (
+            <button onClick={() => openMethodForm("one", { season: 2024 }, [])}>
+                Open
+            </button>
+        );
+        renderWithProviders(
+            <ModalsProvider>
+                <Open />
+            </ModalsProvider>,
+            client()
+        );
+        await userEvent.click(screen.getByText("Open"));
+        await userEvent.type(await screen.findByLabelText("Title"), "First");
+        act(() => modals.closeAll());
+        fireEvent.click(screen.getByText("Open"));
+        await waitFor(() =>
+            expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe(
+                ""
+            )
+        );
+    });
+
+    it("come from a robot marked as a past one when it's made", async () => {
+        mocks.apiPost.mockResolvedValue({ id: "new", uploadKey: "key" });
+        renderWithProviders(<NewRobotForm teams={[TEAM]} />, client());
+        await userEvent.type(screen.getByLabelText("Name"), "Lockdown");
+        await userEvent.click(screen.getByLabelText(/Past robot/));
+        const season = screen.getByLabelText("Season");
+        await userEvent.clear(season);
+        await userEvent.type(season, "2024");
+        await userEvent.click(screen.getByRole("button", { name: "Create" }));
+        expect(mocks.apiPost).toHaveBeenCalledWith("/designs", {
+            body: {
+                teamId: TEAM.id,
+                name: "Lockdown",
+                record: { season: 2024 }
+            }
+        });
+        expect(mocks.openUploadKey).not.toHaveBeenCalled();
+    });
 });

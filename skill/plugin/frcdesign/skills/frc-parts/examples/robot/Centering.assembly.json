@@ -793,16 +793,8 @@
             "on": "Top Plate.reduction#1"
         },
         "Centering Motor": {
-            "part": "blockMotors/blockMotor",
-            "choices": {
-                "motor": "KRAKEN_X44",
-                "powerpoleBoard": "false",
-                "spacer": "false",
-                "hasPinion": "false",
-                "pinionOffset": "0 in",
-                "pinionTeeth": "12",
-                "pinionLength": "0.75 in"
-            },
+            "part": "motors/krakenX44",
+            "choices": { "wiring": "RING_TERMINALS" },
             "on": "Top Plate.left",
             "flip": true
         },
@@ -1183,6 +1175,12 @@
     },
     "accept": [
         {
+            "check": "run-wrap",
+            "parts": ["Motor Belt", "Motor Pulley"],
+            "why": "It only turns soft wheels, which slip on the coral before the belt skips",
+            "state": "e8434fdf"
+        },
+        {
             "check": "plate-dips",
             "parts": ["Bottom Plate"],
             "why": "Only the drive needs to reach back this far, and the intake's belt goes by between it and the arm",
@@ -1193,6 +1191,18 @@
             "parts": ["Top Plate"],
             "why": "Only the drive needs to reach back this far, and the intake's belt goes by between it and the arm",
             "state": "5eca5b73"
+        },
+        {
+            "check": "lookalike",
+            "parts": ["Left Upper End Strip", "Left Upper Middle Strip"],
+            "why": "Its screws only drop through the strips with drilled holes, so a wrong one is found right away",
+            "state": "45f8632a"
+        },
+        {
+            "check": "wrong-way",
+            "parts": ["Left Upper Middle Strip", "Right Upper Middle Strip"],
+            "why": "The long screws only go in with the drilled holes on top",
+            "state": "09aaf276"
         }
     ]
 }

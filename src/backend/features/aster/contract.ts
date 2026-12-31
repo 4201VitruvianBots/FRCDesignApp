@@ -1,9 +1,12 @@
 /** What the frontend and the command share with hosted robots: a leaf, so it lands in either bundle alone. */
 import type {
+    Author,
     NewComment,
     PlacedComment
 } from "../../../../skill/src/assembly/comment.ts";
+import type { Rename } from "../../../../skill/src/assembly/relink.ts";
 import type { FirstTeam } from "../teams/contract";
+import type { DesignRecord } from "./methods-contract";
 
 export const MAX_DESIGN_NAME_LENGTH = 80;
 export const MAX_TEAM_DESIGNS = 50;
@@ -24,6 +27,8 @@ export const MAX_DESIGN_PROPOSALS = 100;
 
 export const MAX_DESIGN_COMMENTS = 1000;
 export const MAX_COMMENT_MESSAGES = 200;
+/** How many comments one version can be made for. */
+export const MAX_VERSION_COMMENTS = 50;
 /** A comment as it's sent, with its picture in base 64. */
 export const MAX_COMMENT_BYTES = 15_000_000;
 
@@ -56,6 +61,8 @@ export interface DesignManifest {
     /** Whether some parts have no mass. */
     isMassPartial: boolean;
     units: "in" | "mm";
+    /** Whether it's as another CAD program had it, still to be cleaned up. */
+    isImported?: boolean;
 }
 
 /** The files a robot is designed in, which only its team can read. */
@@ -95,7 +102,14 @@ export interface PublishIn extends DesignManifest, PublishBase {
     onto?: number;
     /** What a proposal is for, now that it's changed. */
     about?: string;
+    /** The robot's comments it's an answer to, by id. */
+    comments?: string[];
+    /** What's called something else since the last version, so that comments on it still point at it. */
+    renames?: Rename[];
 }
+
+/** `POST /api/agent/robots/:designId/comment-links`, for what a publish couldn't tell. */
+export type CommentLinksIn = Omit<Rename, "isSameShape">;
 
 /** One of a robot's versions. */
 export interface DesignVersion {
@@ -106,6 +120,10 @@ export interface DesignVersion {
     at: string;
     /** What changed in it and why, in the words of whoever published it. */
     note?: string;
+    /** `ai` for one an agent published by itself. */
+    by?: Author;
+    /** The comments it's an answer to, by id. */
+    comments?: string[];
 }
 
 /** `GET /api/designs/:designId/versions`, and what each change to them answers. */
@@ -144,16 +162,21 @@ export interface VersionNameIn {
     name: string;
 }
 
-/** An example robot, which the build makes from the repository's own assembly. */
+/** An example or library robot, which the build makes from the repository's own assembly. */
 export interface DesignExample {
     /** Names it in its page's url, so it never changes. */
     id: string;
     name: string;
+    /** A library robot's: one a team built and played with. */
+    record?: DesignRecord;
     manifest: DesignManifest;
 }
 
 /** Lists every {@link DesignExample}, among the app's static files. */
 export const EXAMPLES_PATH = "/aster-examples.json";
+
+/** The generated parts' `PartLibrary`, among the app's static files, for a browser to build an imported robot with. */
+export const LIBRARY_PATH = "/aster-library.json";
 
 export function exampleFilePath(hash: string): string {
     return `/assets/aster/${hash}.bin`;
@@ -163,9 +186,12 @@ export function exampleFilePath(hash: string): string {
 export interface DesignSummary {
     id: string;
     name: string;
-    /** Absent for an example, which is nobody's. */
+    /** Absent for an example, and for the robot of someone on their own. */
     team?: FirstTeam;
+    isExample?: true;
     isPublic: boolean;
+    /** Absent for one that hasn't played. */
+    record?: DesignRecord;
     /** Absent until it's first published. */
     published?: Omit<DesignManifest, "documents">;
 }
@@ -176,6 +202,8 @@ export interface DesignsOut {
     mine: DesignSummary[];
     /** Robots to learn from, which come with the app. */
     examples: DesignSummary[];
+    /** Robots teams played with, which come with the app too. */
+    library: DesignSummary[];
     /** Every other team's public ones. */
     shared: DesignSummary[];
 }
@@ -254,8 +282,24 @@ export interface ProposalStatusIn {
 }
 
 export interface CreateDesignIn {
-    teamId: string;
+    /** Absent for someone on their own. */
+    teamId?: string;
     name: string;
+    /** For a past robot. */
+    record?: DesignRecord;
+}
+
+/** `POST /api/aster-import`: the Onshape assembly to make a STEP file of. */
+export interface OnshapeImportIn {
+    documentId: string;
+    instanceType: "w" | "v";
+    instanceId: string;
+    elementId: string;
+}
+
+export interface ImportStarted {
+    /** What `GET /api/aster-import/:translationId`, and `/file` under it once it's done, take. */
+    translationId: string;
 }
 
 export interface UploadKeyOut {
@@ -297,6 +341,22 @@ export interface NewDesignComment extends NewComment {
 /** Every comment on a robot, the oldest first; parts are named as in each one's own file. */
 export interface DesignCommentsOut {
     comments: PlacedComment[];
+    /** Whether an agent is waiting to be told of a new one. Only people are told. */
+    isHeard?: boolean;
+}
+
+/** The longest one request waits for a comment, which is less than what sits between would cut it off at. */
+export const MAX_WAIT_SECONDS = 50;
+
+/** `GET /api/agent/robots/:designId/asked?after=&seconds=`, once the team has asked something later, or the seconds are over. */
+export interface AskedOut {
+    isAsked: boolean;
+}
+
+/** `POST /api/agent/robots/:designId/comments/:commentId/working`. */
+export interface WorkOnIn {
+    /** It's on it already, and takes longer. */
+    isAgain?: boolean;
 }
 
 /** `GET /api/agent/robots`: the teams' of whoever the agent acts for, and the examples if they're an admin. */
@@ -305,7 +365,7 @@ export interface AgentRobotsOut {
 }
 
 export interface AgentRobot extends AgentProposal {
-    /** Absent for an example. */
+    /** Absent for an example, and for the robot of someone on their own. */
     team?: FirstTeam;
     isPublished: boolean;
     /** The open ones. */

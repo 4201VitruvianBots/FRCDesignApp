@@ -14,6 +14,7 @@ import {
     within,
     WORLD
 } from "./frames.ts";
+import { piecesOf, ropeAlong, type RopePath } from "./rope-path.ts";
 import { rotated } from "../../../fs/src/eval/vectors.ts";
 
 /** An entry that moves. How far it has gone is its amount: in its file's units for a slide, and degrees for a turn. */
@@ -23,6 +24,11 @@ export interface Mover {
     units: "in" | "mm";
     /** How far it can go. Any distance without. */
     range?: [number, number];
+    /** How far it can go while another mover, by index, is in a range of its own. */
+    limits?: {
+        while: { mover: number; range: [number, number] };
+        range: [number, number];
+    }[];
     /** The mover it goes along with, by index, and how far it goes for each of that one's. */
     follows?: { mover: number; ratio: number };
 }
@@ -61,8 +67,15 @@ export interface ChainPath {
     pitch: number;
     /** From the middle of its bend to the middle of its links. */
     bend: number;
-    /** How much of its pitch each link takes up. */
+    /** How long a link is, with its pins as far from its middle as each other. */
     link: number;
+}
+
+/** How a wire hangs between two things that move apart, in millimeters. */
+export interface LoopPath {
+    pieces: number;
+    /** What it always is, however near its ends come. */
+    length: number;
 }
 
 /** How a constant force spring's strip comes off its coil, in millimeters. */
@@ -77,13 +90,17 @@ export interface StripPath {
 
 /**
  * Where a part goes: along with a joint, as a run around its first two pulleys, as a spring's strip from its coil to its
- * end, or as each link of an energy chain.
+ * end, as each link of an energy chain, as each piece of a rope around its wheels, or as each of a wire's loop.
  */
 export type Place =
     | Held
     | { run: [Held, Held] }
     | { strip: [Held, Held]; path: StripPath }
-    | { chain: [Held, Held]; path: ChainPath };
+    /** Its two ends, then any rounds it goes back over. */
+    | { chain: readonly Held[]; path: ChainPath }
+    | { rope: Held[]; path: RopePath }
+    /** Its two ends, each with Z the way the wire goes there and X across it. */
+    | { loop: [Held, Held]; path: LoopPath };
 
 /** Where an assembly has been moved to. */
 export interface Position {
@@ -120,6 +137,24 @@ export function sizeOfAmount({
     return type === "slide" ? MM[units] : Math.PI / 180;
 }
 
+/** Every limit a mover is under, by where the others are. */
+export function limitsNow(
+    movers: readonly Mover[],
+    { limits = [] }: Mover,
+    amounts: readonly number[]
+): NonNullable<Mover["limits"]> {
+    return limits.filter(({ while: { mover, range } }) => {
+        const amount = amounts[mover];
+        const [least, most] = movers[mover].range ?? [];
+        // One stops where the next starts, but for the ends of how far it goes
+        const isPast =
+            amount > range[0] || (amount === least && amount === range[0]);
+        const isShort =
+            amount < range[1] || (amount === most && amount === range[1]);
+        return isPast && isShort;
+    });
+}
+
 /** Moves an assembly, and says where that puts its parts. */
 export class Mechanism {
     readonly start: Position;
@@ -143,6 +178,33 @@ export class Mechanism {
         this.gaps = linkages.map((linkage) =>
             gapOf(linkage, this.start.joints)
         );
+    }
+
+    /** How far a mover can go from where everything is, or undefined for any distance. */
+    rangeIn(
+        index: number,
+        { amounts }: Position
+    ): [number, number] | undefined {
+        const { movers } = this.motion;
+        const now = amounts[index];
+        let [from, to] = movers[index].range ?? [-Infinity, Infinity];
+        for (const { range } of limitsNow(movers, movers[index], amounts)) {
+            from = Math.max(from, range[0]);
+            to = Math.min(to, range[1]);
+        }
+        // Where another's limit doesn't let that one be, this can't go
+        for (const [i, { limits = [] }] of movers.entries()) {
+            for (const { while: zone, range } of limits) {
+                const isWithin =
+                    amounts[i] >= range[0] && amounts[i] <= range[1];
+                if (zone.mover !== index || isWithin) continue;
+                if (now >= zone.range[1]) from = Math.max(from, zone.range[1]);
+                else if (now <= zone.range[0]) to = Math.min(to, zone.range[0]);
+            }
+        }
+        if (from === -Infinity && to === Infinity) return undefined;
+        // Somewhere it can't be already, it can still go back
+        return [Math.min(from, now), Math.max(to, now)];
     }
 
     /** Whether someone says how far it goes, and nothing else does. */
@@ -321,27 +383,45 @@ export class Mechanism {
 function heldIn(place: Place): Held[] {
     if ("chain" in place) return [place.chain[1], place.chain[0]];
     if ("strip" in place) return [place.strip[1], place.strip[0]];
+    if ("rope" in place) return place.rope;
+    if ("loop" in place) return [place.loop[1], place.loop[0]];
     return "run" in place ? place.run : [place];
 }
 
-/** Where a place is once an assembly has moved: one frame, or an energy chain's links'. */
-export function framesOf(place: Place, { joints }: Position): Frame[] {
-    const heldAt = ({ joint, at }: Held) =>
-        joint === undefined || joints[joint] === WORLD
-            ? at
-            : within(joints[joint], at);
+/** How many pieces are at a place that's drawn as many of one shape. */
+export function piecesIn(place: Place): number | undefined {
+    if ("chain" in place) return place.path.links;
+    if ("loop" in place) return place.path.pieces;
+    return "rope" in place ? piecesOf(place.path) : undefined;
+}
+
+/** Where something held is once an assembly has moved. */
+export function heldAt({ joint, at }: Held, { joints }: Position): Frame {
+    return joint === undefined || joints[joint] === WORLD
+        ? at
+        : within(joints[joint], at);
+}
+
+/** Where a place is once an assembly has moved: one frame, or an energy chain's links' or a rope's pieces'. */
+export function framesOf(place: Place, position: Position): Frame[] {
+    const whereIs = (held: Held) => heldAt(held, position);
     if ("chain" in place) {
-        const [from, to] = place.chain.map(heldAt);
-        return linksAlong(from, to, place.path);
+        const [from, to, ...rounds] = place.chain.map(whereIs);
+        return linksAlong(from, to, place.path, ...rounds);
+    }
+    if ("rope" in place) return ropeAlong(place.rope.map(whereIs), place.path);
+    if ("loop" in place) {
+        const [from, to] = place.loop.map(whereIs);
+        return loopAlong(from, to, place.path);
     }
     if ("strip" in place) {
         const { radius, drawn, past } = place.path;
-        const [coil, end] = place.strip.map(heldAt);
+        const [coil, end] = place.strip.map(whereIs);
         const { at, length } = stripAlong(coil, end, radius);
         return [{ ...at, x: scale(at.x, (length + past) / drawn) }];
     }
-    if ("run" in place) return [runFrame(place.run.map(heldAt))];
-    return [heldAt(place)];
+    if ("run" in place) return [runFrame(place.run.map(whereIs))];
+    return [whereIs(place)];
 }
 
 /** A run's own frame: in the middle of its first pulley, with X toward its second. */
@@ -380,70 +460,198 @@ export function lanesOf(from: Frame, to: Frame) {
     return { ahead, side, apart: norm(side) };
 }
 
+/**
+ * How an energy chain lies when it goes back over a round, such as a stage's end, to get to its other end inside. It
+ * leaves its first end, turns back, goes around the round the same way it turned, and comes to its other end from behind.
+ * Two rounds are the corners of a guide, which it goes straight across between.
+ */
+export function lanesOver(
+    from: Frame,
+    to: Frame,
+    over: Frame,
+    /** The second of two. */
+    last = over
+) {
+    const toEnd = lanesOf(from, to);
+    const [toFirst, toLast] = [over, last].map((each) => lanesOf(from, each));
+    const out = sub(toLast.side, toEnd.side);
+    const lastRadius = norm(out);
+    const across = lastRadius > 1e-6 ? unit(out) : from.x;
+    // Both corners reach as far back
+    const radius = lastRadius + toFirst.ahead - toLast.ahead;
+    const apart = dot(toFirst.side, across) + radius;
+    /** Straight, from one corner to the other. */
+    const between = dot(sub(toFirst.side, toLast.side), across);
+    return {
+        ahead: toEnd.ahead,
+        /** How far along each round's middle is. */
+        round: toFirst.ahead,
+        lastRound: toLast.ahead,
+        across,
+        radius,
+        lastRadius,
+        between,
+        /** From the lane it starts in to the one it comes back in. */
+        apart,
+        /** From where it starts around the first to its other end. */
+        beyond:
+            (Math.PI / 2) * (radius + lastRadius) +
+            between +
+            toEnd.ahead -
+            toLast.ahead
+    };
+}
+
 /** What's left for a chain's straight parts once it's around its bend. */
-export function straightOf({ links, pitch, bend }: ChainPath): number {
-    return links * pitch - Math.PI * bend;
+export function straightOf(path: ChainPath): number {
+    const { links, pitch, bend } = path;
+    return links * pitch + 2 * pastPin(path) - Math.PI * bend;
+}
+
+/** How far a link goes on past its pin, which is all that's between a chain's end and its first. */
+function pastPin({ link, pitch }: ChainPath): number {
+    return (link - pitch) / 2;
 }
 
 /**
  * Where each link starts, X along the chain and Z out of its bend. It leaves both ends along the first one's Z, and turns
  * back halfway between how far each lets it reach.
  */
-export function linksAlong(from: Frame, to: Frame, path: ChainPath): Frame[] {
+export function linksAlong(
+    from: Frame,
+    to: Frame,
+    path: ChainPath,
+    ...rounds: Frame[]
+): Frame[] {
     const { links, link } = path;
-    const { ahead, side, apart } = lanesOf(from, to);
+    const past = pastPin(path);
+    const lanes = lanesOf(from, to);
+    const [over, second] = rounds;
+    const last = over && lanesOver(from, to, over, second);
+    const { apart } = last ?? lanes;
     const out = from.z;
-    const across = apart > 1e-6 ? unit(side) : from.x;
+    const across = last?.across ?? (apart > 1e-6 ? unit(lanes.side) : from.x);
     const radius = apart / 2;
-    const reach = Math.max((ahead + straightOf(path)) / 2, ahead, 0);
+    /** Where it's done with the lane it comes back in. */
+    const ahead = last?.round ?? lanes.ahead;
+    const beyond = last?.beyond ?? 0;
+    const reach = Math.max((ahead + straightOf(path) - beyond) / 2, ahead, 0);
     const around = Math.PI * radius;
-    const total = reach + around + (reach - ahead);
+    const total = reach + around + (reach - ahead) + beyond;
     const middle: Vec3 = pointFrom(
         { origin: from.origin, x: across, y: out, z: cross(across, out) },
         [radius, reach, 0]
     );
-    const middles = Array.from({ length: links }, (_, i) => {
-        // Drawn from end to end, even where it's a little too long or short
-        const along = ((i + 0.5) / links) * total;
-        if (along < reach) {
-            const origin = pointFrom({ ...from, x: across, y: out }, [
-                0,
-                along,
+    const side = cross(out, across);
+    /** The pin that far along it. */
+    const pinAt = (along: number): Vec3 => {
+        const lane = { ...from, x: across, y: out };
+        if (along <= reach) return pointFrom(lane, [0, along, 0]);
+        const down = along - reach - around;
+        const left = down - (reach - ahead);
+        if (last && left > 0) {
+            const quarter = Math.PI / 2;
+            const first = left / last.radius;
+            if (first < quarter) {
+                return pointFrom(lane, [
+                    apart - last.radius * (1 - Math.cos(first)),
+                    ahead - last.radius * Math.sin(first),
+                    0
+                ]);
+            }
+            const down = left - quarter * last.radius;
+            const { lastRadius, lastRound, between } = last;
+            const corner = apart - last.radius - between;
+            if (down < between) {
+                return pointFrom(lane, [
+                    apart - last.radius - down,
+                    ahead - last.radius,
+                    0
+                ]);
+            }
+            const second = Math.min((down - between) / lastRadius, quarter);
+            return pointFrom(lane, [
+                corner - lastRadius * Math.sin(second),
+                lastRound -
+                    lastRadius * Math.cos(second) +
+                    (down - between - second * lastRadius),
                 0
             ]);
-            return frame(origin, scale(across, -1), out);
         }
-        const past = along - reach - around;
-        if (past > 0) {
-            const origin = pointFrom({ ...from, x: across, y: out }, [
-                apart,
-                reach - past,
-                0
-            ]);
-            return frame(origin, across, scale(out, -1));
-        }
+        if (down >= 0) return pointFrom(lane, [apart, reach - down, 0]);
         const angle = (along - reach) / radius;
-        const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
-        const outward = pointFrom({ ...WORLD, x: across, y: out }, [
-            -cos,
-            sin,
+        return pointFrom({ ...lane, origin: middle }, [
+            -radius * Math.cos(angle),
+            radius * Math.sin(angle),
             0
         ]);
-        const forward = pointFrom({ ...WORLD, x: across, y: out }, [
-            sin,
-            cos,
-            0
-        ]);
-        const origin = pointFrom(
-            { origin: middle, x: outward, y: forward, z: WORLD.z },
-            [radius, 0, 0]
-        );
-        return frame(origin, outward, forward);
+    };
+    // Drawn from end to end, even where it's a little too long or short
+    const pins = Array.from({ length: links + 1 }, (_, i) =>
+        pinAt(past + (i / links) * (total - 2 * past))
+    );
+    return pins.slice(1).map((next, i) => {
+        const x = unit(sub(next, pins[i]));
+        const middle = scale(add(pins[i], next), 0.5);
+        return {
+            origin: add(middle, scale(x, -link / 2)),
+            x,
+            y: side,
+            z: cross(x, side)
+        };
     });
-    return middles.map((at) => ({
-        ...at,
-        origin: pointFrom(at, [-link / 2, 0, 0])
-    }));
+}
+
+/** Points along a loop that leaves each end `reach` of the way it goes there. */
+export function loopLine(
+    from: Frame,
+    to: Frame,
+    reach: number,
+    pieces: number
+): Vec3[] {
+    const [a, d] = [from.origin, to.origin];
+    const b = add(a, scale(from.z, reach));
+    const c = sub(d, scale(to.z, reach));
+    return Array.from({ length: pieces + 1 }, (_, i) => {
+        const t = i / pieces;
+        const left = 1 - t;
+        return add(
+            add(scale(a, left ** 3), scale(b, 3 * t * left ** 2)),
+            add(scale(c, 3 * t * t * left), scale(d, t ** 3))
+        );
+    });
+}
+
+export function lengthOfLine(line: readonly Vec3[]): number {
+    return line.reduce(
+        (sum, point, i) => (i ? sum + norm(sub(point, line[i - 1])) : 0),
+        0
+    );
+}
+
+/** Where a loop runs: as far out from both ends as leaves it as long as it is. */
+export function loopRun(from: Frame, to: Frame, path: LoopPath): Vec3[] {
+    let [least, most] = [0, path.length];
+    for (let i = 0; i < 24; i++) {
+        const reach = (least + most) / 2;
+        const line = loopLine(from, to, reach, path.pieces);
+        if (lengthOfLine(line) < path.length) least = reach;
+        else most = reach;
+    }
+    return loopLine(from, to, least, path.pieces);
+}
+
+/** Where each piece of a loop starts, X along it and as long as the piece, and Y across it. */
+function loopAlong(from: Frame, to: Frame, path: LoopPath): Frame[] {
+    const line = loopRun(from, to, path);
+    const last = dot(from.x, to.x) < 0 ? scale(to.x, -1) : to.x;
+    return line.slice(1).map((next, i) => {
+        const along = sub(next, line[i]);
+        const t = (i + 0.5) / path.pieces;
+        const across = add(scale(from.x, 1 - t), scale(last, t));
+        const { z, x } = frame(line[i], along, across);
+        return { origin: line[i], x: along, y: x, z: cross(z, x) };
+    });
 }
 
 function movedBy(

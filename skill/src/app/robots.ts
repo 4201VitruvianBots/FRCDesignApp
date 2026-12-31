@@ -1,23 +1,32 @@
 /** The robots hosted in Aster, and what their teams say about them. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type {
-    AgentProposal,
-    AgentRobotsOut,
-    NewProposalIn,
-    NewProposalOut,
-    NewDesignComment,
-    DesignCommentsOut,
-    DesignOut,
-    DesignProposalsOut
+import {
+    MAX_WAIT_SECONDS,
+    type AgentProposal,
+    type AgentRobotsOut,
+    type AskedOut,
+    type NewProposalIn,
+    type NewProposalOut,
+    type NewDesignComment,
+    type DesignCommentsOut,
+    type DesignOut,
+    type DesignProposalsOut,
+    type WorkOnIn
 } from "../../../src/backend/features/aster/contract.ts";
-import { answerOf, isAskedAfter } from "../assembly/answering.ts";
+import {
+    answerOf,
+    isAskedAfter,
+    PUBLISH_CHANGES,
+    taggedOf
+} from "../assembly/answering.ts";
 import type {
     CommentType,
     PlacedComment,
     ProposalDetail,
     ReplyExtras
 } from "../assembly/comment.ts";
+import { goneNames } from "../assembly/relink.ts";
 import type { AssemblyScene } from "../assembly/scene.ts";
 import { PartsError } from "../library.ts";
 import { ask, type Send } from "./client.ts";
@@ -59,11 +68,13 @@ export async function robotComments(
     const answer = answerOf(comments, comments.filter(isShown));
     return {
         ...answer,
+        publishing: answer.howToAnswer && PUBLISH_CHANGES,
         comments: await Promise.all(
             answer.comments.map(async (comment) => {
                 const { id, file, status, type, parts, drawnOn } = comment;
                 const { needsReply, detail } = comment;
-                const { pose, moved, messages, hasPicture } = comment;
+                const { pose, moved, messages, hasPicture, isWorking } =
+                    comment;
                 let picture: string | undefined;
                 if (hasPicture) {
                     const found = await send("GET", `${path}/${id}/picture`);
@@ -81,8 +92,10 @@ export async function robotComments(
                     detail,
                     status,
                     needsReply,
+                    isWorking,
                     parts,
                     drawnOn,
+                    tagged: taggedOf(comment),
                     pose,
                     moved,
                     picture,
@@ -124,6 +137,8 @@ export async function lookAtRobot(
     return {
         open: sum("open"),
         needReply: sum("needReply"),
+        beforeAnswering: answers[0].beforeAnswering,
+        publishing: answers[0].publishing,
         howToAnswer: Object.assign(
             {},
             ...answers.map(({ howToAnswer }) => howToAnswer)
@@ -133,6 +148,20 @@ export async function lookAtRobot(
             comments.map((comment) => ({ robot: asked[i].id, ...comment }))
         )
     };
+}
+
+/** Waits until the team has asked something that's still to be answered, or the app has held on for long enough. */
+export function waitForAsked(
+    send: Send,
+    robot: string,
+    after: number,
+    atMostMs: number
+): Promise<AskedOut> {
+    const query = new URLSearchParams({
+        after: new Date(after).toISOString(),
+        seconds: String(Math.min(MAX_WAIT_SECONDS, Math.ceil(atMostMs / 1000)))
+    });
+    return ask(send, "GET", `${robotPath(robot)}/asked?${query.toString()}`);
 }
 
 /** Comments on parts of one of a robot's assemblies: the top one, unless it's named. */
@@ -182,21 +211,16 @@ export async function commentOnRobot(
 }
 
 /** That each part named is in a published scene. */
-async function checkNames(
+export async function checkNames(
     send: Send,
     robot: string,
-    scene: string,
+    hash: string,
     names: string[]
 ): Promise<void> {
     if (!names.length) return;
-    const { parts } = await readScene(send, robot, scene);
-    for (const name of names) {
-        const isThere = parts.some(
-            ({ id, entry }) =>
-                id === name || entry === name || entry.startsWith(`${name}/`)
-        );
-        if (!isThere) throw new PartsError(`No part ${name}`);
-    }
+    const scene = await readScene(send, robot, hash);
+    const [gone] = goneNames(scene, names);
+    if (gone !== undefined) throw new PartsError(`No part ${gone}`);
 }
 
 export function readScene(
@@ -244,6 +268,29 @@ export async function replyOnRobot(
     return brief(comments.find((each) => each.id === id)!);
 }
 
-function brief({ id, file, type, status, parts, messages }: PlacedComment) {
+/** Shows a robot's team that an AI is on a comment, until it answers. */
+export async function workOnRobotComment(
+    send: Send,
+    robot: string,
+    id: string,
+    isAgain: boolean
+): Promise<unknown> {
+    const { comments } = await ask<DesignCommentsOut>(
+        send,
+        "POST",
+        `${robotPath(robot)}/comments/${encodeURIComponent(id)}/working`,
+        { isAgain } satisfies WorkOnIn
+    );
+    return brief(comments.find((each) => each.id === id)!);
+}
+
+export function brief({
+    id,
+    file,
+    type,
+    status,
+    parts,
+    messages
+}: PlacedComment) {
     return { id, file, type, status, parts, messages };
 }

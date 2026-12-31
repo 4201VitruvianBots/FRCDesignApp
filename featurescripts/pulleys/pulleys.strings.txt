@@ -7,12 +7,13 @@ FeatureScript by Alex Kempen.
 
 Dialog
     Vendor: WCP | AndyMark | LAI | REV | ThriftyBot
-    Belt: HTD 5mm | GT2 3mm
+    Belt: HTD 5mm | GT2 3mm | RT25
     Bore:
         | SplineXS
         | 1/2 in hex
         | HXL
         | 3/8 in hex
+        | MAXSpline
         | 1.125 in bearing
         | Hub
         | Falcon spline
@@ -31,17 +32,33 @@ Dialog
         | 20T Aluminum
         | 24T Aluminum
         | 24T Aluminum (Reinforced)
+        | 24T Plastic
         | 30T Aluminum
         | 30T Aluminum (Reinforced)
         | 30T Plastic
+        | 32T Plastic
         | 36T Aluminum
         | 36T Aluminum (Reinforced)
         | 36T Plastic
         | 39T Plastic
+        | 40T Plastic
         | 42T Plastic
+        | 42T Plastic (Extension)
         | 48T Aluminum
         | 48T Plastic
+        | 56T Plastic
         | 60T Aluminum
         | 60T Plastic
+        | 64T Plastic
         | 72T Plastic
-    Width: 9 mm | 15 mm | 18 mm | 18.5 mm | 2x 15 mm | 5/16 in
+    Width: 9 mm | 15 mm | 18 mm | 18.5 mm | 2x 15 mm | 5/16 in | 1/2 in | 1 in
+
+Toothless pulley
+================
+A belt idler or winch spool.
+FeatureScript by Alex Kempen.
+
+Dialog
+    Vendor: WCP | AndyMark | LAI | REV | ThriftyBot
+    Type: Belt idler | Winch spool
+    Length: 7/8 in | 1-3/16 in | 1-11/16 in

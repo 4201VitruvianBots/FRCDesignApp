@@ -10,9 +10,10 @@ import(path : "released/belt/robotBeltCommon.fs", version : "");
 import(path : "released/belt/robotPulleyCommon.fs", version : "");
 
 // Each belt's teeth, as vendors cut them
-const BELT_TYPES = {
+export const BELT_TYPES = {
         PulleyBelt.HTD_5MM : BeltType._5_MM_HTD,
-        PulleyBelt.GT2_3MM : BeltType._3_MM_GT2
+        PulleyBelt.GT2_3MM : BeltType._3_MM_GT2,
+        PulleyBelt.RT25 : BeltType.RT25
     };
 
 // How far inside the teeth's roots the hub reaches, and twice as far, where the teeth start: they overlap between
@@ -65,6 +66,39 @@ export function buildPulley(context is Context, id is Id, pulley is map) returns
     return body;
 }
 
+/** A pulley without teeth (an entry of `PLAIN_PULLEYS`), centered on the origin along Z: turned, then bored. */
+export function buildPlainPulley(context is Context, id is Id, pulley is map) returns Query
+{
+    const half = pulley.length / 2;
+    const outline = concatenateArrays([
+                [vector(0 * meter, 0 * meter)],
+                pulley.outline,
+                [vector(0 * meter, pulley.length)]
+            ]);
+    const body = revolvePolygons(context, id + "turned", [mapArray(outline, point => point - vector(0 * meter, half))]);
+    const past = half + 1 * millimeter;
+    var cuts = [pulleyBoreTool(context, id + "bore", { "shape" : "hex", "across" : pulley.across }, past)];
+    if (pulley.holes != undefined)
+    {
+        const sketch = newSketchOnPlane(context, id + "holes", { "sketchPlane" : XY_PLANE });
+        for (var side in [-1, 1])
+        {
+            skCircle(sketch, "hole" ~ side, { "center" : vector(side * pulley.holes.circle / 2, 0 * meter), "radius" : pulley.holes.diameter / 2 });
+        }
+        skSolve(sketch);
+        opExtrude(context, id + "extrudeHoles", {
+                    "entities" : qSketchRegion(id + "holes"),
+                    "direction" : -Z_DIRECTION,
+                    "endBound" : BoundingType.BLIND,
+                    "endDepth" : past
+                });
+        cuts = append(cuts, qCreatedBy(id + "extrudeHoles", EntityType.BODY)->qBodyType(BodyType.SOLID));
+    }
+    subtract(context, id + "cut", body, qUnion(cuts));
+    cleanup(context, id + "deleteSketches", qCreatedBy(id, EntityType.BODY)->qSketchFilter(SketchObject.YES));
+    return body;
+}
+
 /** Marks a ring of holes, each a #10 screw's clearance. */
 function markHoles(context is Context, id is Id, body is Query, holes is map, halfWidth is ValueWithUnits)
 {
@@ -114,7 +148,7 @@ export function hubProfile(pulley is map) returns array
                 })]);
 }
 
-/** A ring of holes' tools, out to `past` each way. */
+/** A ring of holes' tools, out to `past` each way, with any nuts' pockets. */
 function holeTools(context is Context, id is Id, holes is map, past is ValueWithUnits) returns Query
 {
     const sketch = newSketchOnPlane(context, id + "sketch", { "sketchPlane" : XY_PLANE });
@@ -123,7 +157,20 @@ function holeTools(context is Context, id is Id, holes is map, past is ValueWith
         skCircle(sketch, "hole" ~ i, { "center" : vector(cos(angle), sin(angle)) * holes.radius, "radius" : holes.diameter / 2 });
     }
     skSolve(sketch);
-    return extrudeBothWays(context, id + "extrude", qSketchRegion(id + "sketch"), 0 * meter, past);
+    const through = extrudeBothWays(context, id + "extrude", qSketchRegion(id + "sketch"), 0 * meter, past);
+    if (holes.nutAcross == undefined)
+    {
+        return through;
+    }
+    const nuts = newSketchOnPlane(context, id + "nutSketch", { "sketchPlane" : XY_PLANE });
+    const corner = vector(holes.nutAcross / 2 / cos(30 * degree), 0 * meter);
+    for (var i, angle in holes.angles)
+    {
+        const center = vector(cos(angle), sin(angle)) * holes.radius;
+        skRegularPolygon(nuts, "nut" ~ i, { "center" : center, "firstVertex" : center + corner, "sides" : 6 });
+    }
+    skSolve(nuts);
+    return qUnion([through, extrudeBothWays(context, id + "nuts", qSketchRegion(id + "nutSketch"), holes.nutFloor, past)]);
 }
 
 /** A ring of windows' tools: through, or on each side from `floor` out to `past`. */
@@ -181,6 +228,10 @@ function pulleyBoreTool(context is Context, id is Id, bore is map, past is Value
     else if (bore.shape == "splineXs")
     {
         skSplineProfile(sketch, "spline", { "splineType" : SplineType.SPLINE_XS });
+    }
+    else if (bore.shape == "maxSpline")
+    {
+        skSplineProfile(sketch, "spline", { "splineType" : SplineType.MAX_SPLINE });
     }
     else if (bore.shape == "falcon")
     {

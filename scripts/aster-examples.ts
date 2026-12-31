@@ -1,19 +1,27 @@
 /**
- * Builds Aster's example robots into `public/`, for the app to serve; see
+ * Builds Aster's example robots, and the parts its imports are built with, into `public/`, for the app to serve; see
  * docs/architecture/aster.md. Calls no Onshape.
  *
  *     npm run aster:examples
  */
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { fork } from "node:child_process";
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { loadGeometryKernel } from "../fs/src/eval/geometry-node.ts";
 import { partLibrary } from "../skill/part-library.ts";
-import { Loader } from "../skill/src/assembly/load.ts";
-import { buildRobot } from "../skill/src/assembly/publish.ts";
+import {
+    LIBRARY_ROBOTS,
+    libraryPicturePath
+} from "../skill/src/assembly/library-robots.ts";
+import { floatingIn } from "../skill/src/assembly/floating.ts";
+import { type Assembly, Loader } from "../skill/src/assembly/load.ts";
+import { buildRobot } from "../skill/src/assembly/build-robot.ts";
 import { loadSandbox } from "../skill/src/assembly/sandbox.ts";
+import { worldOf } from "../skill/src/assembly/world.ts";
 import {
     exampleFilePath,
     EXAMPLES_PATH,
+    LIBRARY_PATH,
     type DesignExample
 } from "../src/backend/features/aster/contract.ts";
 
@@ -30,24 +38,99 @@ const EXAMPLES = [
     }
 ];
 
+/** Robots teams played with, which aren't held to the checks. */
+const LIBRARY = LIBRARY_ROBOTS.map(({ id, name, file, record }) => ({
+    id,
+    name,
+    file: `robots/${id}/${file}`,
+    record
+}));
+
 const root = resolve(import.meta.dirname, "..");
 const inPublic = (path: string) => join(root, "public", path);
 const folder = dirname(inPublic(exampleFilePath("")));
 
-await Promise.all([loadGeometryKernel(), loadSandbox()]);
-const library = await partLibrary(root, "examples");
-rmSync(folder, { recursive: true, force: true });
-mkdirSync(folder, { recursive: true });
+const all: (Omit<DesignExample, "manifest"> & { file: string })[] = [
+    ...EXAMPLES,
+    ...LIBRARY
+];
 
-const examples = EXAMPLES.map(({ id, name, file }): DesignExample => {
-    const { files, manifest } = buildRobot(
-        new Loader(library),
-        join(root, file)
-    );
+async function build(id: string): Promise<DesignExample> {
+    const { name, file, record } = all.find((each) => each.id === id)!;
+    await Promise.all([loadGeometryKernel(), loadSandbox()]);
+    const loader = new Loader(await partLibrary(root, "examples"));
+    if (record) checkImport(loader.load(join(root, file)));
+    const { files, manifest, source } = buildRobot(loader, join(root, file), {
+        isChecked: !record
+    });
+    const sources = new Set(Object.values(source.files));
     for (const [hash, bytes] of files) {
+        if (sources.has(hash)) continue;
         writeFileSync(inPublic(exampleFilePath(hash)), bytes);
     }
-    return { id, name, manifest };
-});
-writeFileSync(inPublic(EXAMPLES_PATH), JSON.stringify(examples));
-console.log(`Built ${examples.length} example robots`);
+    return { id, name, record, manifest };
+}
+
+/** Parts that touch nothing mean an import left out what's between. Visitors see no checks on these, so it stops here. */
+function checkImport(robot: Assembly): void {
+    const at = robot.placed("start");
+    const floating = floatingIn(
+        robot.parts.map((part, i) => worldOf(part, at[i])),
+        robot.runs
+    );
+    if (!floating.length) return;
+    const names = floating.map((group) =>
+        group.map(({ part }) => part.id).join(", ")
+    );
+    throw new Error(
+        `${robot.file.name} has parts that touch nothing else:\n${names.join("\n")}`
+    );
+}
+
+/** Each in a process of its own, since one alone takes minutes. */
+function buildApart(id: string): Promise<DesignExample> {
+    return new Promise((done, fail) => {
+        const child = fork(import.meta.filename, [id]);
+        let built: DesignExample | undefined;
+        child.on("message", (message) => (built = message as DesignExample));
+        child.on("error", fail);
+        child.on("exit", () =>
+            built ? done(built) : fail(new Error(`Couldn't build ${id}`))
+        );
+    });
+}
+
+/** A robot takes over 3 GB, and CI's runners have 16. */
+const AT_ONCE = 3;
+
+async function buildAll(): Promise<DesignExample[]> {
+    const examples: DesignExample[] = [];
+    const left = all.entries();
+    const work = async () => {
+        for (const [i, { id }] of left) examples[i] = await buildApart(id);
+    };
+    await Promise.all(Array.from({ length: AT_ONCE }, work));
+    return examples;
+}
+
+const [only] = process.argv.slice(2);
+if (only) {
+    process.send!(await build(only), () => process.disconnect());
+} else {
+    rmSync(folder, { recursive: true, force: true });
+    mkdirSync(folder, { recursive: true });
+    const examples = await buildAll();
+    for (const { id, methods } of LIBRARY_ROBOTS) {
+        for (const { picture } of methods) {
+            const served = inPublic(libraryPicturePath(id, picture));
+            mkdirSync(dirname(served), { recursive: true });
+            cpSync(join(root, "robots", id, "pictures", picture), served);
+        }
+    }
+    writeFileSync(inPublic(EXAMPLES_PATH), JSON.stringify(examples));
+    writeFileSync(
+        inPublic(LIBRARY_PATH),
+        JSON.stringify(await partLibrary(root, "examples"))
+    );
+    console.log(`Built ${examples.length} example robots`);
+}

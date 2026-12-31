@@ -38,7 +38,7 @@ Unreleased.
 | Select a sketch point, circle, or mate connector to use. | error | no location | `location` | none |
 | Failed to read the device's definition: `<error>` | error | reading the definition fails | `devicePartStudio` or `device` | none |
 | Failed to bring in the device's model: `<error>` | error | instantiating the model fails | `includeModel` | none |
-| The `<device>` isn't in the device library yet, so it has no model and its holes and ports are placeholders. | info | a list device without a `DEVICE_LIBRARY` entry | | none |
+| The `<device>` isn't in the device library yet, so it has no model and its holes and ports are placeholders. | info | a list device in neither `DEVICE_MODELS` nor `DEVICE_LIBRARY` | | none |
 | `core/mounting.fs`'s angle reference errors | error | a bad angle reference | `location`, `angleReference` | none |
 | The parts to cut aren't behind the sketch point. Flip the primary axis. | error | no part of the merge scope behind the point | `oppositeDirection`, `scope` | none |
 | Failed to cut the mounting holes. | error | the boolean fails | `scope`, the holes | `HOLE_CUT_FAIL` |
@@ -70,4 +70,5 @@ The body runs in a `try` that passes on its own errors and turns any other into 
 
 ## Issues found
 
-- A list device not yet in the device library (`DEVICE_LIBRARY`) has no model, and placeholder holes and ports.
+- A list device in neither `DEVICE_MODELS` nor the device library (`DEVICE_LIBRARY`) has no model, and placeholder
+  holes and ports. One in `DEVICE_MODELS` is built by FRCDesign's builder for it, with its mounting holes cut through.

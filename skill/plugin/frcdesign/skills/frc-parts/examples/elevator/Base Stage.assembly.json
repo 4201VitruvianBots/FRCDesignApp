@@ -22,6 +22,50 @@
                     ],
                     "diameter": 0.4,
                     "through": false
+                },
+                "wires": {
+                    "face": "-z",
+                    "at": [
+                        [10.6, 0],
+                        [9.4, 0]
+                    ],
+                    "diameter": 0.7
+                },
+                "leads": {
+                    "face": "-z",
+                    "at": [[14.5, 0]],
+                    "diameter": 0.8
+                },
+                "can": {
+                    "face": "+y",
+                    "at": [
+                        [1.6, 0],
+                        [24.4, 0]
+                    ],
+                    "diameter": 0.3
+                }
+            },
+            "ties": {
+                "motorTies": {
+                    "face": "+y",
+                    "at": [
+                        [1.1, -0.75, 90],
+                        [24.9, -0.75, 90]
+                    ],
+                    "across": 0.6,
+                    "diameter": 0.19
+                },
+                "canTie": {
+                    "face": "+y",
+                    "at": [[2.1, -0.75, 90]],
+                    "across": 0.6,
+                    "diameter": 0.19
+                },
+                "jointTie": {
+                    "face": "+y",
+                    "at": [[25.5, -0.75, 90]],
+                    "across": 0.6,
+                    "diameter": 0.19
                 }
             }
         },
@@ -313,7 +357,8 @@
                 "finish": "BLACK",
                 "length": "IN_0_3125"
             },
-            "on": "Left Top Bearing Plate.retention"
+            "on": "Left Top Bearing Plate.retention.back",
+            "at": [0, 0, 0.063]
         },
         "Left Planetary Plate": {
             "part": "elevatorPlates/elevatorPlate",
@@ -371,7 +416,8 @@
             "choices": {
                 "inputKit": "STANDARD",
                 "stages": "STAGES_2",
-                "output": "HEX_BORE"
+                "output": "HEX_BORE",
+                "motor": "NONE"
             },
             "at": [-7, -2.7434, 1.3937],
             "zAxis": [-1, 0, 0],
@@ -395,15 +441,9 @@
             ]
         },
         "Left Motor": {
-            "part": "blockMotors/blockMotor",
+            "part": "motors/krakenX60",
             "choices": {
-                "motor": "KRAKEN_X60",
-                "spacer": "false",
-                "hasPinion": "false",
-                "pinionOffset": "0 in",
-                "pinionTeeth": "12",
-                "pinionLength": "0.75 in",
-                "powerpoleBoard": "false"
+                "wiring": "RING_TERMINALS"
             },
             "on": "Left Planetary.inputMateConnector",
             "flip": true,
@@ -470,8 +510,8 @@
                 [-0.125, -1.0],
                 [0, -1.0],
                 [0, -0.9325],
-                [6.45, -0.9325],
-                [6.45, 0.9325],
+                [5, -0.9325],
+                [5, 0.9325],
                 [0, 0.9325],
                 [0, 1.0],
                 [-0.125, 1.0]
@@ -490,13 +530,6 @@
                         [3, 0.5],
                         [4.5, -0.5],
                         [4.5, 0.5]
-                    ],
-                    "diameter": 0.201
-                },
-                "chain": {
-                    "at": [
-                        [6, -0.5],
-                        [6, 0.5]
                     ],
                     "diameter": 0.201
                 }
@@ -522,15 +555,6 @@
                         [3.4, 0.5]
                     ],
                     "corner": 0.2
-                },
-                {
-                    "outline": [
-                        [4.9, -0.5],
-                        [5.6, -0.5],
-                        [5.6, 0.5],
-                        [4.9, 0.5]
-                    ],
-                    "corner": 0.2
                 }
             ]
         },
@@ -541,7 +565,12 @@
             },
             "at": [-3.25, -2.375, 34.5],
             "zAxis": [0, 1, 0],
-            "xAxis": [1, 0, 0]
+            "xAxis": [1, 0, 0],
+            "connectors": {
+                "rope": {
+                    "at": [0.25, 0, 0.2205]
+                }
+            }
         },
         "Left Clamp Top": {
             "part": "elevatorHardware/elevatorHardware",
@@ -828,7 +857,8 @@
                 "finish": "BLACK",
                 "length": "IN_0_3125"
             },
-            "on": "Right Top Bearing Plate.retention"
+            "on": "Right Top Bearing Plate.retention.back",
+            "at": [0, 0, 0.063]
         },
         "Right Planetary Plate": {
             "part": "elevatorPlates/elevatorPlate",
@@ -886,7 +916,8 @@
             "choices": {
                 "inputKit": "STANDARD",
                 "stages": "STAGES_2",
-                "output": "HEX_BORE"
+                "output": "HEX_BORE",
+                "motor": "NONE"
             },
             "at": [7, -2.7434, 1.3937],
             "zAxis": [1, 0, 0],
@@ -910,15 +941,9 @@
             ]
         },
         "Right Motor": {
-            "part": "blockMotors/blockMotor",
+            "part": "motors/krakenX60",
             "choices": {
-                "motor": "KRAKEN_X60",
-                "spacer": "false",
-                "hasPinion": "false",
-                "pinionOffset": "0 in",
-                "pinionTeeth": "12",
-                "pinionLength": "0.75 in",
-                "powerpoleBoard": "false"
+                "wiring": "RING_TERMINALS"
             },
             "on": "Right Planetary.inputMateConnector",
             "flip": true,
@@ -985,8 +1010,8 @@
                 [-0.125, -1.0],
                 [0, -1.0],
                 [0, -0.9325],
-                [6.45, -0.9325],
-                [6.45, 0.9325],
+                [5, -0.9325],
+                [5, 0.9325],
                 [0, 0.9325],
                 [0, 1.0],
                 [-0.125, 1.0]
@@ -1005,13 +1030,6 @@
                         [3, 0.5],
                         [4.5, -0.5],
                         [4.5, 0.5]
-                    ],
-                    "diameter": 0.201
-                },
-                "chain": {
-                    "at": [
-                        [6, -0.5],
-                        [6, 0.5]
                     ],
                     "diameter": 0.201
                 }
@@ -1037,15 +1055,6 @@
                         [3.4, 0.5]
                     ],
                     "corner": 0.2
-                },
-                {
-                    "outline": [
-                        [4.9, -0.5],
-                        [5.6, -0.5],
-                        [5.6, 0.5],
-                        [4.9, 0.5]
-                    ],
-                    "corner": 0.2
                 }
             ]
         },
@@ -1056,7 +1065,12 @@
             },
             "at": [3.25, -2.375, 34.5],
             "zAxis": [0, 1, 0],
-            "xAxis": [1, 0, 0]
+            "xAxis": [1, 0, 0],
+            "connectors": {
+                "rope": {
+                    "at": [-0.25, 0, 0.2205]
+                }
+            }
         },
         "Right Clamp Top": {
             "part": "elevatorHardware/elevatorHardware",
@@ -1439,63 +1453,6 @@
             },
             "at": [6.5, 0.5, 0.9375],
             "zAxis": [0, 0, -1]
-        },
-        "Chain Mount": {
-            "shape": "plate",
-            "thickness": 0.25,
-            "material": "aluminum",
-            "outline": [
-                [-1.25, -0.95],
-                [1.25, -0.95],
-                [1.25, 0.95],
-                [-1.25, 0.95]
-            ],
-            "corner": 0.25,
-            "holes": {
-                "rail": {
-                    "at": [
-                        [-1, -0.5],
-                        [1, -0.5],
-                        [-1, 0.5],
-                        [1, 0.5]
-                    ],
-                    "diameter": 0.201
-                }
-            },
-            "connectors": {
-                "chain": {
-                    "at": [-0.1, 0, 0.5453],
-                    "zAxis": [0, -1, 0]
-                }
-            },
-            "at": [0, -3.375, 34.5],
-            "zAxis": [0, -1, 0],
-            "xAxis": [1, 0, 0]
-        },
-        "Chain Mount Rail Screws": {
-            "part": "fasteners/screw",
-            "choices": {
-                "vendor": "GENERIC",
-                "size": "NO_10_32",
-                "head": "BUTTON",
-                "finish": "BLACK",
-                "length": "IN_1_5"
-            },
-            "on": "Chain Mount.rail"
-        },
-        "Chain Mount Rail Nuts": {
-            "part": "fasteners/nut",
-            "choices": {
-                "vendor": "GENERIC",
-                "size": "NO_10_32",
-                "type": "NYLOCK"
-            },
-            "on": [
-                "Crossbar.left1#12",
-                "Crossbar.left1#16",
-                "Crossbar.left3#12",
-                "Crossbar.left3#16"
-            ]
         }
     },
     "accept": [
@@ -1534,18 +1491,37 @@
             "parts": ["Right Rail Plug", "Bottom Rail"],
             "why": "Its screws go through the frame and belly pan, so they're in the robot",
             "alone": true
-        },
-        {
-            "check": "bearing-retention",
-            "parts": ["Left Top Bearing"],
-            "why": "The Thrifty Bot puts these screws where their heads just lap the bearing",
-            "state": "74b4a328"
-        },
-        {
-            "check": "bearing-retention",
-            "parts": ["Right Top Bearing"],
-            "why": "The Thrifty Bot puts these screws where their heads just lap the bearing",
-            "state": "74b4a328"
         }
-    ]
+    ],
+    "cables": {
+        "Left Motor Power": {
+            "wire": "power",
+            "gauge": 12,
+            "joint": "powerpole",
+            "slack": 1.0,
+            "from": "Left Motor.power",
+            "through": ["Bottom Rail.motorTies#1"]
+        },
+        "Right Motor Power": {
+            "wire": "power",
+            "gauge": 12,
+            "joint": "powerpole",
+            "slack": 1.0,
+            "from": "Right Motor.power",
+            "through": ["Bottom Rail.jointTie"]
+        },
+        "Left Motor CAN": {
+            "wire": "can",
+            "joint": "molex-sl",
+            "slack": 0.6,
+            "from": "Left Motor.can",
+            "through": ["Bottom Rail.canTie"]
+        },
+        "Motor CAN": {
+            "wire": "can",
+            "from": "Right Motor.can",
+            "to": "Left Motor.can",
+            "through": ["Bottom Rail.can#2", "Bottom Rail.can#1"]
+        }
+    }
 }

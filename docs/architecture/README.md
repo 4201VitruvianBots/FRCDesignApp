@@ -35,12 +35,14 @@ adds an invariant, or reverses a decision. Most changes touch none.
 | [generated-parts.md](./generated-parts.md) | Library parts FeatureScript generates: syncing their records, loading, the badge   |
 | [releases.md](./releases.md)               | How `fs` sends part set and FeatureScript releases to the app                      |
 | [download.md](./download.md)               | STEP downloads from the standalone app, and why they need sign-in                  |
+| [cad.md](./cad.md)                         | The SOLIDWORKS and Fusion add-ins, and the app inside them                         |
 | [testbench.md](./testbench.md)             | The owner's page for probing Onshape: raw calls, rate limits, toolbar, webhooks    |
 | [featurescripts.md](./featurescripts.md)   | The FeatureScripts tab: release records, categories, examples, adding a feature    |
 | [mass-analysis.md](./mass-analysis.md)     | Mass Analysis: an assembly's mass by part, and the parts with none                 |
 | [frcshaper.md](./frcshaper.md)             | FRCShaper: the extension's homepage in a tab of its own, and its store clicks      |
 | [agent-plugin.md](./agent-plugin.md)       | The plugin for AI agents: the parts skill, its command, and what of it is public   |
 | [assemblies.md](./assemblies.md)           | Assembly files, their checks, and the viewer                                       |
+| [fields.md](./fields.md)                   | Game field elements that robots are posed on                                       |
 | [aster.md](./aster.md)                     | Aster: teams' robots hosted at `/aster`, their sharing, and publishing them        |
 | [teams.md](./teams.md)                     | FIRST teams: organizations, membership, team context, settings, medals             |
 | [platform.md](./platform.md)               | Onshape client, errors, retries and timeouts, concurrency, toasts, pushes, caching |

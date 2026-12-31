@@ -1,6 +1,7 @@
 /** What's found wrong with an assembly, and what it adds up to. A leaf: the viewer reads it too. */
 
 import type { Guide, GuideId } from "./guides.ts";
+import type { TopicId } from "./topics.ts";
 
 /** Every check of ours. Files and scripts name them, so one is only ever retired, in `skill/checks/retired.json`. */
 export const CHECK_IDS = [
@@ -22,16 +23,20 @@ export const CHECK_IDS = [
     "energy-chain",
     "game-piece",
     "gear-spacing",
+    "gear-strength",
     "hole-edge",
     "hole-size",
+    "imported",
     "imu",
     "long-shaft",
+    "lookalike",
     "loose-nut",
     "loose-part",
     "loose-plug",
     "mass",
     "motor-bore",
     "motor-controller",
+    "motor-load",
     "motor-spacer",
     "no-mechanism",
     "nut-side",
@@ -54,14 +59,20 @@ export const CHECK_IDS = [
     "print-gearbox",
     "print-teeth",
     "reach",
+    "rope-length",
     "run-fit",
+    "run-wrap",
     "screw-hold",
     "screw-length",
+    "shaft-overhang",
     "shaft-slide",
+    "shaft-strength",
     "sharp-corner",
     "shop",
     "single-screw",
     "size",
+    "small-pocket",
+    "starting-configuration",
     "strip-thread",
     "tapped-plate",
     "tensioner-place",
@@ -69,15 +80,23 @@ export const CHECK_IDS = [
     "thread",
     "through-screw",
     "tool-access",
+    "tube-length",
     "tube-plug",
     "uneven-edge",
+    "uneven-pair",
+    "uneven-sides",
     "upright-electronics",
     "wire-room",
-    "wiring"
+    "wire-route",
+    "wiring",
+    "wrong-way"
 ] as const;
 export type CheckId = (typeof CHECK_IDS)[number];
 /** One of ours, or a team's own by its file's name. */
 export type CheckName = CheckId | `team/${string}`;
+
+/** A section of an article, as `topic#section`. */
+export type ArticlePart = `${TopicId}#${string}`;
 
 /** What `assembly fix` changes in a file to settle a finding. */
 export interface Change {
@@ -105,6 +124,8 @@ export interface Finding {
     fix?: string;
     /** Where there's more about it. */
     guide?: GuideId | CheckName;
+    /** The part of an article that talks through what to do. */
+    article?: ArticlePart;
     /** What to change in the file, by its fields' names: for an agent, and never shown to a person. */
     inFile?: string;
     /** What settles it, where there's one clear answer. */

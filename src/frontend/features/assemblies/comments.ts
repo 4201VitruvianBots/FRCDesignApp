@@ -14,8 +14,21 @@ export interface CommentStore {
     pictureUrl: (comment: PlacedComment) => string;
     /** Whether a comment can ask for a proposal. */
     canPropose: boolean;
+    /** Whether an AI agent is told of new ones at once; absent where that isn't known. */
+    isHeard?: boolean;
     /** What was modeled for a comment; absent where proposals aren't kept. */
     proposalsFor?: (comment: PlacedComment) => CommentProposal[];
+    /** The versions made for a comment, the oldest first; absent where there are none to look at. */
+    changesFor?: (comment: PlacedComment) => CommentChange[];
+}
+
+export interface CommentChange {
+    number: number;
+    /** When, as an ISO time. */
+    at: string;
+    note?: string;
+    /** Shows what's different in it. */
+    onOpen: () => void;
 }
 
 export interface CommentProposal {
@@ -34,11 +47,15 @@ export function partsOf(
     parts: readonly ScenePart[],
     names: readonly string[]
 ): ScenePart[] {
-    return parts.filter(({ id, entry }) =>
-        names.some(
-            (name) =>
-                name === id || name === entry || entry.startsWith(`${name}/`)
-        )
+    const named = new Set(names);
+    const isInside = (entry: string) => {
+        for (let i = entry.indexOf("/"); i > 0; i = entry.indexOf("/", i + 1)) {
+            if (named.has(entry.slice(0, i))) return true;
+        }
+        return false;
+    };
+    return parts.filter(
+        ({ id, entry }) => named.has(id) || named.has(entry) || isInside(entry)
     );
 }
 

@@ -1,7 +1,8 @@
+import { actsOf, axisOf, boundsOnAxis } from "./acts.ts";
 import type { Part } from "./load.ts";
 import type { RunPart } from "./runs.ts";
 import type { Fastened } from "./fastened.ts";
-import { dot, scale, sub, type Vec3 } from "./frames.ts";
+import { add, dot, scale, sub, type Vec3 } from "./frames.ts";
 import { Groups } from "./groups.ts";
 import { overlaps } from "./overlap.ts";
 import { type Finding, labelOf, listed } from "./report.ts";
@@ -165,19 +166,57 @@ export function isShaft({ part }: World): boolean {
     return "shape" in entry && entry.shape === "shaft";
 }
 
+/** The parts of some sets that turn with a shaft, and how far along it each is. */
+export function turnedBy(
+    shaft: World,
+    worlds: readonly World[],
+    sets: RegExp
+): { part: Part; at: number }[] {
+    const { origin, z } = shaft.at;
+    const long = shaft.part.model.geometry.bounds[1][2];
+    return worlds.flatMap((world) => {
+        const {
+            model,
+            entry: { entry }
+        } = world.part;
+        const made =
+            actsOf(world.part.entry)?.as ??
+            ("shape" in entry ? entry.shape : "");
+        if (!sets.test(model.part ?? `${made}s/`)) return [];
+        const own = axisOf(world);
+        const at = besideAxis(
+            {
+                radius: 0,
+                start: own.origin,
+                end: add(own.origin, own.z)
+            },
+            origin,
+            z
+        );
+        if (!at || at.offset > 0.5 || at.to < 0 || at.from > long) return [];
+        // One with a round bore turns on a bearing, not with the shaft
+        const isLoose = world.holes.some((hole) => {
+            const beside = besideAxis(hole, origin, z);
+            return beside !== undefined && beside.offset < 0.5;
+        });
+        return isLoose ? [] : [{ part: world.part, at: at.from }];
+    });
+}
+
 /** Whether a shaft goes through a part: a bearing's bore can be hex, so its own axis tells. */
 function isAround(world: World, shaft: World): boolean {
-    const { part, at, holes } = world;
+    const { part, holes } = world;
     const { origin, z } = shaft.at;
     const [, [radius, , end]] = shaft.part.model.geometry.bounds;
     const isWithin = (from: number, to: number) =>
         Math.min(to, end) - Math.max(from, 0) > 0.1;
     if (isBearing(part)) {
+        const at = axisOf(world);
         const away = sub(at.origin, origin);
         const depth = dot(away, z);
         const off = sub(away, scale(z, depth));
         const way = dot(at.z, z);
-        const [low, high] = part.model.geometry.bounds.map(
+        const [low, high] = boundsOnAxis(part).map(
             (corner) => depth + corner[2] * Math.sign(way)
         );
         return (
@@ -209,8 +248,8 @@ function isNearby({ box: [least, most] }: World, { box }: World): boolean {
 /** Whether a bearing is in one of a part's holes. */
 export function isIn(bearing: World, world: World): boolean {
     if (!isNearby(bearing, world)) return false;
-    const { origin, z } = bearing.at;
-    const [low, high] = bearing.part.model.geometry.bounds;
+    const { origin, z } = axisOf(bearing);
+    const [low, high] = boundsOnAxis(bearing.part);
     return world.holes.some((hole) => {
         if (hole.radius >= high[0] * 1.2) return false;
         const beside = besideAxis(hole, origin, z);

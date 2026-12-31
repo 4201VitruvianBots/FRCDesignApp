@@ -14,8 +14,11 @@ import type {
     NewComment,
     ReplyExtras
 } from "../../../../skill/src/assembly/comment.ts";
+import type { Rename } from "../../../../skill/src/assembly/relink.ts";
+import type { TopicId } from "../../../../skill/src/assembly/topics.ts";
 import { teams } from "../../db/schema";
 import type { ProposalStatus, DesignManifest, DesignSource } from "./contract";
+import type { JobAnswer, JobRequest } from "./jobs-contract";
 
 /** A robot hosted for a team, or a proposal for one. A robot's files, and its proposals', are in R2 under its id; see `files.ts`. */
 export const designs = sqliteTable(
@@ -90,6 +93,12 @@ export const designVersions = sqliteTable(
             .notNull(),
         // Null for one published before these were kept.
         source: text("source", { mode: "json" }).$type<DesignSource>(),
+        // "ai" where an agent published it.
+        by: text("by").$type<Author>(),
+        // Which of the robot's it answers, by id.
+        comments: text("comments", { mode: "json" }).$type<string[]>(),
+        // What's called something else since the version before.
+        renames: text("renames", { mode: "json" }).$type<Rename[]>(),
         // Every stored file it needs, by hash, its source's included.
         files: text("files", { mode: "json" }).$type<string[]>().notNull()
     },
@@ -110,7 +119,11 @@ export const designComments = sqliteTable(
         about: text("about", { mode: "json" })
             .$type<Omit<NewComment, "text" | "type">>()
             .notNull(),
-        hasPicture: integer("has_picture", { mode: "boolean" }).notNull()
+        hasPicture: integer("has_picture", { mode: "boolean" }).notNull(),
+        // When an AI last said it was on it. Null once it answers.
+        workingAt: integer("working_at", { mode: "timestamp_ms" }),
+        // The id of that one's key.
+        workingBy: text("working_by")
     },
     (t) => [index("design_comments_design_idx").on(t.designId)]
 );
@@ -141,3 +154,71 @@ export const designCommenters = sqliteTable("design_commenters", {
     userId: text("user_id").primaryKey(),
     name: text("name").notNull()
 });
+
+/** What a robot that was built and played did. Only one with this has methods. */
+export const designRecords = sqliteTable("design_records", {
+    designId: text("design_id")
+        .primaryKey()
+        .references(() => designs.id, { onDelete: "cascade" }),
+    season: integer("season").notNull(),
+    // Null for the robot's own team.
+    builtBy: integer("built_by"),
+    results: text("results"),
+    cadUrl: text("cad_url")
+});
+
+/** One way a past robot's team solved something. Its picture is in R2; see `methods.ts`. */
+export const designMethods = sqliteTable(
+    "design_methods",
+    {
+        id: text("id")
+            .primaryKey()
+            .$defaultFn(() => crypto.randomUUID()),
+        designId: text("design_id")
+            .notNull()
+            .references(() => designs.id, { onDelete: "cascade" }),
+        topic: text("topic").$type<TopicId>().notNull(),
+        title: text("title").notNull(),
+        works: text("works").notNull(),
+        change: text("change").notNull(),
+        url: text("url"),
+        // The assembly that shows it, as the manifest names it.
+        file: text("file"),
+        // Its SHA-256.
+        picture: text("picture"),
+        writtenBy: text("written_by").notNull(),
+        writtenAt: integer("written_at", { mode: "timestamp_ms" }).notNull(),
+        // Null until an admin lets every team see it, and again once it's changed.
+        approvedBy: text("approved_by")
+    },
+    (t) => [
+        index("design_methods_design_idx").on(t.designId),
+        index("design_methods_topic_idx").on(t.topic)
+    ]
+);
+
+/** What an agent asked of its person's open tab, kept an hour; see `jobs.ts`. */
+export const designJobs = sqliteTable(
+    "design_jobs",
+    {
+        id: text("id")
+            .primaryKey()
+            .$defaultFn(() => crypto.randomUUID()),
+        designId: text("design_id")
+            .notNull()
+            .references(() => designs.id, { onDelete: "cascade" }),
+        // Whoever connected the agent, and whose tab does it.
+        userId: text("user_id").notNull(),
+        createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+        request: text("request", { mode: "json" })
+            .$type<JobRequest>()
+            .notNull(),
+        // When a tab last said it's on it. Null until one takes it.
+        beatAt: integer("beat_at", { mode: "timestamp_ms" }),
+        // How many times a tab took it.
+        tries: integer("tries").notNull().default(0),
+        // Null until it's done.
+        answer: text("answer", { mode: "json" }).$type<JobAnswer>()
+    },
+    (t) => [index("design_jobs_design_idx").on(t.designId, t.userId)]
+);

@@ -1,0 +1,62 @@
+Generated from smallParts.fs by `fs gen` -- DO NOT EDIT
+
+Small part
+==========
+A servo, servo attachment, ratchet or other small part.
+FeatureScript by Alex Kempen.
+
+Dialog
+    Vendor: AndyMark | Swyft | REV | WCP | LAI | McMaster-Carr | Any brand
+    Type:
+        | High torque, 1 turn, analog feedback
+        | High torque, 5 turns, analog feedback
+        | High torque, 5 turns
+        | High speed, 1 turn, analog feedback
+        | High speed, 5 turns, analog feedback
+        | High speed, 5 turns
+        | Nano
+        | Horn
+        | Double arm
+        | 1/2 in rounded hex shaft
+        | 5 mm hex adapter (aluminum)
+        | 5 mm hex adapter (acetal)
+        | 15t gear (0.75 module)
+        | Ratchet gear (1/2 in hex)
+        | Pawl
+        | Left
+        | Right
+        | #25 chain idler (12t)
+        | Continuous belt tensioner
+        | Open loop tensioner (9 mm belt)
+        | Open loop tensioner (18 mm belt)
+        | Belt clamping block (9 mm belt)
+        | Belt clamping block (18 mm belt)
+        | Smooth
+        | 14t HTD 5 mm
+        | 1.625 in
+        | 2 in
+        | Tube roller insert (hex end)
+        | Bumper mounting stud
+        | Bumper mounting nut
+        | Zip tie
+        | Snap latch
+        | Screwed on
+        | #10 heat set inserts
+        | 1/4 in heat set inserts
+        | Zip tied on
+        | 50 mm stroke, 35:1
+        | 100 mm stroke, 35:1
+        | 140 mm stroke, 35:1
+        | 50 mm stroke, 63:1
+        | 100 mm stroke, 63:1
+        | 140 mm stroke, 63:1
+        | 50 mm stroke, 150:1
+        | 100 mm stroke, 150:1
+        | 140 mm stroke, 150:1
+        | 1/2 in stroke
+        | 2 in stroke
+        | 4 in stroke
+        | 6 in stroke
+        | 7 in stroke
+        | Air tank (574 mL)
+        | Viair 90C

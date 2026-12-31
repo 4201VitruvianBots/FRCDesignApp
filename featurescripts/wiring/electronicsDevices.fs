@@ -2,6 +2,10 @@ FeatureScript 2960;
 import(path : "onshape/std/common.fs", version : "2960.0");
 export import(path : "wiring/wiring.fs", version : "");
 import(path : "core/motorRecord.fs", version : "");
+import(path : "core/fit.fs", version : "");
+import(path : "electronics/limelightElectronics.fs", version : "");
+import(path : "electronics/revElectronics.fs", version : "");
+import(path : "electronics/ctreElectronics.fs", version : "");
 // Team 4201's device library: each a Part Studio defined with Robot device definition, at a version of its document
 PdpDevice::import(path : "7c62ccc72046d34b8c269680/a91fa0d3a625110dbb94a5e8/b3e9a3535c5ca78da1ee55d1", version : "9b7410349b6f2e082c214e8a");
 
@@ -12,7 +16,9 @@ PdpDevice::import(path : "7c62ccc72046d34b8c269680/a91fa0d3a625110dbb94a5e8/b3e9
  * Coordinates are the device's own: the origin is the center of its mounting face, z points out of the part into the
  * device, and x is the device's right as it's placed.
  *
- * Every number but the Krakens' holes is a placeholder, not measured from the device.
+ * The PDH's, SystemCore's and Pigeon 2's holes and ports are measured from FRCDesign's models of them
+ * (`electronics/`), which their models come from too. The Krakens' ports and every other device's numbers are
+ * placeholders.
  */
 export enum ElectronicsDevice
 {
@@ -28,6 +34,8 @@ export enum ElectronicsDevice
     PIGEON_2,
     annotation { "Name" : "PDP 2.0" }
     PDP_2,
+    annotation { "Name" : "REV PDH" }
+    POWER_DISTRIBUTION_HUB,
     annotation { "Name" : "Limelight 4" }
     LIMELIGHT_4,
     annotation { "Name" : "Bulkhead" }
@@ -156,6 +164,99 @@ function pairPort(name is string, wireType is WireType, position is Vector, dire
 }
 
 /**
+ * A port whose pair ends at two terminals, the first (red, yellow) then the second (black, green), and runs together
+ * from half an inch out along `direction` from between them.
+ */
+function terminalPort(name is string, wireType is WireType, terminals is array, direction is Vector, leadLength is ValueWithUnits,
+    extraLength is ValueWithUnits) returns DevicePort
+{
+    const out = normalize(direction);
+    var result = port(name, wireType, (terminals[0] + terminals[1]) / 2 + out * 0.5 * inch, out, leadLength, extraLength);
+    result.terminals = terminals;
+    return result;
+}
+
+/**
+ * A Kraken X60's or X44's leads: ring terminals on its back (black, yellow, green, red from -x), leaving flat along it
+ * past its edge at the bump (-y). Estimated from a photo of the motor.
+ */
+function krakenPorts() returns array
+{
+    const back = 78 * millimeter;
+    var power = terminalPort("Power", WireType.POWER, [vector(14.8 * millimeter, -7.5 * millimeter, back), vector(-15 * millimeter, -8.5 * millimeter, back)],
+        vector(0, -1, 0), 0 * inch, 1 * inch);
+    power.deviceLead = 12 * inch;
+    var can = terminalPort("CAN", WireType.CAN, [vector(-7.5 * millimeter, -13.6 * millimeter, back), vector(5.5 * millimeter, -13.6 * millimeter, back)],
+        vector(0, -1, 0), 0 * inch, 1 * inch);
+    can.deviceLead = 12 * inch;
+    return [power, can];
+}
+
+/**
+ * The PDH's channels, from its model (`buildPowerDistributionHub`): each a pair of lever terminals, + above -, its wire
+ * leaving sideways. Seen from above with the battery terminals nearest: 0 to 9 run up the
+ * right (+x) from the battery end, 10 to 19 back down the left, and the small 20 to 23 run down toward the CAN.
+ */
+function pdhChannels() returns array
+{
+    var channels = [];
+    // Each side's levers: two blocks of ten, 7.5 mm apart, from REV's STEP file
+    for (var side in [{ "x" : 45.1, "out" : 1, "offset" : 0, "first" : 0, "step" : 1 }, { "x" : -45.1, "out" : -1, "offset" : 0.7, "first" : 19, "step" : -1 }])
+    {
+        var channel = side.first;
+        for (var blockStart in [-54.21, 23.79])
+        {
+            for (var pair = 0; pair < 5; pair += 1)
+            {
+                const negative = blockStart + side.offset + 3.55 + 15 * pair;
+                const terminals = [vector(side.x, negative + 7.5, 22) * millimeter, vector(side.x, negative, 22) * millimeter];
+                channels = append(channels, terminalPort("Channel " ~ channel, WireType.POWER, terminals, vector(side.out, 0, 0), 0.5 * inch, 0.5 * inch));
+                channel += side.step;
+            }
+        }
+    }
+    for (var pair = 0; pair < 4; pair += 1)
+    {
+        const negative = -86.4 + 1.45 + 7 * pair;
+        const terminals = [vector(-49.5, negative + 3.5, 18) * millimeter, vector(-49.5, negative, 18) * millimeter];
+        channels = append(channels, terminalPort("Channel " ~ (23 - pair), WireType.POWER, terminals, vector(-1, 0, 0), 0.5 * inch, 0.5 * inch));
+    }
+    return channels;
+}
+
+/**
+ * A device's model, built by FRCDesign's builder for it with its mounting holes through, as a Part Studio Robot
+ * electronics can bring in.
+ */
+export function modelOf(device is ElectronicsDevice) returns function
+{
+    return function(configuration is map) returns Context
+        {
+            var context = newContextWithDefaults();
+            const id = makeId("model");
+            DEVICE_MODELS[device](context, id + "device");
+            const spec = deviceSpec(device);
+            const radius = fastenerHoleDiameter({ "fit" : Fit.FREE }, spec.screw) / 2;
+            const bodies = qCreatedBy(id + "device", EntityType.BODY)->qBodyType(BodyType.SOLID);
+            const bounds = evBox3d(context, { "topology" : bodies });
+            for (var i, hole in spec.holes)
+            {
+                fCylinder(context, id + "hole" + unstableIdComponent(i), {
+                            "topCenter" : vector(hole[0], hole[1], bounds.maxCorner[2] + 1 * millimeter),
+                            "bottomCenter" : vector(hole[0], hole[1], -1 * millimeter),
+                            "radius" : radius
+                        });
+            }
+            opBoolean(context, id + "holes", {
+                        "tools" : qCreatedBy(id + "hole", EntityType.BODY),
+                        "targets" : bodies,
+                        "operationType" : BooleanOperationType.SUBTRACTION
+                    });
+            return context;
+        };
+}
+
+/**
  * Holes on a bolt circle, at angles counterclockwise from x.
  */
 function boltCircle(diameter is ValueWithUnits, angles is array) returns array
@@ -180,31 +281,25 @@ export const ELECTRONICS_DEVICES = {
                 "holes" : boltCircle(2 * inch, KRAKEN_ANGLES),
                 "screw" : "#10",
                 "pilotDiameter" : 0.75 * inch,
-                "ports" : [
-                    port("Power", WireType.POWER, vector(0, -1.2, 2.6) * inch, vector(0, -1, 0), 0 * inch, 1 * inch, 12 * inch),
-                    port("CAN", WireType.CAN, vector(0.4, -1.2, 2.6) * inch, vector(0, -1, 0), 0 * inch, 1 * inch, 12 * inch)
-                ]
+                "ports" : krakenPorts()
             },
         ElectronicsDevice.KRAKEN_X44 : {
                 "name" : "Kraken X44",
                 "holes" : boltCircle(1.375 * inch, KRAKEN_ANGLES),
                 "screw" : "#10",
                 "pilotDiameter" : 0.75 * inch,
-                "ports" : [
-                    port("Power", WireType.POWER, vector(0, -1, 2) * inch, vector(0, -1, 0), 0 * inch, 1 * inch, 12 * inch),
-                    port("CAN", WireType.CAN, vector(0.4, -1, 2) * inch, vector(0, -1, 0), 0 * inch, 1 * inch, 12 * inch)
-                ]
+                "ports" : krakenPorts()
             },
+        // From `buildSystemCore`: its connectors face up. It takes power on its 2x2 PWR/BRIDGE connector
         ElectronicsDevice.SYSTEMCORE : {
                 "name" : "SystemCore",
-                "holes" : rectangle(5 * inch, 3 * inch),
+                "holes" : rectangle(128 * millimeter, 64 * millimeter),
                 "screw" : "#10",
-                "ports" : [
-                    port("Power", WireType.POWER, vector(-3, 0.5, 0.5) * inch, vector(-1, 0, 0), 1 * inch, 0.5 * inch),
-                    port("CAN 1", WireType.CAN, vector(3, 1, 0.5) * inch, vector(1, 0, 0), 1 * inch, 0.5 * inch),
-                    port("CAN 2", WireType.CAN, vector(3, 0.5, 0.5) * inch, vector(1, 0, 0), 1 * inch, 0.5 * inch),
-                    port("Ethernet", WireType.ETHERNET, vector(0, 2, 0.5) * inch, vector(0, 1, 0), 1 * inch, 0 * inch)
-                ]
+                "ports" : concatenateArrays([
+                        [port("Power", WireType.POWER, vector(-38.2, 26, 24) * millimeter, vector(0, 0, 1), 0.5 * inch, 0.5 * inch)],
+                        mapArray(range(0, 4), i => port("CAN " ~ i, WireType.CAN, vector(-4.9 + 13.69 * i, 28.5, 24) * millimeter, vector(0, 0, 1), 0.5 * inch, 0.5 * inch)),
+                        [port("Ethernet", WireType.ETHERNET, vector(58.7, 6.3, 28.6) * millimeter, vector(0, 0, 1), 0.5 * inch, 0 * inch)]
+                    ])
             },
         ElectronicsDevice.CANCODER : {
                 "name" : "CANcoder",
@@ -214,12 +309,13 @@ export const ELECTRONICS_DEVICES = {
                     port("CAN", WireType.CAN, vector(0, -0.8, 0.3) * inch, vector(0, -1, 0), 1 * inch, 0.5 * inch)
                 ]
             },
+        // From `buildPigeon` and FRCDesign's table: its wires leave toward +y
         ElectronicsDevice.PIGEON_2 : {
                 "name" : "Pigeon 2",
-                "holes" : rectangle(1.5 * inch, 1 * inch),
-                "screw" : "#8",
+                "holes" : [vector(-14.478, 14.478) * millimeter, vector(14.478, -14.478) * millimeter],
+                "screw" : "#4",
                 "ports" : [
-                    port("CAN", WireType.CAN, vector(-1, 0, 0.3) * inch, vector(-1, 0, 0), 1 * inch, 0.5 * inch)
+                    port("CAN", WireType.CAN, vector(0, 24.6, 4.5) * millimeter, vector(0, 1, 0), 0.5 * inch, 0.5 * inch)
                 ]
             },
         ElectronicsDevice.PDP_2 : {
@@ -234,6 +330,19 @@ export const ELECTRONICS_DEVICES = {
                     pairPort("Channel 3", WireType.POWER, vector(1, 2.5, 0.75) * inch, vector(0, 1, 0), 1.5 * inch, 0.5 * inch, 0.3 * inch),
                     pairPort("Channel 4", WireType.POWER, vector(3, 2.5, 0.75) * inch, vector(0, 1, 0), 1.5 * inch, 0.5 * inch, 0.3 * inch)
                 ]
+            },
+        // From `buildPowerDistributionHub` and FRCDesign's table
+        ElectronicsDevice.POWER_DISTRIBUTION_HUB : {
+                "name" : "REV PDH",
+                "holes" : [vector(-50.8, -107.95) * millimeter, vector(50.8, -107.95) * millimeter, vector(50.8, 107.95) * millimeter, vector(-50.8, 107.95) * millimeter],
+                "screw" : "#10",
+                "ports" : concatenateArrays([
+                        [
+                            terminalPort("Battery", WireType.BATTERY, [vector(20, -112, 20) * millimeter, vector(33, -112, 20) * millimeter], vector(0, -1, 0), 1 * inch, 1 * inch),
+                            terminalPort("CAN", WireType.CAN, [vector(-23.9, -108, 20) * millimeter, vector(-16.9, -108, 20) * millimeter], vector(0, -1, 0), 0.5 * inch, 0.5 * inch)
+                        ],
+                        pdhChannels()
+                    ])
             },
         ElectronicsDevice.LIMELIGHT_4 : {
                 "name" : "Limelight 4",
@@ -255,11 +364,21 @@ export const DEVICE_LIBRARY = {
     };
 
 /**
+ * The list's devices FRCDesign models (`electronics/`), by the function that builds each. These place with that
+ * model, and their holes and ports are measured from it.
+ */
+export const DEVICE_MODELS = {
+        ElectronicsDevice.POWER_DISTRIBUTION_HUB : buildPowerDistributionHub,
+        ElectronicsDevice.SYSTEMCORE : buildSystemCore,
+        ElectronicsDevice.PIGEON_2 : buildPigeon
+    };
+
+/**
  * A list device's Part Studio in the device library, or `undefined` for one not defined there yet.
  */
 export function libraryPartStudio(device is ElectronicsDevice)
 {
-    const build = DEVICE_LIBRARY[device];
+    const build = DEVICE_MODELS[device] == undefined ? DEVICE_LIBRARY[device] : modelOf(device);
     return build == undefined ? undefined : { "buildFunction" : build, "configuration" : {}, "partQuery" : qEverything(EntityType.BODY) } as PartStudioData;
 }
 

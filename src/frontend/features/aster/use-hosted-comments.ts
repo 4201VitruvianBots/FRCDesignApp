@@ -9,7 +9,8 @@ import {
     type ShownDocument,
     useCommentsQuery,
     useProposalsQuery,
-    useSendCommentMutation
+    useSendCommentMutation,
+    useVersionsQuery
 } from "./queries";
 
 const NONE: never[] = [];
@@ -26,7 +27,10 @@ export function useHostedComments(
     const { data } = useCommentsQuery(id, canComment);
     const { mutateAsync } = useSendCommentMutation(id);
     const proposalsQuery = useProposalsQuery(id, canPropose);
+    const versionsQuery = useVersionsQuery(id, canComment);
+    const versions = versionsQuery.data?.versions ?? NONE;
     const comments = data?.comments ?? NONE;
+    const isHeard = data?.isHeard;
     const proposals = proposalsQuery.data?.proposals ?? NONE;
     return useMemo(() => {
         if (!canComment || !shown) return undefined;
@@ -44,6 +48,23 @@ export function useHostedComments(
             },
             pictureUrl: (comment) => commentPictureUrl(id, comment.id),
             canPropose,
+            isHeard,
+            changesFor: (comment) =>
+                versions
+                    .flatMap(({ number, at, note, comments }, i) => {
+                        const before = versions.at(i + 1)?.number;
+                        if (!before || !comments?.includes(comment.id)) {
+                            return [];
+                        }
+                        const onOpen = () =>
+                            void navigate({
+                                to: `${ASTER_URL}/$designId`,
+                                params: { designId: id },
+                                search: { compare: before, to: number }
+                            });
+                        return [{ number, at, note, onOpen }];
+                    })
+                    .reverse(),
             proposalsFor: (comment) =>
                 proposals
                     .filter(({ commentId }) => commentId === comment.id)
@@ -63,9 +84,11 @@ export function useHostedComments(
         comments,
         documents,
         id,
+        isHeard,
         mutateAsync,
         navigate,
         proposals,
-        shown
+        shown,
+        versions
     ]);
 }

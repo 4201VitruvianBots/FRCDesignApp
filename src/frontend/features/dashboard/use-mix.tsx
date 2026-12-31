@@ -35,6 +35,8 @@ function sourceLabel(source: ListedUseSource): string {
             return m.dashboardSourceUnknown();
         case UseSource.EDIT:
             return m.dashboardSourceEdit();
+        case UseSource.AGENT:
+            return m.dashboardSourceAgent();
     }
 }
 
@@ -117,6 +119,10 @@ function targetLabel(target: UseTarget): string {
             return m.dashboardUseTargetAssembly();
         case UseTarget.DOWNLOAD:
             return m.dashboardUseTargetDownload();
+        case UseTarget.SOLIDWORKS:
+            return m.cadSolidworks();
+        case UseTarget.FUSION:
+            return m.cadFusion();
     }
 }
 
@@ -135,7 +141,7 @@ export function UseTargetBreakdown({
     );
 }
 
-/** Every insert, by the way it was made; downloads aren't inserts. */
+/** Every insert, by the way it was made; downloads and other CAD programs' aren't inserts. */
 export function InsertMethodBreakdown({
     totals
 }: TotalsBreakdownProps): ReactNode {

@@ -5,6 +5,7 @@ import(path : "core/boundary.fs", version : "");
 import(path : "blockMotors/blockMotor.fs", version : "");
 import(path : "blockSwerves/sdsAccessories.fs", version : "");
 import(path : "blockSwerves/sdsShapes.fs", version : "");
+import(path : "blockSwerves/turnWheel.fs", version : "");
 // Also exports the enums the modules' definitions are of
 export import(path : "blockSwerves/blockSwerveTables.gen.fs", version : "");
 
@@ -18,7 +19,10 @@ export import(path : "blockSwerves/blockSwerveTables.gen.fs", version : "");
 export const MK5_DRIVE_MOTORS = {
         SdsMk5DriveMotor.KRAKEN_X60 : BlockMotorType.KRAKEN_X60,
         SdsMk5DriveMotor.NEO_VORTEX : BlockMotorType.NEO_VORTEX,
-        SdsMk5DriveMotor.NEO : BlockMotorType.NEO
+        SdsMk5DriveMotor.NEO : BlockMotorType.NEO,
+        SdsMk5DriveMotor.NEO_2_0 : BlockMotorType.NEO_2_0,
+        SdsMk5DriveMotor.FALCON_500_V3 : BlockMotorType.FALCON_500_V3,
+        SdsMk5DriveMotor.FALCON_500_V1_V2 : BlockMotorType.FALCON_500_V1_V2
     };
 
 export const WHEEL_CENTER = vector(-2.625, 2.625) * inch;
@@ -104,11 +108,14 @@ const FRAME_HEIGHT = 2 * inch;
  *      @field forkDrop {ValueWithUnits} : How far the center of the fork's round ends is below the axle.
  *      @field cornerHole {boolean} : Whether the L plate has a hole at its corner.
  *      @field motors {array} : Each motor's `center` and `clearanceRadius`, the `direction` its connectors face, and its `motorType`
- *          (`undefined` for none) and `powerpoleBoard`.
+ *          (`undefined` for none), `powerpoleBoard` and `name`, which its leads' mate connectors start with.
  * }}
+ * @param definition {map} : The feature's `lPlate`, `lPlateSpacing` and `wheelAngle`, from X to the way the wheel rolls.
  */
-export function buildMk5(context is Context, id is Id, module is map, lPlate is SdsLPlate, lPlateSpacing is ValueWithUnits)
+export function buildMk5(context is Context, id is Id, module is map, definition is map)
 {
+    const lPlate = definition.lPlate;
+    const lPlateSpacing = definition.lPlateSpacing;
     const origin = module.origin;
     extrudePlate(context, id + "body" + "plate", module);
     extrudeHousing(context, id + "body" + "housing", module);
@@ -124,6 +131,7 @@ export function buildMk5(context is Context, id is Id, module is map, lPlate is 
     extrudeTurret(context, id + "turret", origin);
     extrudeWheel(context, id + "wheel", origin);
     extrudeFork(context, id + "fork", origin, module.forkDrop);
+    turnWheel(context, id + "turn", qUnion([solidsOf(id + "wheel"), solidsOf(id + "fork")]), axle(origin), definition.wheelAngle - 45 * degree);
     if (lPlate != SdsLPlate.NONE)
     {
         extrudeLPlate(context, id + "lPlate", module, lPlate, lPlateSpacing);
@@ -137,10 +145,17 @@ export function buildMk5(context is Context, id is Id, module is map, lPlate is 
     }
 
     finishSdsModule(context, id, origin, module, mountingHoles(module, lPlate, lPlateSpacing));
+    for (var i, motor in module.motors)
+    {
+        if (motor.motorType != undefined)
+        {
+            addLeadConnectors(context, id, origin, motor);
+        }
+    }
 }
 
 // Its holes over the frame and in its top, and its L plate's and corner block's
-function mountingHoles(module is map, lPlate is SdsLPlate, spacing is ValueWithUnits) returns array
+export function mountingHoles(module is map, lPlate is SdsLPlate, spacing is ValueWithUnits) returns array
 {
     const origin = module.origin;
     var groups = [
@@ -255,7 +270,7 @@ function circleOutline(center is Vector, radius is ValueWithUnits) returns array
 }
 
 // Extrudes an outline from `bottom` up to `top`, its walls leaning in by `angle`
-function extrudeLeaning(context is Context, id is Id, origin is Vector, outline is array, bottom is ValueWithUnits, top is ValueWithUnits, angle is ValueWithUnits)
+export function extrudeLeaning(context is Context, id is Id, origin is Vector, outline is array, bottom is ValueWithUnits, top is ValueWithUnits, angle is ValueWithUnits)
 {
     extrudeOutline(context, id, origin, outline, bottom, top);
     leanWalls(context, id + "lean", id, origin + Z_DIRECTION * bottom, angle);
@@ -275,7 +290,7 @@ function leanWalls(context is Context, id is Id, outlineId is Id, base is Vector
 }
 
 // The turret's housing where it shows past the module's, with a corner reaching out toward the plate's
-function extrudeTurret(context is Context, id is Id, origin is Vector)
+export function extrudeTurret(context is Context, id is Id, origin is Vector)
 {
     // Where the corner's walls leave the circle
     const rise = WHEEL_CENTER[1] - TURRET_CORNER[1];
@@ -377,7 +392,7 @@ function slopeIn(context is Context, id is Id, origin is Vector, direction is Ve
 }
 
 // The L plate's face on the frame
-function lPlateFace(lPlate is SdsLPlate, spacing is ValueWithUnits) returns ValueWithUnits
+export function lPlateFace(lPlate is SdsLPlate, spacing is ValueWithUnits) returns ValueWithUnits
 {
     if (lPlate == SdsLPlate.ABOVE_FRAME)
     {
@@ -394,7 +409,7 @@ function lPlateSpan(lPlate is SdsLPlate, spacing is ValueWithUnits, from is Valu
 }
 
 // The plate bolted to the frame's other side, and the standoff or block to it at the frame's corner
-function extrudeLPlate(context is Context, id is Id, module is map, lPlate is SdsLPlate, spacing is ValueWithUnits)
+export function extrudeLPlate(context is Context, id is Id, module is map, lPlate is SdsLPlate, spacing is ValueWithUnits)
 {
     const above = lPlate == SdsLPlate.ABOVE_FRAME;
     const face = lPlateFace(lPlate, spacing);
@@ -457,6 +472,25 @@ function extrudeCornerBlock(context is Context, id is Id, origin is Vector, bott
     cutCornerBlockScrews(context, id + "screws", solidsOf(id + "block"), origin, CORNER_BLOCK_SCREW_DEPTH);
 }
 
+// Its leads' mate connectors, named for it, on the module once its solids are united
+function addLeadConnectors(context is Context, id is Id, origin is Vector, motor is map)
+{
+    const placed = motorFrame(origin, motor);
+    for (var lead in motorLeads(BLOCK_MOTORS[motor.motorType]))
+    {
+        opMateConnector(context, id + (motor.name ~ (lead.id == "power" ? "Power" : "Can")), {
+                    "coordSystem" : coordSystem(toWorld(placed, lead.at), Z_DIRECTION, toWorld(placed).linear * lead.out),
+                    "owner" : solidsOf(id)
+                });
+    }
+}
+
+function motorFrame(origin is Vector, motor is map) returns CoordSystem
+{
+    const face = origin + planeToWorld(XY_PLANE, motor.center) + Z_DIRECTION * MOTOR_FACE;
+    return coordSystem(face, vector(motor.direction[0], motor.direction[1], 0), Z_DIRECTION);
+}
+
 function placeMotor(context is Context, id is Id, origin is Vector, motor is map)
 {
     const body = buildBlockMotor(context, id + "body", {
@@ -465,11 +499,7 @@ function placeMotor(context is Context, id is Id, origin is Vector, motor is map
                 "spacer" : false,
                 "pinion" : undefined
             });
-    const face = origin + planeToWorld(XY_PLANE, motor.center) + Z_DIRECTION * MOTOR_FACE;
-    opTransform(context, id + "place", {
-                "bodies" : body,
-                "transform" : toWorld(coordSystem(face, vector(motor.direction[0], motor.direction[1], 0), Z_DIRECTION))
-            });
+    opTransform(context, id + "place", { "bodies" : body, "transform" : toWorld(motorFrame(origin, motor)) });
 }
 
 // Extrudes an outline (across the wheel's plane, up) between two distances from the wheel's middle along its axle

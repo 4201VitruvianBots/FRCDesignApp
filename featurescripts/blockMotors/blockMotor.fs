@@ -47,6 +47,8 @@ const MOLEX_HEIGHT = 0.46 * inch;
  *      @field spacer {boolean} : Whether a spacer covers the shaft, from its boss to its end, with a screw's head on it.
  *      @field pinion {map} : `undefined` for none. Its `offset` {ValueWithUnits} from the mounting face, its effective
  *          `teeth` {number} (20 DP: it's as wide as their addendum circle), and its `length` {ValueWithUnits}.
+ *      @field nose {boolean} : @optional Whether its boss and shaft are there, by default. Leave them out of a motor
+ *          inside what it's bolted to.
  *      @field mountingHoles {boolean} : @optional Whether to cut and mark the tapped holes in its mounting face. Leave
  *          them out of a motor that's bolted on already.
  * }}
@@ -83,7 +85,10 @@ export function buildBlockMotor(context is Context, id is Id, definition is map)
                     vector(0 * meter, -frontLength)
                 ]);
     }
-    turn(context, id + "nose", noseProfile(motor, definition.spacer));
+    if (definition.nose ?? true)
+    {
+        turn(context, id + "nose", noseProfile(motor, definition.spacer));
+    }
 
     // 3. What's added to it
     const board = definition.powerpoleBoard && motor.bumpDistance != undefined;
@@ -120,6 +125,24 @@ export function buildBlockMotor(context is Context, id is Id, definition is map)
         markHolesAt(context, id + ("markMountingHoles" ~ i), united, holes, group.spec);
     }
     return united;
+}
+
+/**
+ * Where a motor's own leads leave it, each with the way its wire goes: a Kraken's ring terminals on its back, power
+ * then CAN, each lead running flat along the back past its edge at the bump (+X). Other motors have none.
+ */
+export function motorLeads(motor is map) returns array
+{
+    if (motor.bumpDistance == undefined)
+    {
+        return [];
+    }
+    // Estimated from a photo of one: the X60's and X44's are the same
+    const back = -motor.frontLength - 3 * millimeter;
+    return [
+            { "id" : "power", "at" : vector(8 * millimeter, 0 * millimeter, back), "out" : X_DIRECTION },
+            { "id" : "can", "at" : vector(13.6 * millimeter, 1 * millimeter, back), "out" : X_DIRECTION }
+        ];
 }
 
 /**

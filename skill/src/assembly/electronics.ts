@@ -1,11 +1,15 @@
+import { actsAs } from "./acts.ts";
+import { isCable } from "./cables.ts";
 import type { AssemblyFile } from "./file.ts";
 import type { Assembly, Part } from "./load.ts";
 import { eachFile, partsNamed } from "./names.ts";
+import { spanAt } from "./footprint.ts";
 import type { Vec3 } from "./frames.ts";
 import type { Mesh } from "./geometry.ts";
-import { overlaps, placed } from "./overlap.ts";
+import { OWN_MOTORS } from "./motors.ts";
+import { overlaps } from "./overlap.ts";
 import { type Finding, type Joint, labelOf, listed } from "./report.ts";
-import { boxOf, near, type World, worldsIn } from "./world.ts";
+import { near, type World, worldsIn } from "./world.ts";
 
 type Role = NonNullable<
     Extract<AssemblyFile["parts"][string], { shape: "box" }>["electrical"]
@@ -32,11 +36,17 @@ const CONTROLLERS: Record<string, string | undefined> = {
     NEO_2_0: "a SPARK MAX",
     NEO_550: "a SPARK MAX",
     NEO_VORTEX: "a SPARK Flex",
-    THRIFTY_PULSAR: "a brushless motor controller"
+    THRIFTY_PULSAR: "a brushless motor controller",
+    MINION: "a Talon FXS",
+    RS_775: "a brushed motor controller",
+    CIM: "a brushed motor controller"
 };
 
-/** How far an IMU can be from the middle and still count as there, in millimeters: 2 in. Assumed. */
-const MIDDLE = 51;
+/**
+ * How far an IMU can be from the middle, in millimeters: 8 in. It reads which way a robot faces as well anywhere, but this
+ * far out, a robot spinning twice a second is 3 g to its accelerometer.
+ */
+const MIDDLE = 203;
 
 export function roleOf({ entry: { entry }, model }: Part): string | undefined {
     return (
@@ -59,7 +69,7 @@ export function checkElectronics(
 ): void {
     const { file, parts } = assembly;
     const isDriven = parts.some(({ model }) =>
-        model.part?.startsWith("blockSwerves/")
+        /^(blockSwerves|swerves)\//.test(model.part ?? "")
     );
     const kind = file.kind ?? (isDriven ? "drivetrain" : "mechanism");
     if (kind === "mechanism" || kind === "bumpers") return;
@@ -82,11 +92,41 @@ export function checkElectronics(
     const wired = new Map<Part, Set<Part>>(
         parts.map((part) => [part, new Set()])
     );
+    const partOf = (reference: string) => reference.replace(/[.#].*$/, "");
+    // A lug only carries a wire to what it's bolted on
+    const reached = (name: string) =>
+        partsNamed(assembly, name).flatMap((part) => {
+            const mount = isLug(part) && boltedTo(part);
+            return mount ? partsNamed(assembly, mount) : [part];
+        });
+    // A wire that plugs into another's joint reaches what that one comes from
+    const jointFrom = new Map(
+        eachFile(assembly).flatMap(({ file: each, folder }) =>
+            Object.entries(each.cables ?? {})
+                .filter(([, { to }]) => !to)
+                .map(([name, { from }]) => [
+                    folder + name,
+                    folder + partOf(from)
+                ])
+        )
+    );
     for (const { file: each, folder } of eachFile(assembly)) {
-        for (const wire of each.wires ?? []) {
-            const ends = wire.map((name) =>
-                partsNamed(assembly, folder + name)
-            );
+        const cables = Object.values(each.cables ?? {}).map(({ from, to }) => [
+            folder + partOf(from),
+            ...(to === undefined
+                ? []
+                : to.endsWith(".joint")
+                  ? [
+                        jointFrom.get(folder + to.slice(0, -".joint".length)) ??
+                            folder + partOf(to)
+                    ]
+                  : [folder + partOf(to)])
+        ]);
+        const named = (each.wires ?? []).map((wire) =>
+            wire.map((name) => folder + name)
+        );
+        for (const wire of [...named, ...cables]) {
+            const ends = wire.map(reached);
             ends.slice(1).forEach((to, i) => {
                 for (const a of ends[i]) {
                     for (const b of to) {
@@ -131,7 +171,7 @@ export function checkElectronics(
             role === "radio" ||
             role === "motor-controller" ||
             // Its controller is checked by itself
-            motorsOf.get(part)?.some((motor) => !CONTROLLERS[motor]);
+            motorsOf.get(part)?.some((controller) => !controller);
         return isPart && !isPowered.has(part);
     });
     if (power.length && dark.length) {
@@ -146,7 +186,7 @@ export function checkElectronics(
     }
 
     for (const [part, motors] of motorsOf) {
-        const needed = motors.flatMap((motor) => CONTROLLERS[motor] ?? []);
+        const needed = motors.flatMap((controller) => controller ?? []);
         const own = [...wired.get(part)!].filter(
             (each) => roleOf(each) === "motor-controller"
         );
@@ -161,8 +201,10 @@ export function checkElectronics(
         });
     }
     for (const controller of having("motor-controller")) {
-        const run = [...wired.get(controller)!].filter((each) =>
-            motorsOf.get(each)?.some((motor) => CONTROLLERS[motor])
+        // A team's own can be brushed, and two of those can share one
+        const run = [...wired.get(controller)!].filter(
+            (each) =>
+                !actsAs(each, "motor") && motorsOf.get(each)?.some(Boolean)
         );
         if (run.length < 2) continue;
         findings.push({
@@ -254,8 +296,8 @@ function checkMounting(
         consider(
             "imu",
             imu,
-            "isn't in the middle of the robot.",
-            "Consider putting it there, where turning doesn't throw off what it measures."
+            "is far from the middle of the robot.",
+            "Consider moving it closer. It knows which way the robot faces from anywhere, but spinning throws off the acceleration it measures."
         );
     }
 }
@@ -268,25 +310,51 @@ function liesFlat({ part, at }: World): boolean {
     return Math.abs([at.x, at.y, at.z][thinnest][2]) > 0.7;
 }
 
-/** Parts where a device's wires have to go, in any pose. */
+function isLug({ model }: Part): boolean {
+    return /^electronics\/lbf\d+$/.test(model.part ?? "");
+}
+
+/** The part a lug is `on`. */
+function boltedTo({ entry }: Part): string | undefined {
+    const { on } = entry.entry as { on?: string | string[] };
+    const mount = Array.isArray(on) ? on[0] : on;
+    return mount && entry.folder + mount.replace(/[.#].*$/, "");
+}
+
+/** Parts where a device's wires have to go, in any pose, unless they're routed. */
 export function checkWireRoom(
     assembly: Assembly,
     start: readonly World[],
     findings: Finding[]
 ): void {
     const inWay = new Map<string, { finding: Finding; ids: Set<string> }>();
+    const mounts = new Map(
+        assembly.parts.filter(isLug).map((lug) => [lug.id, boltedTo(lug)])
+    );
+    const routed = new Set(
+        assembly.parts
+            .filter(isCable)
+            .flatMap(({ cable, entry }) =>
+                [cable.from, cable.to].map(
+                    (end) =>
+                        `${mounts.get(end) ?? end} ${(entry.entry as { wire?: string }).wire}`
+                )
+            )
+    );
     for (const pose of assembly.poses) {
         const worlds = worldsIn(assembly, start, pose);
         for (const { part, at } of worlds) {
             for (const [i, room] of (
                 part.model.electrical?.wireRoom ?? []
             ).entries()) {
-                const body = placed(boxMesh(room.from, room.to), at);
-                const area = { box: boxOf(body) };
+                if (routed.has(`${part.id} ${room.name}`)) continue;
+                const body = { mesh: roomMesh(room), at };
+                const area = { box: spanAt(body.mesh, at) };
                 const blocking = worlds.filter(
                     (each) =>
                         each.part !== part &&
                         !each.part.model.fastener &&
+                        !isCable(each.part) &&
                         near(area, each) &&
                         overlaps(body, each.placed)
                 );
@@ -312,6 +380,15 @@ export function checkWireRoom(
         }
     }
     findings.push(...[...inWay.values()].map(({ finding }) => finding));
+}
+
+const rooms = new WeakMap<object, Mesh>();
+
+/** Kept, so that what's near it is only compared once. */
+function roomMesh(room: { from: Vec3; to: Vec3 }): Mesh {
+    const mesh = rooms.get(room) ?? boxMesh(room.from, room.to);
+    rooms.set(room, mesh);
+    return mesh;
 }
 
 function boxMesh(from: Vec3, to: Vec3): Mesh {
@@ -351,17 +428,18 @@ function boxMesh(from: Vec3, to: Vec3): Mesh {
     };
 }
 
-/** The motors in a part, as its choices name them. */
-function motorsIn({ model }: Part): string[] {
+/** What each motor in a part needs to run it: nothing for one with its own controller. */
+function motorsIn(part: Part): (string | undefined)[] {
+    const acts = actsAs(part, "motor");
+    if (acts) return [acts.ownController ? undefined : "a motor controller"];
+    const { model } = part;
     const chosen = Object.entries(model.choices ?? {})
         .filter(
             ([input, value]) => /motor$/i.test(input) && value in CONTROLLERS
         )
         .map(([, value]) => value);
-    // Which it always has, so it isn't a choice
-    return model.part === "blockSwerves/revMaxSwerve"
-        ? [...chosen, "NEO_550"]
-        : chosen;
+    const own = OWN_MOTORS[model.part ?? ""];
+    return (own ? [...chosen, own] : chosen).map((motor) => CONTROLLERS[motor]);
 }
 
 function reachedFrom(

@@ -8,10 +8,19 @@ import {
 } from "../../../__test_utils__";
 import { getDb } from "../../db/client";
 import { teamMembers, teams } from "../../db/schema";
+import { OnshapeApiError } from "../../lib/onshape/client";
+import { ElementType } from "../../lib/onshape/element-type";
+import * as TranslationEndpoints from "../../lib/onshape/endpoints/translations";
+import { OnshapeTranslationState } from "../../lib/onshape/endpoints/translations";
 import { EventType } from "../analytics/usage";
 import { AccessLevel } from "../auth/access-level";
-import { Program, TeamRole } from "../teams/contract";
-import { AGENT_KEY_DAYS, type AgentsOut } from "../agents/contract";
+import { Program, type TeamContextOut, TeamRole } from "../teams/contract";
+import {
+    AGENT_KEY_DAYS,
+    type AgentsOut,
+    PLUGIN_MARKETPLACE_PATH,
+    PLUGIN_RELEASE_PATH
+} from "../agents/contract";
 import { agentKeys } from "../agents/schema";
 import {
     type AgentRobotsOut,
@@ -33,8 +42,18 @@ import {
     type UploadKeyOut
 } from "./contract";
 import { listComments } from "./comments";
+import type { MethodIn, MethodsOut, ProvenMethod } from "./methods-contract";
 import { filesOf, listFiles } from "./files";
-import { designCommentMessages, designs } from "./schema";
+import { getClientRelay } from "../push/client-relay";
+import { WORKING_MINUTES } from "../../../../skill/src/assembly/comment.ts";
+import { addJob } from "./jobs";
+import type { JobAnswer, JobRequest, NextJobOut } from "./jobs-contract";
+import {
+    designCommentMessages,
+    designComments,
+    designJobs,
+    designs
+} from "./schema";
 
 /** The app's static files, by path; any other is answered with `index.html`. */
 const assets: Record<string, Response> = {};
@@ -76,7 +95,14 @@ async function seedTeam(id: string, members: Record<string, TeamRole>) {
     );
 }
 
-async function create(userId = "maker", teamId = TEAM): Promise<UploadKeyOut> {
+function create(userId = "maker", teamId = TEAM): Promise<UploadKeyOut> {
+    return createFor(userId, teamId);
+}
+
+async function createFor(
+    userId: string,
+    teamId: string | undefined
+): Promise<UploadKeyOut> {
     const response = await as(userId).request(
         "/api/designs",
         jsonRequest("POST", { teamId, name: "Robot" }),
@@ -221,7 +247,8 @@ describe("a robot", () => {
         expect(await listed.json()).toEqual({
             mine: [],
             shared: [],
-            examples: []
+            examples: [],
+            library: []
         });
     });
 
@@ -290,6 +317,35 @@ describe("a robot", () => {
 
         await settings("maker", id, { isPublic: false });
         expect((await listFor("outsider")).shared).toEqual([]);
+    });
+
+    it("needs no team, and then is its maker's alone and counts for none", async () => {
+        const { id, uploadKey } = await createFor("loner", undefined);
+        await publish(uploadKey);
+        const { id: second } = await createFor("loner", undefined);
+        const listFor = async (userId: string): Promise<DesignsOut> =>
+            (await as(userId).request("/api/designs", {}, env)).json();
+        const { mine } = await listFor("loner");
+        expect(mine.map((each) => each.id)).toEqual([id, second]);
+        expect(await status("loner", `/designs/${id}`)).toBe(200);
+        expect(await status("member", `/designs/${id}`)).toBe(404);
+
+        const context: TeamContextOut = await (
+            await as("loner").request("/api/teams/context", {}, env)
+        ).json();
+        expect(context.teams).toEqual([]);
+        expect(context.current).toBeUndefined();
+        expect(loggedEvents().map(({ teamId }) => teamId)).toEqual([
+            null,
+            null
+        ]);
+
+        // Shared, it names nobody
+        await settings("loner", id, { isPublic: true });
+        const [shown] = (await listFor("member")).shared;
+        expect(shown).toMatchObject({ id, name: "Robot" });
+        expect(shown.team).toBeUndefined();
+        expect(shown.isExample).toBeUndefined();
     });
 
     it("is changed only by whoever made it and the team's admins", async () => {
@@ -908,6 +964,458 @@ describe("an AI agent", () => {
         expect(await askedAt()).toBeUndefined();
     });
 
+    it("isn't asked anything by a note, or by an agent's own comment, until someone answers that", async () => {
+        const { id, uploadKey } = await create();
+        await publish(uploadKey);
+        await connect("member", "key");
+        const about = { file: "Robot.yaml", text: "Hm", parts: [] };
+        const path = `/designs/${id}/comments`;
+        await post("maker", path, { ...about, type: "note" });
+        const mine = `agent/robots/${id}/comments`;
+        await ask("key", mine, jsonRequest("POST", about));
+        const [note, flagged] = await commentsFor("maker", id);
+        await post("maker", `${path}/${note.id}`, { text: "Still" });
+        const waiting = async () => (await robotsOf("key")).robots[0];
+        expect(await waiting()).toMatchObject({ openComments: 1 });
+        expect((await waiting()).askedAt).toBeUndefined();
+        expect(flagged).toMatchObject({
+            type: "auto",
+            messages: [{ by: "ai" }]
+        });
+        await post("maker", `${path}/${flagged.id}`, { text: "Fix it" });
+        expect((await waiting()).askedAt).toBeDefined();
+    });
+
+    it("shows which comment it's on until it answers, or has long said nothing", async () => {
+        const { id, uploadKey } = await create();
+        await publish(uploadKey);
+        await connect("member", "key");
+        await connect("outsider", "theirs");
+        const path = `/designs/${id}/comments`;
+        const about = { file: "Robot.yaml", text: "Move it", parts: [] };
+        await post("maker", path, about);
+        const [{ id: commentId }] = await commentsFor("maker", id);
+        const route = `robots/${id}/comments/${commentId}`;
+        const workOn = async (key = "key") =>
+            (await ask(key, `agent/${route}/working`, { method: "POST" }))
+                .status;
+        const isWorking = async () =>
+            (await commentsFor("maker", id))[0].isWorking;
+
+        expect(await isWorking()).toBeUndefined();
+        expect(await workOn("theirs")).toBe(404);
+        expect(await workOn()).toBe(200);
+        expect(await isWorking()).toBe(true);
+        await post("maker", `${path}/${commentId}`, { text: "By 1 in" });
+        expect(await isWorking()).toBe(true);
+        await ask(
+            "key",
+            `agent/${route}`,
+            jsonRequest("POST", { text: "Moved" })
+        );
+        expect(await isWorking()).toBeUndefined();
+
+        expect(await workOn()).toBe(200);
+        const old = new Date(Date.now() - (WORKING_MINUTES + 1) * 60_000);
+        await db.update(designComments).set({ workingAt: old });
+        expect(await isWorking()).toBeUndefined();
+        expect(await workOn()).toBe(200);
+        await db.update(designComments).set({ workingAt: old });
+        await post("maker", `${path}/${commentId}`, { status: "resolved" });
+        expect(await workOn()).toBe(409);
+    });
+
+    it("has a comment to itself while it's on it", async () => {
+        const { id, uploadKey } = await create();
+        await publish(uploadKey);
+        await connect("member", "key");
+        await connect("maker", "other");
+        const about = { file: "Robot.yaml", text: "Move it", parts: [] };
+        await post("maker", `/designs/${id}/comments`, about);
+        const [{ id: commentId }] = await commentsFor("maker", id);
+        const route = `agent/robots/${id}/comments/${commentId}`;
+        const workOn = async (key: string, isAgain?: boolean) =>
+            (
+                await ask(
+                    key,
+                    `${route}/working`,
+                    jsonRequest("POST", { isAgain })
+                )
+            ).status;
+        const reply = async (key: string) =>
+            (await ask(key, route, jsonRequest("POST", { text: "Done" })))
+                .status;
+
+        const both = await Promise.all([workOn("key"), workOn("other")]);
+        expect(both.sort()).toEqual([200, 409]);
+        await db.update(designComments).set({ workingAt: null });
+        expect(await workOn("key")).toBe(200);
+        expect(await workOn("key")).toBe(409);
+        expect(await workOn("key", true)).toBe(200);
+        expect(await workOn("other", true)).toBe(409);
+        expect((await robotsOf("other")).robots[0].askedAt).toBeUndefined();
+        expect(await reply("other")).toBe(409);
+        expect(await reply("key")).toBe(200);
+        expect(await workOn("other")).toBe(200);
+    });
+
+    it("is told of a comment while it waits, but not of a note", async () => {
+        const { id, uploadKey } = await create();
+        await publish(uploadKey);
+        await connect("member", "key");
+        await connect("outsider", "theirs");
+        const path = `/designs/${id}/comments`;
+        const about = { file: "Robot.yaml", text: "Move it", parts: [] };
+        const after = new Date(0).toISOString();
+        const wait = (key: string, seconds: number) =>
+            ask(
+                key,
+                `agent/robots/${id}/asked?after=${after}&seconds=${seconds}`
+            );
+        expect((await wait("theirs", 1)).status).toBe(404);
+
+        const waiting = wait("key", 30);
+        await vi.waitFor(async () => {
+            expect(await getClientRelay(env).isHeard(id)).toBe(true);
+        });
+        await post("maker", path, { ...about, type: "note" });
+        const told = Date.now();
+        await post("maker", path, about);
+        expect(await (await waiting).json()).toEqual({ isAsked: true });
+        expect(Date.now() - told).toBeLessThan(5000);
+
+        const [, asked] = await commentsFor("maker", id);
+        await post("maker", `${path}/${asked.id}`, { status: "resolved" });
+        expect(await (await wait("key", 0.2)).json()).toEqual({
+            isAsked: false
+        });
+        await vi.waitFor(async () => {
+            expect(await getClientRelay(env).isHeard(id)).toBe(false);
+        });
+    });
+
+    it("hears of a comment, takes it and answers it with nothing installed", async () => {
+        const { id, uploadKey } = await create();
+        await publish(uploadKey);
+        await connect("member", "key");
+        const call = async (name: string, given: object, _meta?: object) => {
+            const params = { name, arguments: { robot: id, ...given }, _meta };
+            const body = {
+                jsonrpc: "2.0",
+                id: 1,
+                method: "tools/call",
+                params
+            };
+            const { headers, ...request } = jsonRequest("POST", body);
+            const answered = await ask("key", "agent/mcp", {
+                ...request,
+                headers: {
+                    ...(headers as Record<string, string>),
+                    Accept: "application/json, text/event-stream"
+                }
+            });
+            const text = await answered.text();
+            const last = text.trim().split("\ndata: ").at(-1)!;
+            const { result } = JSON.parse(last) as {
+                result: { content: { text: string }[]; isError?: boolean };
+            };
+            const [{ text: said }] = result.content;
+            return { said, isError: result.isError, text };
+        };
+        const waiting = call(
+            "wait_for_comments",
+            { minutes: 5 },
+            { progressToken: 7 }
+        );
+        await vi.waitFor(async () => {
+            expect(await getClientRelay(env).isHeard(id)).toBe(true);
+        });
+        const about = { file: "Robot.yaml", text: "Move it", parts: [] };
+        await post("maker", `/designs/${id}/comments`, about);
+        const { said, text } = await waiting;
+        expect(text).toContain("notifications/progress");
+        const { found, after } = JSON.parse(said) as {
+            found: { robot: string; comments: { id: string }[] }[];
+            after: string;
+        };
+        expect(found).toMatchObject([
+            { robot: id, comments: [{ messages: [{ text: "Move it" }] }] }
+        ]);
+        const comment = found[0].comments[0].id;
+        await call("start_comment", { comment });
+        expect(await call("start_comment", { comment })).toMatchObject({
+            isError: true
+        });
+        await call("answer_comment", { comment, text: "Moved" });
+        await call("add_comment", { text: "This may bend" });
+        expect(await commentsFor("maker", id)).toMatchObject([
+            { status: "open", messages: [{ by: "team" }, { by: "ai" }] },
+            { messages: [{ by: "ai", text: "This may bend" }] }
+        ]);
+        const nothing = await call("wait_for_comments", {
+            after,
+            minutes: 0.001
+        });
+        expect(JSON.parse(nothing.said)).toMatchObject({ found: [], after });
+    });
+
+    describe("that signs in", () => {
+        const origin = env.APP_URL;
+        const resource = `${origin}/api/agent/mcp`;
+        const VERIFIER = "v".repeat(43);
+        const CLAUDE = {
+            client_id: "https://claude.ai/oauth/mcp-oauth-client-metadata",
+            redirect_uri: "https://claude.ai/api/mcp/auth_callback"
+        };
+        const signedOut = createTestApp({ signedIn: false, userId: "nobody" });
+
+        const asked = async (changed: object = {}) => {
+            const digest = await crypto.subtle.digest(
+                "SHA-256",
+                bytesOf(VERIFIER)
+            );
+            return new URLSearchParams({
+                ...CLAUDE,
+                response_type: "code",
+                code_challenge: Buffer.from(digest).toString("base64url"),
+                code_challenge_method: "S256",
+                state: "12345678901234567890",
+                resource,
+                ...changed
+            });
+        };
+        /** Where the app's own link leads. */
+        const open = async (query: URLSearchParams) => {
+            const response = await signedOut.request(
+                `/api/agent/oauth/authorize?${query}`,
+                {},
+                env
+            );
+            expect(response.status).toBe(302);
+            return new URL(response.headers.get("Location")!);
+        };
+        /** Where the app is sent once its person has answered. */
+        const answer = async (query: URLSearchParams, isAllowed = true) => {
+            const page = await open(query);
+            expect(page.origin + page.pathname).toBe(`${origin}/aster/allow`);
+            const request = page.searchParams.get("request");
+            return post("member", "/agents/sign-in", { request, isAllowed });
+        };
+        const codeFor = async () => {
+            const { url } = await (
+                await answer(await asked())
+            ).json<{
+                url: string;
+            }>();
+            return new URL(url).searchParams.get("code")!;
+        };
+        const trade = async (form: Record<string, string>) => {
+            const response = await signedOut.request(
+                "/api/agent/oauth/token",
+                {
+                    method: "POST",
+                    body: new URLSearchParams({
+                        client_id: CLAUDE.client_id,
+                        resource,
+                        ...form
+                    })
+                },
+                env
+            );
+            const body = await response.json<Record<string, string>>();
+            expect(response.status).toBe(body.error ? 400 : 200);
+            expect(response.headers.get("Cache-Control")).toContain("no-store");
+            return body;
+        };
+        const tradeCode = (code: string, changed = {}) =>
+            trade({
+                grant_type: "authorization_code",
+                code,
+                code_verifier: VERIFIER,
+                redirect_uri: CLAUDE.redirect_uri,
+                ...changed
+            });
+        const refresh = (token: string, changed = {}) =>
+            trade({
+                grant_type: "refresh_token",
+                refresh_token: token,
+                ...changed
+            });
+        const ping = (token: string) =>
+            ask(
+                token,
+                "agent/mcp",
+                jsonRequest("POST", { jsonrpc: "2.0", id: 1, method: "ping" })
+            );
+
+        afterEach(() => vi.useRealTimers());
+        const later = (minutes: number) =>
+            vi.useFakeTimers({
+                now: Date.now() + minutes * 60_000,
+                toFake: ["Date"]
+            });
+
+        it("finds its way from being refused to acting for its person, until they disconnect it", async () => {
+            const refused = await ping("nothing");
+            expect(refused.status).toBe(401);
+            const found = /resource_metadata="(.+)"/.exec(
+                refused.headers.get("WWW-Authenticate")!
+            )![1];
+            const get = async (url: string) =>
+                (await signedOut.request(new URL(url).pathname, {}, env)).json<
+                    Record<string, unknown>
+                >();
+            expect(await get(found)).toMatchObject({
+                resource,
+                authorization_servers: [origin]
+            });
+            expect(
+                await get(`${origin}/.well-known/oauth-authorization-server`)
+            ).toMatchObject({
+                issuer: origin,
+                authorization_endpoint: `${origin}/api/agent/oauth/authorize`,
+                token_endpoint: `${origin}/api/agent/oauth/token`,
+                code_challenge_methods_supported: ["S256"],
+                client_id_metadata_document_supported: true
+            });
+
+            const { url } = await (
+                await answer(await asked())
+            ).json<{
+                url: string;
+            }>();
+            const back = new URL(url);
+            expect(back.origin + back.pathname).toBe(CLAUDE.redirect_uri);
+            expect(back.searchParams.get("state")).toBe("12345678901234567890");
+            expect(back.searchParams.get("iss")).toBe(origin);
+            const tokens = await tradeCode(back.searchParams.get("code")!);
+            expect(tokens).toMatchObject({
+                token_type: "Bearer",
+                expires_in: 3600
+            });
+            expect((await ping(tokens.access_token)).status).toBe(200);
+            // They're for that address alone
+            expect(
+                (await ask(tokens.access_token, "agent/robots")).status
+            ).toBe(401);
+            expect((await ping(tokens.refresh_token)).status).toBe(401);
+
+            const { agents } = await (
+                await as("member").request("/api/agents", {}, env)
+            ).json<AgentsOut>();
+            expect(agents).toMatchObject([{ name: "Claude" }]);
+            await as("member").request(
+                `/api/agents/${agents[0].id}`,
+                { method: "DELETE" },
+                env
+            );
+            expect((await ping(tokens.access_token)).status).toBe(401);
+            expect(await refresh(tokens.refresh_token)).toEqual({
+                error: "invalid_grant"
+            });
+        });
+
+        it("is sent nowhere but its own app's address", async () => {
+            for (const changed of [
+                { redirect_uri: "https://evil.example/callback" },
+                { redirect_uri: `${CLAUDE.redirect_uri}/../evil` },
+                { client_id: "https://evil.example/client.json" },
+                { client_id: "constructor" }
+            ]) {
+                const query = await asked(changed);
+                expect((await answer(query)).status).toBe(400);
+                expect((await answer(query, false)).status).toBe(400);
+                // Nor is what's wrong with it said to them
+                query.delete("code_challenge");
+                expect((await open(query)).origin).toBe(origin);
+            }
+        });
+
+        it("is told no when its person says so, or it asked wrongly", async () => {
+            const { url } = await (
+                await answer(await asked(), false)
+            ).json<{
+                url: string;
+            }>();
+            const { searchParams } = new URL(url);
+            expect(searchParams.get("error")).toBe("access_denied");
+            expect(searchParams.has("code")).toBe(false);
+            for (const [changed, error] of [
+                [{ response_type: "token" }, "unsupported_response_type"],
+                [{ code_challenge: "" }, "invalid_request"],
+                [{ code_challenge_method: "plain" }, "invalid_request"],
+                [{ resource: "https://evil.example" }, "invalid_target"]
+            ] as const) {
+                const back = await open(await asked(changed));
+                expect(back.origin).toBe("https://claude.ai");
+                expect(back.searchParams.get("error")).toBe(error);
+                expect(back.searchParams.get("iss")).toBe(origin);
+            }
+        });
+
+        it("needs a signed-in person to allow it", async () => {
+            const page = await open(await asked());
+            const response = await signedOut.request(
+                "/api/agents/sign-in",
+                jsonRequest("POST", {
+                    request: page.searchParams.get("request"),
+                    isAllowed: true
+                }),
+                env
+            );
+            expect(response.status).toBe(401);
+        });
+
+        it("trades a code once, soon, and only as the app that asked", async () => {
+            const refused = { error: "invalid_grant" };
+            const code = await codeFor();
+            expect((await tradeCode(code)).access_token).toBeDefined();
+            expect(await tradeCode(code)).toEqual(refused);
+            for (const changed of [
+                { code_verifier: "w".repeat(43) },
+                { client_id: "https://chatgpt.com/oauth/client.json" },
+                { redirect_uri: "https://claude.ai/other" }
+            ]) {
+                expect(await tradeCode(await codeFor(), changed)).toEqual(
+                    refused
+                );
+            }
+            expect(
+                await tradeCode(await codeFor(), {
+                    resource: "https://evil.example"
+                })
+            ).toEqual({ error: "invalid_target" });
+            const old = await codeFor();
+            later(6);
+            expect(await tradeCode(old)).toEqual(refused);
+        });
+
+        it("stays signed in by refreshing, and is signed out when an old token comes back", async () => {
+            const first = await tradeCode(await codeFor());
+            later(61);
+            expect((await ping(first.access_token)).status).toBe(401);
+            expect(
+                await refresh(first.refresh_token, {
+                    client_id: "https://chatgpt.com/oauth/client.json"
+                })
+            ).toEqual({ error: "invalid_grant" });
+            const second = await refresh(first.refresh_token);
+            expect((await ping(second.access_token)).status).toBe(200);
+            // Its answer got lost
+            const third = await refresh(first.refresh_token);
+            expect((await ping(third.access_token)).status).toBe(200);
+            expect((await ping(second.access_token)).status).toBe(200);
+            later(2);
+            expect(await refresh(first.refresh_token)).toEqual({
+                error: "invalid_grant"
+            });
+            expect((await ping(third.access_token)).status).toBe(401);
+            expect(await refresh(third.refresh_token)).toEqual({
+                error: "invalid_grant"
+            });
+        });
+    });
+
     it("reaches nothing but its own routes", async () => {
         const { id } = await create();
         await connect("admin", "key");
@@ -966,11 +1474,209 @@ describe("an AI agent", () => {
         expect((await ask("theirs", file)).status).toBe(200);
     });
 
+    describe("with nothing installed", () => {
+        const call = async (key: string, method: string, params: object = {}) =>
+            ask(
+                key,
+                "agent/mcp",
+                jsonRequest("POST", { jsonrpc: "2.0", id: 1, method, params })
+            );
+        const use = async (key: string, name: string, given: object) => {
+            const response = await call(key, "tools/call", {
+                name,
+                arguments: given
+            });
+            const { result } = await response.json<{
+                result: { isError?: true; content: [{ text: string }] };
+            }>();
+            const [{ text }] = result.content;
+            return { isError: result.isError, text };
+        };
+        const next = async (userId: string, id: string) =>
+            (
+                await post(userId, `/designs/${id}/jobs/next`, {})
+            ).json<NextJobOut>();
+        /** Does what's waiting, as an open tab does. */
+        const work = async (userId: string, id: string, answer: JobAnswer) => {
+            const { job } = await vi.waitFor(async () => {
+                const taken = await next(userId, id);
+                expect(taken.job).toBeDefined();
+                return taken;
+            });
+            await as(userId).request(
+                `/api/designs/${id}/jobs/${job!.id}/answer`,
+                jsonRequest("PUT", answer),
+                env
+            );
+            return job!;
+        };
+
+        it("is told its tools, and is let in by its key alone", async () => {
+            await connect("member", "key");
+            expect((await call("wrong", "tools/list")).status).toBe(401);
+            const hello = await call("key", "initialize", {
+                protocolVersion: "2025-06-18"
+            });
+            expect(await hello.json()).toMatchObject({
+                result: { protocolVersion: "2025-06-18" }
+            });
+            const { result } = await (
+                await call("key", "tools/list")
+            ).json<{ result: { tools: { name: string }[] } }>();
+            expect(result.tools.map(({ name }) => name)).toContain(
+                "check_change"
+            );
+            const started = await ask(
+                "key",
+                "agent/mcp",
+                jsonRequest("POST", {
+                    jsonrpc: "2.0",
+                    method: "notifications/initialized"
+                })
+            );
+            expect(started.status).toBe(202);
+        });
+
+        it("has its person's tab check a change, then publish that same one", async () => {
+            const { id, uploadKey } = await create();
+            await publish(uploadKey);
+            await connect("maker", "key");
+            const files = [{ path: "Robot.yaml", content: "longer" }];
+            const checking = use("key", "check_change", {
+                robot: id,
+                version: 1,
+                files
+            });
+            const checked = await work("maker", id, {
+                result: { findings: [] }
+            });
+            expect(checked.request).toMatchObject({ base: 1, files });
+            const { job } = JSON.parse((await checking).text) as {
+                job: string;
+            };
+
+            const publishing = use("key", "publish_change", {
+                robot: id,
+                job,
+                note: "Longer"
+            });
+            const { request } = await work("maker", id, {
+                result: { version: 2 }
+            });
+            expect(request).toMatchObject({
+                kind: "publish",
+                files,
+                note: "Longer"
+            });
+            expect(JSON.parse((await publishing).text)).toMatchObject({
+                result: { version: 2 }
+            });
+            const counted = loggedEvents().filter(
+                ({ type }) => type === EventType.ASTER_AGENT_CHECK
+            );
+            expect(counted).toMatchObject([{ userId: "maker", teamId: TEAM }]);
+            expect(JSON.stringify(counted)).not.toContain("longer");
+        });
+
+        it("gives work to nobody's tab but its person's, and to one of theirs", async () => {
+            const { id, uploadKey } = await create();
+            await publish(uploadKey);
+            await connect("maker", "key");
+            const asking = use("key", "find_parts", {
+                robot: id,
+                words: "bearing"
+            });
+            await vi.waitFor(async () =>
+                expect(await db.select().from(designJobs)).toHaveLength(1)
+            );
+            expect((await next("member", id)).job).toBeUndefined();
+            expect(
+                (await post("outsider", `/designs/${id}/jobs/next`, {})).status
+            ).toBe(404);
+            const both = await Promise.all([
+                next("maker", id),
+                next("maker", id)
+            ]);
+            const [{ job }, ...others] = both.filter(({ job }) => job);
+            expect(others).toEqual([]);
+            await as("maker").request(
+                `/api/designs/${id}/jobs/${job!.id}/answer`,
+                jsonRequest("PUT", { error: "No such part" }),
+                env
+            );
+            expect(await asking).toEqual({
+                isError: true,
+                text: "No such part"
+            });
+            expect(loggedEvents().map(({ type }) => type)).not.toContain(
+                EventType.ASTER_AGENT_PARTS
+            );
+        });
+
+        it("publishes from a tab only for a job that asks it, while it's under way", async () => {
+            const { id } = await create();
+            const missing = (userId: string, job: string) =>
+                as(userId).request(
+                    `/api/aster-upload/missing?robot=${id}&job=${job}`,
+                    jsonRequest("POST", { files: [] }),
+                    env
+                );
+            const add = (request: JobRequest) =>
+                addJob(db, id, "maker", request);
+            const check = await add({ kind: "check", base: 0, files: [] });
+            const job = await add({
+                kind: "publish",
+                base: 0,
+                files: [],
+                note: "New"
+            });
+            expect((await missing("maker", check)).status).toBe(403);
+            expect((await missing("admin", job)).status).toBe(404);
+            expect((await missing("maker", job)).status).toBe(200);
+            await as("maker").request(
+                `/api/designs/${id}/jobs/${job}/answer`,
+                jsonRequest("PUT", { result: {} }),
+                env
+            );
+            expect((await missing("maker", job)).status).toBe(403);
+        });
+
+        it("reads the files of its person's robots, and no other team's", async () => {
+            const { id, uploadKey } = await create();
+            await publish(uploadKey);
+            await connect("member", "key");
+            await connect("outsider", "theirs");
+            const read = { robot: id };
+            expect(
+                JSON.parse((await use("key", "read_robot", read)).text)
+            ).toMatchObject({
+                version: 1,
+                canPublish: false,
+                files: ["Robot.yaml"]
+            });
+            const about = { topic: "elevator" };
+            expect((await use("key", "read_article", about)).text).toContain(
+                "/aster/thrifty-elevator?view=rigging"
+            );
+            expect((await use("theirs", "read_robot", read)).isError).toBe(
+                true
+            );
+            const { isError } = await use("key", "publish_change", {
+                robot: id,
+                job: "any",
+                note: "Mine"
+            });
+            expect(isError).toBe(true);
+        });
+    });
+
     it("stops working once it's long unused, and can be connected again", async () => {
         await connect("member", "key");
         const old = new Date(Date.now() - (AGENT_KEY_DAYS + 1) * 86_400_000);
         await db.update(agentKeys).set({ lastUsedAt: old });
         expect((await ask("key", "agent/robots")).status).toBe(401);
+        const listed = await as("member").request("/api/agents", {}, env);
+        expect(await listed.json()).toEqual({ agents: [] });
         expect(await connect("member", "key")).toBe(204);
         expect((await ask("key", "agent/robots")).status).toBe(200);
         expect(await connect("outsider", "key")).toBe(409);
@@ -1202,6 +1908,67 @@ describe("proposals", () => {
         expect(await status("member", `/designs/${robot}/compare`)).toBe(400);
     });
 
+    it("move comments to what they rename once merged, and back when that's undone", async () => {
+        const { id: robot } = await setUp();
+        await post("member", `/designs/${robot}/comments`, {
+            file: "Robot.yaml",
+            text: "Thicker",
+            parts: ["Arm/Plate#2", "Base"],
+            pin: [0, 0, 1],
+            tagged: [{ part: "Arm/Plate#2", kind: "face", at: [0, 0, 1] }]
+        });
+        const seen = async () => {
+            const [{ file, parts, pin }] = await commentsFor("member", robot);
+            return { file, parts, pin };
+        };
+        const was = await seen();
+        const id = await propose(robot);
+        const renames = [
+            {
+                file: "Robot.yaml",
+                parts: { Arm: "Lift", "Arm/Plate": "Lift/Rib" },
+                isSameShape: true
+            }
+        ];
+        await model(id, "renamed", { renames });
+        expect(await seen()).toEqual(was);
+        await merge("maker", id);
+        const now = { ...was, parts: ["Lift/Rib#2", "Base"] };
+        expect(await seen()).toEqual(now);
+        const [{ tagged }] = await commentsFor("member", robot);
+        expect(tagged?.[0].part).toBe("Lift/Rib#2");
+
+        // What only an agent could tell goes back too
+        const links = `agent/robots/${robot}/comment-links`;
+        const said = { file: "Robot.yaml", parts: { Base: "Foot" } };
+        await ask(links, jsonRequest("POST", said));
+        expect((await seen()).parts).toEqual(["Lift/Rib#2", "Foot"]);
+        await post("maker", `/designs/${robot}/versions`, { from: 1 });
+        expect(await seen()).toEqual(was);
+    });
+
+    it("say which comments a version answers, and that an agent made it", async () => {
+        const { id: robot } = await setUp();
+        const other = await create();
+        await publish(other.uploadKey);
+        await db.delete(agentKeys);
+        await connect("maker");
+        for (const id of [robot, other.id]) {
+            await post("member", `/designs/${id}/comments`, {
+                file: "Robot.yaml",
+                text: "Thicker",
+                parts: []
+            });
+        }
+        const [{ id: mine }] = await commentsFor("member", robot);
+        const [{ id: theirs }] = await commentsFor("member", other.id);
+        expect(await model(robot, "two", { comments: [theirs] })).toBe(404);
+        expect(await model(robot, "two", { comments: [mine] })).toBe(200);
+        const { versions } = await see<DesignVersionsOut>(`${robot}/versions`);
+        expect(versions[0]).toMatchObject({ by: "ai", comments: [mine] });
+        expect(versions[1].by).toBeUndefined();
+    });
+
     it("answer a comment, which merging resolves", async () => {
         const { id: robot } = await setUp();
         const other = await create();
@@ -1311,7 +2078,13 @@ describe("an example", () => {
 
     beforeEach(() => {
         assets[EXAMPLES_PATH] = Response.json([
-            { id: "reefscape", name: "Reefscape robot", manifest }
+            { id: "reefscape", name: "Reefscape robot", manifest },
+            {
+                id: "played",
+                name: "Played robot",
+                record: { season: 2022, builtBy: 9999 },
+                manifest
+            }
         ]);
         assets[exampleFilePath(manifest.picture)] = new Response(PICTURE);
     });
@@ -1330,6 +2103,15 @@ describe("an example", () => {
             env
         );
         expect(deleted.status).toBe(404);
+    });
+
+    it("is apart from the library's, which teams played with", async () => {
+        const { library }: DesignsOut = await (await get("/designs")).json();
+        expect(library).toMatchObject([
+            { id: "played", isExample: true, record: { builtBy: 9999 } }
+        ]);
+        const opened: DesignOut = await (await get("/designs/played")).json();
+        expect(opened.record).toEqual({ season: 2022, builtBy: 9999 });
     });
 
     it("is only looked at by somebody signed out", async () => {
@@ -1397,7 +2179,8 @@ describe("an example", () => {
                 )
             ).json();
         expect((await robotsOf("owner")).robots).toMatchObject([
-            { id: "reefscape", openComments: 2 }
+            { id: "reefscape", openComments: 2 },
+            { id: "played", openComments: 0 }
         ]);
         expect((await robotsOf("outsider")).robots).toEqual([]);
     });
@@ -1419,5 +2202,310 @@ describe("an example", () => {
         const { examples }: DesignsOut = await (await get("/designs")).json();
         expect(examples).toEqual([]);
         expect((await get("/designs/reefscape")).status).toBe(404);
+    });
+});
+
+describe("a proven method", () => {
+    const JPEG = btoa("\xff\xd8\xff picture");
+    const method: MethodIn = {
+        topic: "chain-tension",
+        title: "Sliding idler",
+        works: "Both plates have slots, so it can't tilt.",
+        change: "Put the screws where a tool reaches."
+    };
+    const admin = createTestApp({
+        userId: "librarian",
+        accessLevel: AccessLevel.ADMIN
+    });
+    const reader = (userId: string) =>
+        createTestApp({ userId, accessLevel: AccessLevel.USER });
+    const makePast = async () => {
+        const response = await post("maker", "/designs", {
+            teamId: TEAM,
+            name: "Old robot",
+            record: { season: 2024, results: "Winner" }
+        });
+        const { id }: UploadKeyOut = await response.json();
+        return id;
+    };
+    const add = (id: string, over: Partial<MethodIn> = {}, by = "maker") =>
+        post(by, `/designs/${id}/methods`, { ...method, ...over });
+    const listed = async (app: ReturnType<typeof as>, query = "") => {
+        const response = await app.request(`/api/methods${query}`, {}, env);
+        const { methods }: MethodsOut = await response.json();
+        return methods;
+    };
+    const decide = ({ id, at }: ProvenMethod, app = admin) =>
+        app.request(
+            `/api/methods/${id}/approval`,
+            jsonRequest("POST", { isApproved: true, at }),
+            env
+        );
+
+    it("needs a robot that played, and someone who can change it", async () => {
+        const { id } = await create();
+        expect((await add(id)).status).toBe(409);
+        const record = (by: string) =>
+            as(by).request(
+                `/api/designs/${id}/record`,
+                jsonRequest("PUT", { season: 2023 }),
+                env
+            );
+        expect((await record("member")).status).toBe(403);
+        expect((await record("maker")).status).toBe(200);
+        expect((await add(id, {}, "member")).status).toBe(403);
+        expect((await add(id)).status).toBe(200);
+        const event = expect.objectContaining({
+            type: EventType.ASTER_METHOD
+        }) as unknown;
+        expect(loggedEvents()).toContainEqual(event);
+    });
+
+    it("is another team's to see only once approved, while its robot is public", async () => {
+        const id = await makePast();
+        await add(id);
+        const [written] = await listed(reader("member"));
+        expect(written).toMatchObject({
+            ...method,
+            isApproved: false,
+            robot: { id, name: "Old robot", season: 2024, results: "Winner" }
+        });
+        expect(await listed(admin)).toEqual([]);
+        expect((await decide(written)).status).toBe(404);
+
+        await settings("maker", id, { isPublic: true });
+        expect(await listed(reader("outsider"))).toEqual([]);
+        expect(await listed(admin)).toHaveLength(1);
+        expect((await decide(written, reader("maker"))).status).toBe(403);
+        expect((await decide(written)).status).toBe(204);
+        expect(await listed(reader("outsider"))).toHaveLength(1);
+        expect(
+            await listed(reader("outsider"), "?topic=chain-tension")
+        ).toHaveLength(1);
+        expect(await listed(reader("outsider"), "?topic=elevator")).toEqual([]);
+
+        await settings("maker", id, { isPublic: false });
+        expect(await listed(reader("outsider"))).toEqual([]);
+    });
+
+    it("on the robot of someone on no team is theirs alone, and names no team", async () => {
+        const response = await post("loner", "/designs", {
+            name: "Old robot",
+            record: { season: 2024 }
+        });
+        const { id }: UploadKeyOut = await response.json();
+        expect((await add(id, {}, "loner")).status).toBe(200);
+        const [{ robot }] = await listed(reader("loner"));
+        expect(robot.id).toBe(id);
+        expect(robot.team).toBeUndefined();
+        expect(await listed(reader("outsider"))).toEqual([]);
+    });
+
+    it("says when another team built its robot", async () => {
+        const id = await makePast();
+        await add(id);
+        const record = (builtBy: number) =>
+            as("maker").request(
+                `/api/designs/${id}/record`,
+                jsonRequest("PUT", { season: 2024, builtBy }),
+                env
+            );
+        expect((await record(0)).status).toBe(400);
+        expect((await record(9999)).status).toBe(200);
+        const [{ robot }] = await listed(as("maker"));
+        expect(robot.builtBy).toBe(9999);
+        expect(await listed(reader("outsider"))).toEqual([]);
+    });
+
+    it("has to be approved again once it or its robot's record changes", async () => {
+        const id = await makePast();
+        await settings("maker", id, { isPublic: true });
+        await add(id);
+        const [first] = await listed(admin);
+        await decide(first);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        await as("maker").request(
+            `/api/designs/${id}/methods/${first.id}`,
+            jsonRequest("PUT", { ...method, title: "Swapped" }),
+            env
+        );
+        expect(await listed(reader("outsider"))).toEqual([]);
+        expect((await decide(first)).status).toBe(409);
+        const [second] = await listed(admin);
+        expect((await decide(second)).status).toBe(204);
+        expect(await listed(reader("outsider"))).toHaveLength(1);
+        await as("maker").request(
+            `/api/designs/${id}/record`,
+            jsonRequest("PUT", { season: 2024, cadUrl: "https://a.com" }),
+            env
+        );
+        expect(await listed(reader("outsider"))).toEqual([]);
+    });
+
+    it("shows its picture to whoever can read it, and deletes it after", async () => {
+        const id = await makePast();
+        await settings("maker", id, { isPublic: true });
+        expect((await add(id, { picture: btoa("<html>") })).status).toBe(400);
+        await add(id, { picture: JPEG });
+        const [{ id: methodId, picture }] = await listed(as("maker"));
+        const path = `/designs/${id}/method-pictures/${picture}`;
+        expect(await status("maker", path)).toBe(200);
+        expect(
+            (await reader("outsider").request(`/api${path}`, {}, env)).status
+        ).toBe(404);
+
+        const change = (picture?: string) =>
+            as("maker").request(
+                `/api/designs/${id}/methods/${methodId}`,
+                jsonRequest("PUT", { ...method, picture }),
+                env
+            );
+        const stored = async () =>
+            (await env.BLOB.list({ prefix: `aster-methods/${id}/` })).objects
+                .length;
+        await change("keep");
+        expect(await status("maker", path)).toBe(200);
+        await change();
+        expect(await stored()).toBe(0);
+        await change(JPEG);
+        expect(await stored()).toBe(1);
+        await as("maker").request(
+            `/api/designs/${id}`,
+            { method: "DELETE" },
+            env
+        );
+        await vi.waitFor(async () => expect(await stored()).toBe(0));
+        expect(await listed(as("maker"))).toEqual([]);
+    });
+
+    it("takes only links to websites", async () => {
+        const id = await makePast();
+        for (const url of ["javascript:alert(1)", "http://a.com", "a.com"]) {
+            expect((await add(id, { url })).status).toBe(400);
+        }
+        expect((await add(id, { url: "https://a.com/x" })).status).toBe(200);
+    });
+
+    it("is given to an admin's agent only once approved", async () => {
+        const id = await makePast();
+        await settings("maker", id, { isPublic: true });
+        await add(id);
+        const keyHash = await hashOf(bytesOf("key"));
+        await post("owner", "/agents", { keyHash, name: "Laptop" });
+        const asked = async () => {
+            const response = await as("nobody").request(
+                "/api/agent/methods?topic=chain-tension",
+                { headers: { Authorization: "Bearer key" } },
+                { ...env, OWNER_USER_ID: "owner" }
+            );
+            const { methods }: MethodsOut = await response.json();
+            return methods;
+        };
+        expect(await asked()).toEqual([]);
+        await decide((await listed(admin))[0]);
+        expect(await asked()).toHaveLength(1);
+    });
+});
+
+describe("importing from Onshape", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const ID = "0123456789abcdef01234567";
+    const assembly = {
+        documentId: ID,
+        instanceType: "w",
+        instanceId: ID,
+        elementId: ID
+    };
+    const start = (body: object) =>
+        createTestApp().request(
+            "/api/aster-import",
+            jsonRequest("POST", body),
+            env
+        );
+    const translation = (requestState: OnshapeTranslationState) => ({
+        id: "tr",
+        requestState,
+        documentId: ID,
+        resultExternalDataIds: ["file"]
+    });
+
+    it("exports the assembly, then hands over its file", async () => {
+        const begin = vi
+            .spyOn(TranslationEndpoints, "startStepExport")
+            .mockResolvedValue(translation(OnshapeTranslationState.ACTIVE));
+        expect(await (await start(assembly)).json()).toEqual({
+            translationId: "tr"
+        });
+        expect(begin.mock.calls[0].slice(1, 3)).toEqual([
+            assembly,
+            ElementType.ASSEMBLY
+        ]);
+
+        const look = vi
+            .spyOn(TranslationEndpoints, "getTranslation")
+            .mockResolvedValue(translation(OnshapeTranslationState.ACTIVE));
+        const get = (path: string) =>
+            createTestApp().request(`/api/aster-import/tr${path}`, {}, env);
+        expect((await get("/file")).status).toBe(409);
+        look.mockResolvedValue(translation(OnshapeTranslationState.DONE));
+        vi.spyOn(
+            TranslationEndpoints,
+            "downloadExternalData"
+        ).mockResolvedValue(new Response("ISO-10303-21;"));
+        expect(await (await get("")).json()).toEqual({ state: "done" });
+        expect(await (await get("/file")).text()).toBe("ISO-10303-21;");
+    });
+
+    it("says so when the link isn't to an assembly", async () => {
+        vi.spyOn(TranslationEndpoints, "startStepExport").mockRejectedValue(
+            new OnshapeApiError("Not found", 404)
+        );
+        const response = await start(assembly);
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({
+            message: "Onshape has no assembly at that link that you can open."
+        });
+    });
+});
+
+it("says which robots were imported, and counts one as an import once", async () => {
+    const { id, uploadKey } = await create();
+    await publish(uploadKey, "scene", { isImported: true });
+    await publish(uploadKey, "scene two", { isImported: true });
+    const response = await as("maker").request(`/api/designs/${id}`, {}, env);
+    const { published }: DesignOut = await response.json();
+    expect(published?.isImported).toBe(true);
+    expect(loggedEvents().map(({ type }) => type)).toEqual([
+        EventType.ASTER_IMPORT,
+        EventType.ASTER_PUBLISH,
+        EventType.ASTER_OPEN
+    ]);
+});
+
+it("lists the plugin for anyone to install, at the site they asked", async () => {
+    const list = () =>
+        createTestApp({}).request(
+            `https://app.test${PLUGIN_MARKETPLACE_PATH}`,
+            {},
+            env
+        );
+    expect((await list()).status).toBe(404);
+    assets[PLUGIN_RELEASE_PATH] = Response.json({ version: "abc" });
+    const listed = await list();
+    delete assets[PLUGIN_RELEASE_PATH];
+    // Installs hold these, so a change here strands them
+    expect(await listed.json()).toMatchObject({
+        name: "frcdesign",
+        plugins: [
+            {
+                name: "frcdesign",
+                version: "abc",
+                source: {
+                    source: "archive",
+                    url: "https://app.test/agent-plugin/frcdesign.zip"
+                }
+            }
+        ]
     });
 });

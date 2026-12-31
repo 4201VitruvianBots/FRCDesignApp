@@ -5,16 +5,18 @@
 Lets an AI agent (Claude, Codex, ChatGPT and others) use the library's generated
 parts outside Onshape and the app: a skill that finds a part, and builds its STEP file, picture, mass and mate
 connectors on the person's own computer. `skill/` holds it, and
-`npm run skill:build` builds the whole plugin into a folder.
+`npm run skill:build` builds the whole plugin. The app serves it, and is where people
+install and update it from.
 
 It holds only generated parts ([generated-parts.md](./generated-parts.md)). A
-part modeled by hand needs Onshape to export it, so it isn't there.
+part modeled by hand needs Onshape to export it, so it isn't there: for an admin building the library, `library download` gets one through the app
+([download.md](./download.md)).
 
 ## Invariants
 
-- The plugin runs offline, but for `assembly publish`, `login`, `logout`, `robots`
-  and `robot`, which reach the app's hosted robots ([aster.md](./aster.md)) when
-  someone asks for it. It never calls Onshape, and needs nothing installed but
+- The plugin runs offline, but for `assembly publish`, `login`, `logout`, `robots`,
+  `robot` and `proven`, which reach the app's hosted robots ([aster.md](./aster.md)), and `library`, which reaches
+  its libraries, when someone asks for it. It never calls Onshape itself, and needs nothing installed but
   Node.
 - It keeps its key to the app in the person's home folder, never in the project,
   and shows it to nobody.
@@ -24,6 +26,9 @@ part modeled by hand needs Onshape to export it, so it isn't there.
   hold its part ids, input and option ids, and JSON fields. Add to them, but
   never rename or remove one. Assembly files, and what a team's checks can read, are
   public too ([assemblies.md](./assemblies.md)).
+- The manual is split by when it's read, since an agent pays for all of a file it
+  opens: `references/assemblies.md` is only what building a design needs, and
+  names the rest.
 - Lengths it answers are in millimeters, in the STEP file's own axes, and a
   field's name says its unit.
 - A choice is honored or refused, never ignored, and every input left at its
@@ -38,10 +43,11 @@ part modeled by hand needs Onshape to export it, so it isn't there.
 - The skill is the open Agent Skills format (agentskills.io) alone: nothing in
   `SKILL.md` names one agent, or uses a variable or tool only one has.
 - One plugin folder serves every agent: `plugin.json` is the open Agent Plugins
-  manifest (agent-plugins.org), and `.claude-plugin/` and `.agents/` say the same
-  to the agents reading those. Change them together.
+  manifest (agent-plugins.org), and `.claude-plugin/` says the same to Claude.
+  Change them together.
 - The plugin has no top-level `bin/`: claude.ai refuses a plugin with one.
-- The plugin's repository is written only by the build.
+- The urls it installs from (`PLUGIN_MARKETPLACE_PATH`, `PLUGIN_ZIP_PATH`), and the names `frcdesign`
+  in its list, never change: people's agents update from them. Both are open to anyone, signed in or not.
 
 ## Decisions
 
@@ -49,12 +55,13 @@ part modeled by hand needs Onshape to export it, so it isn't there.
   person's computer. Rendering on Cloudflare would cost us for every part, and
   could not build a team's own FeatureScript.
 - **A command, not an MCP server.** A skill can run a script, and nothing here
-  has to keep running but the assembly viewer, which a command starts too.
-- **A repository of its own, for the built plugin alone.** Installing from this
-  one would give teams the whole app. Its source stays here, beside the
-  FeatureScripts it is built from.
-- **No version in its manifest.** Claude Code then takes each commit as a new
-  version. A version there would hold everyone on it until someone changed it.
+  has to keep running but the assembly viewer, which a command starts too. Aster itself has an MCP server, for agents
+  with nothing installed ([aster.md](./aster.md)), which is meant to take the plugin's place. Until it does all the plugin does, both are kept.
+- **Installed from the app, not a repository.** Teams use the one we run, always at the version the site
+  is. A team that wants its own forks this repository. Claude Code takes a list of plugins by url. Codex
+  takes only Git or npm, so it and other agents are asked to unpack the zip themselves.
+- **Its version is a hash of what's in it, and is only in the list.** Claude Code updates whenever that
+  changes, so a deploy that leaves the plugin alone has nobody download it again.
 - **The app's tokenizer reads names.** `1/2`, `.5` and `0.50` are one size here
   as in the app's search ([search.md](./search.md)).
 - **Major work is proposed first.** An agent can redesign a robot in minutes, and a team

@@ -1,4 +1,9 @@
-import { type MotorFace, withMotors } from "./mounts.ts";
+import {
+    type MotorFace,
+    tieConnectors,
+    withMotors,
+    withTies
+} from "./mounts.ts";
 import { acrossThread } from "./clearance.ts";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -13,6 +18,7 @@ import {
     type PartMesh,
     tappedHoles
 } from "../../../fs/src/cli/part-mesh.ts";
+import { stepFile } from "../../../fs/src/cli/part-step.ts";
 import { byPartNumber } from "../find.ts";
 import { buildPart, partEvaluator } from "../get.ts";
 import {
@@ -24,6 +30,7 @@ import {
 import {
     type AssemblyFile,
     parseAssembly,
+    type CableEntry,
     type EnergyChainEntry,
     type PartEntry,
     type RunEntry,
@@ -34,15 +41,18 @@ import {
     frame,
     inverse,
     turnedAbout,
+    scale,
     type Vec3,
     within,
     WORLD
 } from "./frames.ts";
 import { type Geometry, geometryOf } from "./geometry.ts";
-import { energyChainParts, isLink } from "./energy-chains.ts";
+import { cableParts, isLoop } from "./cables.ts";
+import { energyChainParts, isPiece } from "./energy-chains.ts";
 import {
     framesOf,
     type Held,
+    limitsNow,
     type Linkage,
     Mechanism,
     type Motion,
@@ -52,12 +62,16 @@ import {
     type Position,
     runFrame
 } from "./motion.ts";
+import { namedSprings, type Spring, springRuns } from "./springs.ts";
+import { piecesOf } from "./rope-path.ts";
 import { readSettings, type Settings } from "./settings.ts";
 import { aroundNamed, eachFile } from "./names.ts";
 import { type Made, Operations, type Stock } from "./operations.ts";
 import { middleOfPulley, type RunPart, runParts } from "./runs.ts";
 import {
+    chainLink,
     isOperation,
+    type LinkSize,
     makeShape,
     operationConnectors,
     operationShape,
@@ -65,6 +79,8 @@ import {
     MM_IN,
     blankOf
 } from "./shapes.ts";
+import { readable } from "./step-file.ts";
+import type { ModelCache } from "./model-cache.ts";
 import { length } from "./world.ts";
 
 export type FastenerKind = "screw" | "nut" | "washer" | "rivet" | "retainer";
@@ -100,6 +116,15 @@ export interface Model {
     taps: { at: Frame; thread: string }[];
     /** Without, its loader only measures. */
     drawn?: Drawn;
+    /** Only where its loader exports. */
+    exact?: Exact;
+}
+
+/** A part's exact surfaces, as STEP files of a solid each. */
+export interface Exact {
+    solids: string[];
+    /** `#rrggbb`, where the files don't say themselves. */
+    color?: string;
 }
 
 /** How a part looks, which takes longer to make than what a check needs. */
@@ -122,7 +147,7 @@ export interface Entry {
     id: string;
     /** The assembly it's in, `/` last, or nothing for the file itself. */
     folder: string;
-    entry: PartEntry | RunEntry | EnergyChainEntry;
+    entry: PartEntry | RunEntry | EnergyChainEntry | CableEntry;
     units: Units;
     /** None for an assembly, which is only a place. */
     model?: Model;
@@ -169,24 +194,43 @@ export interface Assembly {
     isLeftOut: (part: Part, pose: string) => boolean;
     /** Where they are with entries moved this far, and nothing else. */
     placedAt: (amounts: Record<string, number>) => Frame[];
+    /** The same, taking along what follows them and their linkages. None where a linkage can't go. */
+    movedTo: (amounts: Record<string, number>) => Frame[] | undefined;
+    /** Where that moves everything to, before any part is placed. */
+    moveTo: (amounts: Record<string, number>) => Position | undefined;
+    framesAt: (position: Position) => Frame[];
+    /** Its own and those of the assemblies in it. */
+    springs: Spring[];
     motion: Motion;
     /** What puts each of `parts` where it is, wherever the assembly has moved to. */
     places: Place[];
     positionIn: (pose: string) => Position;
+    /** Each place a part's connector is, as `Part.connector`. */
+    connectorAt: (reference: string) => Held[];
+    /** With the game pieces it holds, where they're left out of this. */
+    whole?: Assembly;
+    /** Where each of `assemblies` is in a pose. */
+    placedAssemblies: (pose: string) => Frame[];
 }
 
-/** An assembly as it's built, without the game pieces shown in it. */
+/** An assembly as it's built, without the game pieces shown in it, or its wires' loops, which hang clear of the rest. */
 export function withoutPieces(assembly: Assembly): Assembly {
-    const { parts, places, placed, placedAt } = assembly;
-    const isKept = parts.map((part) => !isGamePiece(part));
+    const { parts, places, placed, placedAt, movedTo, framesAt } = assembly;
+    const isKept = parts.map((part) => !isGamePiece(part) && !isLoop(part));
     if (isKept.every(Boolean)) return assembly;
     const kept = <T>(list: readonly T[]) => list.filter((_, i) => isKept[i]);
     return {
         ...assembly,
+        whole: assembly,
         parts: kept(parts),
         places: kept(places),
         placed: (pose) => kept(placed(pose)),
-        placedAt: (amounts) => kept(placedAt(amounts))
+        placedAt: (amounts) => kept(placedAt(amounts)),
+        framesAt: (position) => kept(framesAt(position)),
+        movedTo: (amounts) => {
+            const frames = movedTo(amounts);
+            return frames && kept(frames);
+        }
     };
 }
 
@@ -221,8 +265,11 @@ const MATERIALS: Record<string, { density: number; color: Color }> = {
     foam: { density: 45, color: [0.7, 0.14, 0.17, 1] },
     pvc: { density: 1400, color: [0.96, 0.96, 0.94, 1] }
 };
+type StepEntry = Extract<PartEntry, { step: string }>;
 const UNKNOWN_COLOR: Color = [0.69, 0.72, 0.78, 1];
 const LB = 453.59237;
+
+type LibraryEntry = Extract<PartEntry, { part?: string; partNumber?: string }>;
 
 /** What a library part's connectors are for, by which it can be mounted. */
 const MAIN = "main";
@@ -230,6 +277,10 @@ const MAIN = "main";
 interface LoaderOptions {
     /** Off, its parts can be checked but not shown, and load faster. */
     isDrawn?: boolean;
+    /** Whether it keeps each part's exact surfaces, which few need. */
+    isExact?: boolean;
+    /** Parts built by earlier commands, without how they look. */
+    cache?: ModelCache;
 }
 
 /** Loads assemblies, keeping each part built for the next time one is read. */
@@ -239,12 +290,17 @@ export class Loader {
     readonly operations: Operations;
 
     private readonly isDrawn: boolean;
+    private readonly isExact: boolean;
+    private readonly cache?: ModelCache;
 
     constructor(
         private readonly library: PartLibrary,
-        { isDrawn = true }: LoaderOptions = {}
+        { isDrawn = true, isExact = false, cache }: LoaderOptions = {}
     ) {
         this.isDrawn = isDrawn;
+        this.isExact = isExact;
+        // It keeps only what a check needs
+        this.cache = isDrawn || isExact ? undefined : cache;
         this.evaluator = partEvaluator(library);
         this.operations = new Operations(this.evaluator);
     }
@@ -262,6 +318,11 @@ export class Loader {
             ...Object.keys(file.poses ?? {}).filter((name) => name !== "start")
         ];
         checkPoses(file, entries);
+        if (!poses.includes(startingPoseOf(file))) {
+            throw new PartsError(
+                `startingPose is ${file.startingPose}, which isn't one of its poses`
+            );
+        }
         const made: Part[] = [];
         const { held, joints, movers, heldBy } = placements(file, entries);
         for (const entry of entries.values()) {
@@ -292,17 +353,29 @@ export class Loader {
         const links = energyChainParts(
             { file, assemblies },
             heldBy,
-            (id, size, wall, length, units) =>
-                this.shape(
-                    id,
-                    { shape: "tube", size, wall, length, color: "#26282b" },
-                    units
-                )
+            (id, size) => this.chainLink(id, size)
         );
-        const parts = [...made, ...runs, ...links];
-        const places = [...ownPlaces, ...runs.map(placeOfRun(heldOf))];
-        for (const { chain } of links) {
-            places.push({ chain: chain.ends, path: chain.path });
+        const runPieces = runs.flatMap((run): Part[] =>
+            run.rope
+                ? Array.from(
+                      { length: piecesOf(run.rope.path) },
+                      (_, index) => ({ ...run, index })
+                  )
+                : [run]
+        );
+        const placeOf = placeOfRun(heldOf);
+        const parts = [...made, ...runPieces, ...links];
+        const places = [
+            ...ownPlaces,
+            ...runs.flatMap((run) =>
+                Array<Place>(run.rope ? piecesOf(run.rope.path) : 1).fill(
+                    placeOf(run)
+                )
+            )
+        ];
+        for (const [chain, own] of Map.groupBy(links, (link) => link.chain)) {
+            const place = { chain: chain.ends, path: chain.path };
+            places.push(...own.map(() => place));
         }
         const motion: Motion = {
             movers,
@@ -316,13 +389,87 @@ export class Loader {
                 `${apart.id}'s connectors are ${length(apart.gap, file.units)} apart at the start`
             );
         }
-        checkRanges(file, motion);
-        const framesAt = (position: Position) =>
-            places.map((place, i) => {
-                const part = parts[i];
-                const frames = framesOf(place, position);
-                return isLink(part) ? frames[part.index] : frames[0];
+        const cables = cableParts(
+            { file, assemblies },
+            heldBy,
+            [
+                mechanism.start,
+                ...poses
+                    .filter((pose) => pose !== "start")
+                    .map((pose) => mechanism.moveTo(movedIn(file, pose)))
+                    .concat(
+                        movers.flatMap(({ id, range }) =>
+                            (range ?? []).map((end) =>
+                                mechanism.moveTo({ [id]: end })
+                            )
+                        )
+                    )
+                    .flatMap(({ position, isThere }) =>
+                        isThere ? [position] : []
+                    )
+            ],
+            [...new Set(links.map((link) => link.chain))].map((chain) => ({
+                ...chain,
+                link: links.find((link) => link.chain === chain)!.model
+            })),
+            this.operations,
+            (key, make) => this.kept(key, make),
+            this.isDrawn
+        );
+        for (const { part, place } of cables) {
+            parts.push(part);
+            places.push(place);
+        }
+        for (const { part: wire } of cables) {
+            if (!("cable" in wire) || !wire.cable.housing) continue;
+            const { entry } = wire;
+            const { id, part, at, on, joint } = wire.cable.housing;
+            const made: Exclude<PartEntry, { assembly: string }> =
+                typeof part === "string"
+                    ? { part }
+                    : {
+                          step: `${part.model}.step`,
+                          buy: part.buy,
+                          massLb: part.massLb,
+                          color: part.color,
+                          fixedTo: [on]
+                      };
+            const model =
+                typeof part === "string"
+                    ? this.model(id, made, "mm", entry.folder)
+                    : this.exported(id, made as StepEntry, part.model);
+            parts.push({
+                id,
+                entry: {
+                    id,
+                    folder: entry.folder,
+                    entry: made,
+                    units: "mm",
+                    model,
+                    connectors: model.connectors
+                },
+                model
             });
+            places.push({
+                joint,
+                at: typeof part === "string" ? at : within(at, part.at)
+            });
+        }
+        checkRanges(file, motion);
+        const framesAt = (position: Position) => {
+            // All of an energy chain's links, or a rope's pieces, are in one place
+            const found = new Map<Place, Frame[]>();
+            return places.map((place, i) => {
+                const part = parts[i];
+                const frames = found.get(place) ?? framesOf(place, position);
+                found.set(place, frames);
+                return isPiece(part) ? frames[part.index] : frames[0];
+            });
+        };
+        const moveTo = (amounts: Record<string, number>) => {
+            const { position, isThere } = mechanism.moveTo(amounts);
+            return isThere ? position : undefined;
+        };
         const positions = new Map([["start", mechanism.start]]);
         const positionIn = (pose: string): Position => {
             const known = positions.get(pose);
@@ -364,10 +511,34 @@ export class Loader {
                         movers.map(({ id }) => amounts[id] ?? 0)
                     )
                 ),
+            movedTo: (amounts) => {
+                const position = moveTo(amounts);
+                return position && framesAt(position);
+            },
+            moveTo,
+            framesAt,
+            springs: [
+                ...springRuns(runs, placeOf),
+                ...namedSprings({ file, assemblies }, heldBy)
+            ],
             motion,
             places,
-            positionIn
+            positionIn,
+            connectorAt: (reference) => heldBy("The robot", "", reference),
+            placedAssemblies: (pose) =>
+                assemblies.map(
+                    ({ id }) => framesOf(held.get(id)![0], positionIn(pose))[0]
+                )
         };
+    }
+
+    /** A library part, or nothing where its choices don't make one. */
+    modelOf(entry: LibraryEntry): Model | undefined {
+        try {
+            return this.libraryPart(entry.part!, entry);
+        } catch {
+            return undefined;
+        }
     }
 
     private read(
@@ -390,12 +561,27 @@ export class Loader {
             const entry =
                 "shape" in written && written.shape === "plate"
                     ? explained(id, () =>
-                          withMotors(written, units, (motor) =>
-                              this.motorFace(id, motor)
+                          withTies(
+                              withMotors(written, units, (motor) =>
+                                  this.motorFace(id, motor)
+                              )
                           )
                       )
-                    : written;
-            const own = ownConnectors(entry, units);
+                    : "shape" in written && written.shape === "tube"
+                      ? explained(id, () => withTies(written))
+                      : written;
+            const own = new Map([
+                ...ownConnectors(entry, units),
+                ...("shape" in entry && entry.shape === "plate"
+                    ? tieConnectors(entry, units)
+                    : [])
+            ]);
+            const axis = "acts" in entry ? entry.acts?.axis : undefined;
+            if (axis !== undefined && !own.has(axis)) {
+                throw new PartsError(
+                    `${id} turns about ${axis}, which isn't one of its connectors`
+                );
+            }
             const made: Entry = { id, folder, entry, units, connectors: own };
             entries.set(id, made);
             if ("assembly" in entry) {
@@ -466,16 +652,17 @@ export class Loader {
     private kept(key: string, make: () => Model): Model {
         let model = this.models.get(key);
         if (model === undefined) {
-            model = make();
+            model = this.cache?.get(key);
+            if (model === undefined) {
+                model = make();
+                this.cache?.set(key, model);
+            }
             this.models.set(key, model);
         }
         return model;
     }
 
-    private libraryPart(
-        id: string,
-        entry: Extract<PartEntry, { part?: string; partNumber?: string }>
-    ): Model {
+    private libraryPart(id: string, entry: LibraryEntry): Model {
         const { library } = this;
         const fromNumber =
             entry.partNumber === undefined || entry.part !== undefined
@@ -540,6 +727,13 @@ export class Loader {
                         })),
                         drawn: this.isDrawn
                             ? drawnAs(meshPart(model))
+                            : undefined,
+                        exact: this.isExact
+                            ? {
+                                  solids: [
+                                      new TextDecoder().decode(stepFile(model))
+                                  ]
+                              }
                             : undefined
                     };
                 } finally {
@@ -631,21 +825,53 @@ export class Loader {
         });
     }
 
+    /** One of the library's models exported from FRCDesignLib, in millimeters. */
+    private exported(id: string, entry: StepEntry, name: string): Model {
+        const text = this.library.models?.[name];
+        if (!text) throw new PartsError(`${id}: the library has no ${name}`);
+        const model = this.step(id, entry, "mm", "", text);
+        const own = entry.massLb! * LB;
+        return { ...model, ...entry.buy, massGrams: own };
+    }
+
+    private chainLink(id: string, size: LinkSize): Model {
+        const key = JSON.stringify(["energy chain link", size]);
+        return this.kept(key, () => {
+            const solids = new Solids();
+            try {
+                return {
+                    key,
+                    name: "Energy chain",
+                    isStandIn: false,
+                    ...this.madeOf(
+                        id,
+                        { color: "#26282b" },
+                        solids,
+                        chainLink(solids, size)
+                    ),
+                    connectors: new Map(),
+                    taps: []
+                };
+            } finally {
+                solids.dispose();
+            }
+        });
+    }
+
     private step(
         id: string,
-        entry: Extract<PartEntry, { step: string }>,
+        entry: StepEntry,
         units: Units,
-        folder: string
+        folder: string,
+        text = readText(resolve(folder, entry.step))
     ): Model {
-        const path = resolve(folder, entry.step);
-        const text = readText(path);
         const key = JSON.stringify([text, units, { ...entry, ...NOWHERE }]);
         return this.kept(key, () => {
             const solids = new Solids();
             try {
                 let handles: number[];
                 try {
-                    handles = solids.fromStep(text);
+                    handles = solids.fromStep(readable(text));
                 } catch (error) {
                     throw new PartsError(
                         `${id}: ${entry.step} can't be read: ${String(error)}`
@@ -701,10 +927,11 @@ export class Loader {
                 `${id}: no density for ${material}. There are: ${Object.keys(MATERIALS).join(", ")}. For another, leave material out and give massLb or massKg`
             );
         }
-        const volume = handles.reduce(
-            (sum, handle) => sum + solids.volume(handle).volume,
-            0
-        );
+        const volume = () =>
+            handles.reduce(
+                (sum, handle) => sum + solids.volume(handle).volume,
+                0
+            );
         const looks: Color = color
             ? ([1, 3, 5]
                   .map((at) => parseInt(color.slice(at, at + 2), 16) / 255)
@@ -713,17 +940,41 @@ export class Loader {
               ? known.color
               : UNKNOWN_COLOR;
         const isMetal = known && known.density > 2500;
+        const geometry = geometryOf(solids, handles);
         return {
             material,
-            massGrams: known ? volume * known.density * 1000 : undefined,
-            geometry: geometryOf(solids, handles),
+            massGrams: known ? volume() * known.density * 1000 : undefined,
+            geometry,
             drawn: this.isDrawn
                 ? drawnAs(
-                      meshSolids(solids, handles, looks, isMetal ? 0.55 : 0)
+                      meshSolids(
+                          solids,
+                          handles,
+                          looks,
+                          isMetal ? 0.55 : 0,
+                          geometry.bounds.map((each) =>
+                              scale(each, 1 / 1000)
+                          ) as [Vec3, Vec3]
+                      )
                   )
+                : undefined,
+            exact: this.isExact
+                ? {
+                      solids: handles.map((handle) => solids.step(handle)),
+                      color: hexOf(looks)
+                  }
                 : undefined
         };
     }
+}
+
+function hexOf(color: Color): string {
+    const channels = color.slice(0, 3).map((each) =>
+        Math.round(each * 255)
+            .toString(16)
+            .padStart(2, "0")
+    );
+    return `#${channels.join("")}`;
 }
 
 function ownConnectors(
@@ -753,6 +1004,7 @@ const NOWHERE = {
     moves: undefined,
     fixedTo: undefined,
     measures: undefined,
+    acts: undefined,
     electrical: undefined,
     mockup: undefined,
     gamePiece: undefined,
@@ -849,6 +1101,13 @@ export function movedIn(
     );
 }
 
+/** The pose that's its starting configuration: how it is when a match starts. */
+export function startingPoseOf({
+    startingPose = "start"
+}: Pick<AssemblyFile, "startingPose">): string {
+    return startingPose;
+}
+
 function checkPoses(file: AssemblyFile, entries: Map<string, Entry>): void {
     for (const [pose, amounts] of Object.entries(file.poses ?? {})) {
         for (const [id, amount] of Object.entries(amounts)) {
@@ -913,6 +1172,19 @@ function checkRanges(
                 `Pose ${pose} moves ${id} to ${amount}, and its range is ${range.join(" to ")}`
             );
         }
+        const all = movers.map(({ id }) => amounts[id] || 0);
+        for (const [i, mover] of movers.entries()) {
+            for (const { while: zone, range } of limitsNow(
+                movers,
+                mover,
+                all
+            )) {
+                if (all[i] >= range[0] && all[i] <= range[1]) continue;
+                throw new PartsError(
+                    `Pose ${pose} moves ${mover.id} to ${all[i]}, and it only goes ${range.join(" to ")} while ${movers[zone.mover].id} is at ${all[zone.mover]}`
+                );
+            }
+        }
     }
 }
 
@@ -954,10 +1226,11 @@ function checkNames(
         }
         const named = [
             ...Object.entries(file.runs ?? {}).flatMap(
-                ([run, { around, tensioner, fixedTo = [] }]) =>
+                ([run, { around, tensioner, fixedTo = [], breaks = [] }]) =>
                     [
                         ...around,
                         ...(tensioner ? [tensioner] : []),
+                        ...breaks.flat(),
                         ...fixedTo
                     ].map((name) => ({ what: `The run ${run}`, name }))
             ),
@@ -1093,7 +1366,18 @@ function moversIn(file: AssemblyFile, entries: Map<string, Entry>): Mover[] {
         )
     ];
     const movers = moving.map(({ id, folder, units, entry }): Mover => {
-        const { type, range, follows } = entry.moves!;
+        const { type, range, limits, follows } = entry.moves!;
+        const indexOf = (part: string) =>
+            moving.findIndex((each) => each.id === folder + part);
+        const leaderOf = (part: string) => {
+            const mover = indexOf(part);
+            if (mover < 0 || moving[mover].entry.moves!.follows) {
+                throw new PartsError(
+                    `${id} has limits by where ${part} is, which isn't a part that poses move`
+                );
+            }
+            return mover;
+        };
         if (!follows) {
             const gone = files.flatMap(({ file: { poses }, folder: inside }) =>
                 Object.values(poses ?? {}).flatMap((pose) =>
@@ -1111,12 +1395,14 @@ function moversIn(file: AssemblyFile, entries: Map<string, Entry>): Mover[] {
                 id,
                 type,
                 units,
-                range: range ?? (isMoved ? reached : undefined)
+                range: range ?? (isMoved ? reached : undefined),
+                limits: limits?.map(({ while: zone, range }) => ({
+                    while: { mover: leaderOf(zone.part), range: zone.range },
+                    range
+                }))
             };
         }
-        const mover = moving.findIndex(
-            (each) => each.id === folder + follows.part
-        );
+        const mover = indexOf(follows.part);
         if (mover < 0) {
             throw new PartsError(
                 `${id} follows ${follows.part}, which isn't a part with moves`
@@ -1141,7 +1427,14 @@ function moversIn(file: AssemblyFile, entries: Map<string, Entry>): Mover[] {
 
 /** A run goes along with its pulleys, or stretches between them where they move apart. */
 function placeOfRun(heldOf: ReadonlyMap<Part, Held>) {
-    return ({ around, strip }: RunPart): Place => {
+    return ({ around, strip, rope }: RunPart): Place => {
+        if (rope) {
+            const held = around.map(({ part }, i): Held => {
+                const { joint, at } = heldOf.get(part)!;
+                return { joint, at: within(at, rope.inParts[i]) };
+            });
+            return { rope: held, path: rope.path };
+        }
         if (strip) {
             const [coil, end] = around.map(({ part }) => heldOf.get(part)!);
             return { strip: [coil, end], path: strip };
@@ -1217,7 +1510,7 @@ function holeConnectors(
 }
 
 /** A connector's frames, by its name, and `#n` for one hole of a pattern. */
-function connectorOf(
+export function connectorOf(
     from: string,
     reference: string,
     connectors: Model["connectors"],

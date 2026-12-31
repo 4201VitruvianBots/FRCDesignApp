@@ -59,30 +59,51 @@ const breakBeam = (top: number): Measured => ({
 
 /** In mm: each device's lowest and highest corners, and its mounting holes' diameter and centers. */
 const MEASURED: Record<string, Measured> = {
+    // roboRIO-2.0.step
+    roboRio: { low: [-73.08, -71.59, 0], high: [73.08, 71.59, 34.71] },
+    // CANivore.STEP, with its terminals' levers
+    canivore: { low: [-19.69, -28.16, 0], high: [19.69, 27.56, 19.3], diameter: 3.26, holes: [[-11.43, -20.32], [11.43, 20.32]], height: 10 },
+    // Limelight-4.step
+    limelight4: { low: [-40.05, -24.15, 0], high: [40.65, 24.05, 32.61], diameter: 5.105, holes: corners(36, 20) },
+    // Limelight-3.step and Limelight-3G.step, and their drawings
+    limelight3: { low: [-40.3, -24.6, 0], high: [40.9, 24.5, 29.46], diameter: 5.105, holes: corners(36, 20) },
+    limelight3G: { low: [-40.05, -24.15, 0], high: [40.65, 24.05, 29.46], diameter: 5.105, holes: corners(36, 20) },
+    // CTRE's guide gives its size. Its holes are FRCDesignLib's.
+    voltageRegulatorModule: { low: [-28.194, -25.781, 0], high: [28.194, 25.781, 19.91], diameter: 3.81, holes: corners(23.876, 21.463), height: 10 },
+    // FRCDesignLib's CAD
+    powerDistributionPanel: { low: [-118, -53.34, 0], high: [117.4, 53.34, 36.58], diameter: 5.004, holes: corners(111.125, 45.97) },
+    andyMarkPowerDistribution: { low: [-128.7, -51.04, 0], high: [110.7, 51.04, 39.88], diameter: 5.14, holes: corners(101.6, 44.45) },
+    candle: { low: [-38.1, -12.7, -10.8], high: [38.1, 12.7, 11.7], diameter: 4.88, holes: [[-31.75, 0], [31.75, 0]], height: -5 },
+    vortexSoloAdapter: { low: [-30, -25.4, 0], high: [41.56, 25.4, 28.26] },
     // SYSTEMCORE_SIMPLIFIED_STEP.step
     systemCore: { low: [-67.75, -35.75, 0], high: [67.75, 35.75, 28.62], diameter: 4.5, holes: corners(64, 32) },
     // REV-11-1850.STEP. Its levers' edges are drawn straight, so they stop 0.4 mm short of its bowed ones.
-    powerDistributionHub: { low: [-55.96, -114.41, 0], high: [55.96, 112.71, 39.72], diameter: 5, holes: corners(50.8, 107.95) },
+    powerDistributionHub: { low: [-55.96, -114.41, 0], high: [55.96, 112.71, 39.75], diameter: 5, holes: corners(50.8, 107.95) },
     // REV-11-1956.STEP, its levers likewise
-    miniPowerModule: { low: [-23.81, -43.26, 0], high: [23.81, 42.86, 29.5], diameter: 5, holes: corners(19.05, 38.1) },
+    miniPowerModule: { low: [-23.81, -43.26, 0], high: [23.81, 42.86, 29.52], diameter: 5, holes: corners(19.05, 38.1) },
     // REV-11-2158.STEP, without its data port's plug
     sparkMax: { low: [-40.62, -17.25, 0], high: [40.62, 17.25, 25] },
     // ES17-12.pdf
     battery: { low: [-90.5, -38, 0], high: [90.5, 38, 167] },
     // bussmann-series-180.pdf, its trip button above the 1.44 in it gives for its cover
-    mainBreaker: { low: [-24.13, -36.71, 0], high: [24.13, 36.71, 41.5], diameter: 6.6, holes: [[-13.34, 28.32], [15.4, -28.32]] },
+    mainBreaker: { low: [-24.13, -36.71, 0], high: [24.13, 36.71, 41.5], diameter: 6.86, holes: [[-13.34, 28.32], [13.34, -28.32]] },
+    // Citrus Circuits' CAD, with its levers
+    // SR-CAN-DIRECT-02.step and SR-CAN-INJECT-02.step, turned end for end
+    cannectDirect: { low: [-35.25, -16.25, 0], high: [35.25, 16.25, 18.9], diameter: 5.08, holes: corners(25.4, 12.7) },
+    cannectInject: { low: [-18.25, -16.25, 0], high: [18.25, 16.25, 18.9], diameter: 5.08, holes: [[0, -12.7], [0, 12.7]] },
+    terminalBlock: { low: [-34, -18.55, -1.9], high: [34, 18.55, 18.87], diameter: 3.5, holes: corners(30.5, 14.5), height: 0.8 },
     // VH-109-DR.pdf, with its power connector
-    radio: { low: [-57.47, -27, 0], high: [59.67, 27, 30.05] },
+    radio: { low: [-57.57, -27, 0], high: [59.67, 27, 30] },
     // werma-206-x00-00.pdf
     signalLight: { low: [-28.5, -28.5, -34], high: [28.5, 28.5, 53] },
     // CTRE's CANrange guide: 1.36 by 1.45 by 0.71 in, its #4 holes 1 in apart
     canRange: {
         low: [-17.27, -19.56, 0],
-        high: [17.27, 17.27, 18.07],
+        high: [17.27, 17.27, 18.03],
         diameter: 3.302,
         holes: [[-12.7, 0], [12.7, 0]],
         height: 9,
-        beam: { from: [0, 0, 18.034], along: UP }
+        beam: { from: [0, 0, 16.634], along: UP }
     },
     // LaserCAN-Major-Dimensions.pdf, its height assumed
     laserCan: {
@@ -155,13 +176,64 @@ const MEASURED: Record<string, Measured> = {
         holes: [[19.73, 16], [-19.73, -16]],
         isSlotted: true
     },
+    // Web-WCP-1655.pdf
+    wcpThroughBoreEncoder: {
+        low: [-12.7, -12.7, 0],
+        high: [46.03, 12.7, 15.875],
+        diameter: 4.978,
+        holes: [[25.4, 0]],
+        height: 7
+    },
     // CTRE's Pigeon 2.0 guide, with its wires' sleeves
     pigeon: {
         low: [-22.48, -22.48, 0],
         high: [22.48, 24.6, 12.95],
         diameter: 3.264,
         holes: [[-14.478, 14.478], [14.478, -14.478]]
-    }
+    },
+    // WCP-1692.step, with its mounting plate
+    talonFxs: {
+        low: [-57.15, -18.16, 0],
+        high: [57.15, 18.16, 27.15],
+        diameter: 5.334,
+        holes: [[-50.8, 0], [50.8, 0]]
+    },
+    // WCP-1484.step
+    canCoder: {
+        low: [-10.87, -18.6, 0],
+        high: [10.87, 10.27, 13.54],
+        diameter: 2.642,
+        holes: [[-6.452, -3.713], [6.452, 3.713]]
+    },
+    // REV-31-1462.pdf
+    magneticLimitSwitch: { low: [-20.75, -7.5, 0], high: [20.75, 7.5, 17.02], diameter: 3.4, holes: [[-16, 0], [16, 0]] },
+    limitSwitchMagnet: { low: [-11.3, -4.55, 0], high: [11.3, 4.55, 6.15], diameter: 3.4, holes: [[-8, 0], [8, 0]], height: 1 },
+    // Their sizes in WCP's store
+    encoderMagnetLong: { low: [-3.175, -3.175, 0], high: [3.175, 3.175, 12.7] },
+    encoderMagnetFlat: { low: [-3, -3, 0], high: [3, 3, 2.5] },
+    encoderMagnetRing: { low: [-6.35, -6.35, 0], high: [6.35, 6.35, 5] },
+    // FRCDesignLib's CAD
+    pneumaticHub: { low: [-55.56, -23.81, 0], high: [55.56, 23.81, 18.6] },
+    orangePi5: { low: [-50, -33.9, -3.2], high: [52.05, 30.9, 17], diameter: 3, holes: corners(47, 27.9), height: 0.6 },
+    // Its HDMI port stands out
+    orangePi5Case: { low: [-69.65, -35.5, 0], high: [69.65, 34.75, 31.1], diameter: 5.33, holes: corners(63.5, 25.4) },
+    zincV: { low: [-36.5, -9, -1.85], high: [33.35, 9, 10.15], diameter: 3.2, holes: [[-19.05, 0], [19.05, 0]], height: 0.8 },
+    mitoCandria: {
+        low: [-67.6, -29.9, 0],
+        high: [65.73, 29.9, 31],
+        diameter: 4.039,
+        holes: [[-33.98, -8.22], [42.22, -8.22], [-33.98, 17.18], [42.22, 17.18]]
+    },
+    brainboxesSwitch: { low: [-58.8, -50.5, 0], high: [48.35, 50.5, 26.9], diameter: 4, holes: corners(14.7, 44.5), height: 1 },
+    tpLinkSwitch: { low: [-51.75, -34.75, 0], high: [51.75, 34.75, 22] },
+    thriftyCam: { low: [-30.48, -21.18, 0], high: [30.48, 21.18, 31.76], diameter: 4.039, holes: [[-25.4, -2.63], [25.4, -2.63]] },
+    usbCamera38: { low: [-19, -19, -4.5], high: [19, 19, 19.1], diameter: 2.8, holes: corners(14, 14), height: 0.8 },
+    // The Kraken X60's powerpole board in FRCDesignLib, their tongues past where they meet
+    powerpolePair: { low: [-7.96, -3.95, -3.9], high: [7.96, 3.95, 20.6] },
+    molexSl: { low: [-3.7, -2.65, 0], high: [3.7, 2.65, 11.7] },
+    // Ferrules Direct's pages, its barrel 14 mm from its hole
+    lbf410: { low: [-6.4, -6.85, 0], high: [18.55, 6.85, 28.9] },
+    lbf414: { low: [-8.4, -6.85, 0], high: [18.55, 6.85, 28.9] }
 };
 
 it("measures every device", () => {
@@ -194,7 +266,10 @@ it.each(DEVICES.map((device) => [device.name, device] as const))("%s is one soli
         }
     }
 
-    const property = (key: string) => toPlain(parts[0]!.properties.get(key)!);
+    const property = (key: string) => {
+        const value = parts[0]!.properties.get(key);
+        return value === undefined ? undefined : toPlain(value);
+    };
     expect(property("NAME")).toBe(device.name);
     expect(property("PART_NUMBER")).toBe(device.partNumber);
     expect(property("MASS_OVERRIDE")).toBeCloseTo(device.mass, 6);

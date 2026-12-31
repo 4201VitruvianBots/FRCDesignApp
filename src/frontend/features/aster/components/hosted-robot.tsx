@@ -1,4 +1,4 @@
-import { Button } from "@mantine/core";
+import { Button, Container } from "@mantine/core";
 import {
     ArrowClockwiseIcon,
     ArrowRightIcon,
@@ -7,6 +7,7 @@ import {
 import { useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import type { DesignOut } from "@backend/features/aster/contract";
+import type { AssemblyScene } from "../../../../../skill/src/assembly/scene.ts";
 import {
     PageError,
     PageLoading,
@@ -17,9 +18,14 @@ import { Status } from "../../../lib/status";
 import { IconSize } from "../../../lib/style-constants";
 import { m } from "../../../paraglide/messages";
 import { AssemblyViewer } from "../../assemblies/components/assembly-viewer";
+import type { ViewId } from "../../../../../skill/src/assembly/view-ids.ts";
+import type { Packs } from "../../assemblies/assembly-stage";
 import { ASTER_URL } from "../navigation";
+import { CleanupNotice } from "./cleanup-notice";
 import { CompareVersions, ProposalChanges } from "./compare-versions";
+import { MethodLinks } from "./method-links";
 import { ProposalNotice } from "./proposal-notice";
+import { RobotMethods } from "./robot-methods";
 import { openShare } from "../open-modals";
 import {
     type ShownDocument,
@@ -39,33 +45,53 @@ interface HostedRobotProps {
     version?: number;
     /** The version to show what's changed since. */
     compare?: number;
+    /** The version to stop at, in place of the newest. */
+    to?: number;
     /** Whether to show all that a proposal changes. */
     changes?: true;
     /** The file of the assembly inside it to show in place of the whole robot. */
     assembly?: string;
+    /** What to point out in it. */
+    parts?: string[];
+    /** Which of its parts to show, and how. */
+    view?: ViewId;
 }
 
 /** A robot as it was last published or in an earlier version, or how to publish it. */
 export function HostedRobot(props: HostedRobotProps): ReactNode {
-    const { design, link, version, compare, changes, assembly } = props;
+    const { design, link, version, compare, to } = props;
+    const { changes, assembly, parts, view } = props;
     const navigate = useNavigate();
     const router = useRouter();
     const canGoBack = useCanGoBack();
-    const show = (search: Omit<HostedRobotProps, "design" | "link">) =>
+    const show = (
+        search: Omit<HostedRobotProps, "design" | "link" | "parts"> & {
+            parts?: string;
+        }
+    ) =>
         void navigate({
             to: `${ASTER_URL}/$designId`,
             params: { designId: design.id },
             search: { link, ...search }
+        });
+    const showView = (view: ViewId | undefined) =>
+        void navigate({
+            to: `${ASTER_URL}/$designId`,
+            params: { designId: design.id },
+            search: { link, version, assembly, view },
+            replace: true
         });
     const closeCompared = () => (canGoBack ? router.history.back() : show({}));
     const open = (file: string) => show({ version, assembly: file });
     if (compare !== undefined) {
         return (
             <CompareVersions
-                designId={design.id}
+                design={design}
                 link={link}
                 from={compare}
+                to={to}
                 onClose={closeCompared}
+                onShowParts={(names) => show({ parts: names.join(",") })}
             />
         );
     }
@@ -84,6 +110,8 @@ export function HostedRobot(props: HostedRobotProps): ReactNode {
                 design={design}
                 number={version}
                 assembly={assembly}
+                view={view}
+                onView={showView}
                 onOpen={open}
             />
         );
@@ -94,17 +122,32 @@ export function HostedRobot(props: HostedRobotProps): ReactNode {
                 design={design}
                 link={link}
                 assembly={assembly}
+                parts={parts}
+                view={view}
+                onView={showView}
                 onOpen={open}
                 onCompare={(from) => show({ compare: from })}
                 notice={
-                    design.proposal && (
+                    design.proposal ? (
                         <ProposalNotice
                             proposal={design.proposal}
                             onSeeChanges={() => show({ changes: true })}
                         />
+                    ) : (
+                        design.manage &&
+                        design.published?.isImported && (
+                            <CleanupNotice design={design} />
+                        )
                     )
                 }
             />
+        );
+    }
+    if (design.record) {
+        return (
+            <Container size="xl" py="xl">
+                <RobotMethods design={design} link={link} />
+            </Container>
         );
     }
     return (
@@ -125,13 +168,13 @@ export function HostedRobot(props: HostedRobotProps): ReactNode {
 
 interface EarlierVersionProps extends Pick<
     PublishedRobotProps,
-    "design" | "assembly" | "onOpen"
+    "design" | "assembly" | "view" | "onView" | "onOpen"
 > {
     number: number;
 }
 
 function EarlierVersion(props: EarlierVersionProps): ReactNode {
-    const { design, number, assembly, onOpen } = props;
+    const { design, number, assembly, view, onView, onOpen } = props;
     const versionQuery = useVersionQuery(design.id, number);
     const navigate = useNavigate();
     if (versionQuery.isPending) {
@@ -152,6 +195,8 @@ function EarlierVersion(props: EarlierVersionProps): ReactNode {
             design={{ ...design, documents, canComment: false }}
             link={undefined}
             assembly={assembly}
+            view={view}
+            onView={onView}
             onOpen={onOpen}
             notice={
                 <Callout
@@ -177,11 +222,22 @@ function EarlierVersion(props: EarlierVersionProps): ReactNode {
     );
 }
 
+/** An assembly with every part of it there to draw. */
+interface Drawn {
+    file: string;
+    scene: AssemblyScene;
+    packs: Packs;
+}
+
 interface PublishedRobotProps {
     design: DesignOut;
     link: string | undefined;
     /** The file of the one to show: the whole robot without. */
     assembly: string | undefined;
+    /** What to point out in it at first. */
+    parts?: string[];
+    view: ViewId | undefined;
+    onView: (view: ViewId | undefined) => void;
     onOpen: (file: string) => void;
     notice?: ReactNode;
     /** Shows what changed since a version; absent where there's no other to compare with. */
@@ -189,7 +245,8 @@ interface PublishedRobotProps {
 }
 
 function PublishedRobot(props: PublishedRobotProps): ReactNode {
-    const { design, link, assembly, onOpen, notice, onCompare } = props;
+    const { design, link, assembly, parts, view, onView } = props;
+    const { onOpen, notice, onCompare } = props;
     const { id, documents, version } = design;
     const asked =
         documents.find((document) => document.file === assembly) ??
@@ -204,6 +261,15 @@ function PublishedRobot(props: PublishedRobotProps): ReactNode {
         isError: isMissingParts,
         retry
     } = usePackQueries(id, link, shown?.scene);
+    // One that changes while it's shown stays as it was until all of it has come
+    const [whole, setWhole] = useState<Drawn>();
+    if (
+        shown &&
+        whole?.scene !== shown.scene &&
+        packs.every((pack) => pack !== undefined)
+    ) {
+        setWhole({ file: shown.document.file, scene: shown.scene, packs });
+    }
     const reportQuery = useReportQuery(id, link, shown?.document ?? asked);
     const comments = useHostedComments(design, shown);
 
@@ -215,6 +281,10 @@ function PublishedRobot(props: PublishedRobotProps): ReactNode {
         );
     }
     const { isFetching } = sceneQuery;
+    const drawn =
+        whole?.file === shown.document.file
+            ? whole
+            : { scene: shown.scene, packs };
     const failed = sceneQuery.isError
         ? {
               text: m.asterAssemblyFailed({ name: asked.name }),
@@ -226,13 +296,18 @@ function PublishedRobot(props: PublishedRobotProps): ReactNode {
     return (
         <AssemblyViewer
             key={shown.document.file}
-            scene={shown.scene}
-            packs={packs}
+            scene={drawn.scene}
+            packs={drawn.packs}
             file={shown.document.file}
             report={reportQuery.data}
             documents={documents}
+            pointedOut={parts}
+            startingView={view}
+            onView={onView}
             opening={isFetching ? asked.file : undefined}
             onOpen={onOpen}
+            isChecked={!(design.isExample && design.record)}
+            renderMethods={(topic) => <MethodLinks topic={topic} />}
             comments={comments}
             versions={
                 onCompare && version !== undefined && version > 1

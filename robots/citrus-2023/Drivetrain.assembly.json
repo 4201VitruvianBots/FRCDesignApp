@@ -1,0 +1,503 @@
+{
+  "format": 1,
+  "name": "Drivetrain",
+  "units": "in",
+  "kind": "drivetrain",
+  "parts": {
+    "Bumpers": {
+      "assembly": "Drivetrain Bumpers.assembly.json"
+    },
+    "Back Rail": {
+      "step": "step/1678-23-P-0102.step",
+      "color": "#adb3ba",
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        0,
+        -1,
+        0
+      ]
+    },
+    "Belly Pan": {
+      "step": "step/1678-23-P-0109.step",
+      "color": "#adb3ba"
+    },
+    "Cross Tube": {
+      "step": "step/1678-23-P-0101.step",
+      "color": "#adb3ba"
+    },
+    "Cross Tube Block": {
+      "step": "step/Cross Tube Block.step",
+      "color": "#999999"
+    },
+    "Front Rail": {
+      "step": "step/1678-23-P-0102.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        -25,
+        0
+      ],
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        0,
+        -1,
+        0
+      ]
+    },
+    "Left Rail": {
+      "step": "step/1678-23-P-0102.step",
+      "color": "#adb3ba"
+    },
+    "Lower Left Cross Tube Gusset": {
+      "step": "step/1678-23-P-0108.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        0,
+        -2.125
+      ]
+    },
+    "Lower Right Cross Tube Gusset": {
+      "step": "step/1678-23-P-0108.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        0,
+        5.5
+      ],
+      "zAxis": [
+        0,
+        0,
+        -1
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Rail Plug": {
+      "step": "step/Rail Plug.step",
+      "color": "#666b75",
+      "at": [
+        -12.5,
+        8.75,
+        2.743
+      ]
+    },
+    "Rail Plug 2": {
+      "step": "step/Rail Plug.step",
+      "color": "#666b75",
+      "at": [
+        -8.75,
+        -12.5,
+        2.757
+      ],
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        0,
+        1,
+        0
+      ]
+    },
+    "Rail Plug 3": {
+      "step": "step/Rail Plug.step",
+      "color": "#666b75",
+      "at": [
+        6.25,
+        -12.5,
+        2.757
+      ],
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        0,
+        1,
+        0
+      ]
+    },
+    "Rail Plug 4": {
+      "step": "step/Rail Plug.step",
+      "color": "#666b75",
+      "at": [
+        -12.5,
+        -6.25,
+        2.757
+      ]
+    },
+    "Rail Plug 5": {
+      "step": "step/Rail Plug.step",
+      "color": "#666b75",
+      "at": [
+        12.5,
+        -6.25,
+        2.757
+      ]
+    },
+    "Rail Plug 6": {
+      "step": "step/Rail Plug.step",
+      "color": "#666b75",
+      "at": [
+        12.5,
+        8.75,
+        2.757
+      ]
+    },
+    "Rail Plug 7": {
+      "step": "step/Rail Plug.step",
+      "color": "#666b75",
+      "at": [
+        -6.25,
+        12.493,
+        2.75
+      ],
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        0,
+        -1,
+        0
+      ]
+    },
+    "Rail Plug 8": {
+      "step": "step/Rail Plug.step",
+      "color": "#666b75",
+      "at": [
+        8.75,
+        12.493,
+        2.75
+      ],
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        0,
+        -1,
+        0
+      ]
+    },
+    "Right Rail": {
+      "step": "step/1678-23-P-0102.step",
+      "color": "#adb3ba",
+      "at": [
+        25,
+        0,
+        0
+      ]
+    },
+    "Upper Left Cross Tube Gusset": {
+      "step": "step/1678-23-P-0108.step",
+      "color": "#adb3ba"
+    },
+    "Upper Right Cross Tube Gusset": {
+      "step": "step/1678-23-P-0108.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        0,
+        7.625
+      ],
+      "zAxis": [
+        0,
+        0,
+        -1
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Back Left Swerve": {
+      "part": "swerves/mk4i",
+      "choices": {
+        "driveMotor": "FALCON_500_V1_V2",
+        "steerMotor": "FALCON_500_V1_V2",
+        "wheelAngle": "45 deg"
+      },
+      "at": [
+        -13,
+        13,
+        3.937
+      ],
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Back Right Swerve": {
+      "part": "swerves/mk4i",
+      "choices": {
+        "driveMotor": "FALCON_500_V1_V2",
+        "steerMotor": "FALCON_500_V1_V2",
+        "wheelAngle": "45 deg"
+      },
+      "at": [
+        13,
+        13,
+        3.937
+      ],
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        0,
+        1,
+        0
+      ]
+    },
+    "Front Left Swerve": {
+      "part": "swerves/mk4i",
+      "choices": {
+        "driveMotor": "FALCON_500_V1_V2",
+        "steerMotor": "FALCON_500_V1_V2",
+        "wheelAngle": "45 deg"
+      },
+      "at": [
+        -13,
+        -13,
+        3.937
+      ],
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        0,
+        -1,
+        0
+      ]
+    },
+    "Front Right Swerve": {
+      "part": "swerves/mk4i",
+      "choices": {
+        "driveMotor": "FALCON_500_V1_V2",
+        "steerMotor": "FALCON_500_V1_V2",
+        "wheelAngle": "45 deg"
+      },
+      "at": [
+        13,
+        -13,
+        3.937
+      ]
+    },
+    "Battery": {
+      "part": "electronics/battery",
+      "choices": {},
+      "at": [
+        -0.006886,
+        11.881521,
+        3.25
+      ],
+      "zAxis": [
+        0,
+        -1,
+        0
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Battery Connector": {
+      "step": "step/Battery Connector Housing SB50.step",
+      "color": "#b11919",
+      "buy": {
+        "name": "SB50 Battery Connector",
+        "vendor": "Anderson Power"
+      }
+    },
+    "Battery Connector Mount": {
+      "step": "step/Battery Connector Mount.step",
+      "color": "#eaeaea"
+    },
+    "Battery Tray": {
+      "step": "step/1678-23-P-0110.step",
+      "color": "#adb3ba"
+    },
+    "Left Battery Rail": {
+      "step": "step/1678-23-P-0111.step",
+      "color": "#adb3ba"
+    },
+    "Main Breaker": {
+      "part": "electronics/mainBreaker",
+      "choices": {},
+      "at": [
+        -10.15,
+        -2.45,
+        1.75
+      ],
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Pigeon": {
+      "part": "sensors/pigeon",
+      "choices": {},
+      "at": [
+        1.1e-05,
+        -0.004355,
+        1.756009
+      ]
+    },
+    "Power Distribution Hub": {
+      "part": "electronics/powerDistributionHub",
+      "choices": {},
+      "at": [
+        -0.81565,
+        -6.730099,
+        1.74936
+      ],
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Power Terminal Block": {
+      "part": "electronics/terminalBlock",
+      "choices": {},
+      "at": [
+        -5.661713,
+        -0.498366,
+        1.824842
+      ],
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Right Battery Rail": {
+      "step": "step/1678-23-P-0112.step",
+      "color": "#adb3ba"
+    },
+    "RoboRIO": {
+      "part": "blockElectronics/blockElectronic",
+      "choices": {
+        "device": "ROBORIO"
+      },
+      "at": [
+        6.41,
+        -2.23,
+        3.111
+      ],
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        0,
+        1,
+        0
+      ]
+    },
+    "Left Side Guard": {
+      "step": "step/Side Guard.step",
+      "material": "polycarbonate"
+    },
+    "Right Side Guard": {
+      "step": "step/Side Guard.step",
+      "material": "polycarbonate",
+      "at": [
+        26.0625,
+        0,
+        0
+      ]
+    }
+  },
+  "folders": {
+    "Frame": [
+      "Back Rail",
+      "Belly Pan",
+      "Cross Tube",
+      "Cross Tube Block",
+      "Front Rail",
+      "Left Rail",
+      "Lower Left Cross Tube Gusset",
+      "Lower Right Cross Tube Gusset",
+      "Rail Plug",
+      "Rail Plug 2",
+      "Rail Plug 3",
+      "Rail Plug 4",
+      "Rail Plug 5",
+      "Rail Plug 6",
+      "Rail Plug 7",
+      "Rail Plug 8",
+      "Right Rail",
+      "Upper Left Cross Tube Gusset",
+      "Upper Right Cross Tube Gusset"
+    ],
+    "Swerves": [
+      "Back Left Swerve",
+      "Back Right Swerve",
+      "Front Left Swerve",
+      "Front Right Swerve"
+    ],
+    "Electronics": [
+      "Battery",
+      "Battery Connector",
+      "Battery Connector Mount",
+      "Battery Tray",
+      "Left Battery Rail",
+      "Main Breaker",
+      "Pigeon",
+      "Power Distribution Hub",
+      "Power Terminal Block",
+      "Right Battery Rail",
+      "RoboRIO"
+    ],
+    "Side Guards": [
+      "Left Side Guard",
+      "Right Side Guard"
+    ]
+  }
+}

@@ -9,6 +9,7 @@ import {
     describe,
     expect,
     it,
+    onTestFinished,
     vi
 } from "vitest";
 import { loadGeometryKernel } from "../../fs/src/eval/geometry-node.ts";
@@ -16,7 +17,8 @@ import { partLibrary } from "../part-library.ts";
 import { byPartNumber, find } from "./find.ts";
 import { chosen, getPart } from "./get.ts";
 import { findPart, type PartLibrary, recordOf } from "./library.ts";
-import { command, format } from "./main.ts";
+import { format } from "./format.ts";
+import { command, type Installed } from "./main.ts";
 import { options } from "./options.ts";
 
 // Building parts takes a CI machine far longer, as in the fs project
@@ -100,12 +102,12 @@ describe("find", () => {
 describe("block parts", () => {
     beforeAll(loadGeometryKernel);
 
-    it("finds a swerve module by its name and a motor it takes", () => {
+    it("finds a swerve module by its name and a motor it takes, the detailed one first", () => {
         const { results } = find(library, "MK4i Kraken swerve module", FRC);
-        expect(results[0]).toMatchObject({
-            part: "blockSwerves/sdsMk4i",
-            offers: [{ choices: {} }]
-        });
+        expect(results.slice(0, 2)).toMatchObject([
+            { part: "swerves/mk4i" },
+            { part: "blockSwerves/sdsMk4i", offers: [{ choices: {} }] }
+        ]);
     });
 
     it("gives a motor's published mass, and none for a solid swerve", () => {
@@ -230,6 +232,26 @@ describe("a hosted robot", () => {
     let connected: Set<string>;
     let asked: [string, string, unknown][];
 
+    const method = {
+        title: "Sliding idler",
+        works: "It can't tilt",
+        change: "Easier to reach",
+        robot: {
+            id: "old",
+            name: "Lockdown",
+            team: { number: 254, program: "FRC" },
+            season: 2024,
+            cadUrl: "https://a.com"
+        }
+    };
+    const readFromCad = {
+        title: "Fixed spacing",
+        works: "64 links",
+        change: "It can't be moved",
+        file: "Arm Drive.assembly.json",
+        robot: { ...method.robot, builtBy: 9999 }
+    };
+
     beforeEach(() => {
         config = mkdtempSync(join(tmpdir(), "frcdesign-"));
         vi.stubEnv("FRCDESIGN_CONFIG_DIR", config);
@@ -299,23 +321,25 @@ describe("a hosted robot", () => {
                                     }
                                 ]
                             })
-                          : path.includes("/comments")
-                            ? Response.json({ comments })
-                            : Response.json({
-                                  robots: [
-                                      {
-                                          id: "bot",
-                                          askedAt: "2026-01-01",
-                                          proposals: []
-                                      }
-                                  ],
-                                  documents: [
-                                      {
-                                          file: "Robot.assembly.json",
-                                          scene: "abc"
-                                      }
-                                  ]
-                              })
+                          : path.includes("/methods")
+                            ? Response.json({ methods: [method, readFromCad] })
+                            : path.includes("/comments")
+                              ? Response.json({ comments })
+                              : Response.json({
+                                    robots: [
+                                        {
+                                            id: "bot",
+                                            askedAt: "2026-01-01",
+                                            proposals: []
+                                        }
+                                    ],
+                                    documents: [
+                                        {
+                                            file: "Robot.assembly.json",
+                                            scene: "abc"
+                                        }
+                                    ]
+                                })
             );
         });
     });
@@ -347,11 +371,87 @@ describe("a hosted robot", () => {
         // Asked for again before then, it's the same one
         expect((await run("login")).url).toBe(first.url);
 
+        // Hears of it without being told, and gives up in the end
+        vi.useFakeTimers();
+        onTestFinished(() => void vi.useRealTimers());
+        const givesUp = run("login", "--wait", "--minutes", "1");
+        await vi.advanceTimersByTimeAsync(61_000);
+        expect(await givesUp).toMatchObject({ signedIn: false });
+        const waiting = run("login", "--wait");
+        await vi.advanceTimersByTimeAsync(10_000);
         connected.add(hash);
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(await waiting).toEqual({ signedIn: true });
+        vi.useRealTimers();
         expect(await run("login")).toEqual({ signedIn: true });
         await run("logout");
         expect(asked.at(-1)).toEqual(["DELETE", "agent/key", undefined]);
         await expect(run("robots")).rejects.toThrow(/login/);
+    });
+
+    it("gives what other teams did on a topic, and the topics without signing in", async () => {
+        const topics = (await run("proven")) as unknown as object[];
+        expect(topics).toContainEqual({
+            topic: "chain-tension",
+            title: "Tensioning chain"
+        });
+        expect(await run("assembly", "guide", "arm-drives")).toMatchObject({
+            proven: expect.arrayContaining(["chain-tension"]) as unknown
+        });
+        await expect(run("proven", "chains")).rejects.toThrow(/chain-tension/);
+        expect(await run("articles")).toContainEqual(
+            expect.objectContaining({ article: "arm-pivot" })
+        );
+        expect(await run("articles", "arm-pivot")).toMatchObject({
+            url: `${APP}/aster/articles/arm-pivot`
+        });
+        await expect(run("articles", "chains")).rejects.toThrow(/arm-pivot/);
+        // The library robots' come with the plugin
+        const built = await run("proven", "chain-tension");
+        expect(built.teams).toMatch(/login/);
+        expect(built.methods).toContainEqual(
+            expect.objectContaining({
+                team: 1678,
+                readFromCadBy: "FRCDesignApp",
+                model: expect.stringContaining(
+                    `${APP}/aster/citrus-2022?assembly=Intake.assembly.json&parts=Frame%2FLeft+Chain`
+                ),
+                blueAlliance: "https://www.thebluealliance.com/team/1678/2022"
+            })
+        );
+
+        const { url } = await run("login");
+        connected.add(new URL(url as string).searchParams.get("key")!);
+        const { methods } = await run("proven", "chain-tension");
+        const ofLibrary = (built.methods as unknown[]).length;
+        expect((methods as unknown[]).slice(ofLibrary)).toEqual([
+            {
+                title: "Sliding idler",
+                works: "It can't tilt",
+                change: "Easier to reach",
+                team: 254,
+                robot: "Lockdown",
+                robotId: "old",
+                model: `${APP}/aster/old`,
+                season: 2024,
+                cad: "https://a.com",
+                blueAlliance: "https://www.thebluealliance.com/team/254/2024"
+            },
+            {
+                title: "Fixed spacing",
+                works: "64 links",
+                change: "It can't be moved",
+                team: 9999,
+                readFromCadBy: 254,
+                robot: "Lockdown",
+                robotId: "old",
+                assembly: "Arm Drive.assembly.json",
+                model: `${APP}/aster/old?assembly=Arm+Drive.assembly.json`,
+                season: 2024,
+                cad: "https://a.com",
+                blueAlliance: "https://www.thebluealliance.com/team/9999/2024"
+            }
+        ]);
     });
 
     it("gives its comments with their pictures, and takes answers", async () => {
@@ -372,6 +472,14 @@ describe("a hosted robot", () => {
         expect(parts).toEqual(["Arm/Plate"]);
         expect(readFileSync(picture, "utf-8")).toBe("png");
 
+        await run("robot", "work-on", "bot", "one");
+        expect(asked.at(-1)).toEqual([
+            "POST",
+            "agent/robots/bot/comments/one/working",
+            { isAgain: false }
+        ]);
+        await run("robot", "work-on", "bot", "one", "--again");
+        expect(asked.at(-1)?.[2]).toEqual({ isAgain: true });
         await run("robot", "reply", "bot", "one", "1/4 in now", "--resolve");
         expect(asked.at(-1)).toEqual([
             "POST",
@@ -414,6 +522,7 @@ describe("a hosted robot", () => {
         const listen = ["robot", "listen", "bot", "--out", config];
         expect(await run(...listen)).toMatchObject({
             needReply: 1,
+            beforeAnswering: expect.stringContaining("work-on"),
             comments: [{ id: "one", needsReply: true }],
             next: expect.stringContaining("--after 2026-01-01T")
         });
@@ -436,5 +545,209 @@ describe("a hosted robot", () => {
         await expect(
             run("robot", "diff", "bot", "--from", "first")
         ).rejects.toThrow("A version is a number");
+    });
+});
+
+describe("the library's parts in Onshape", () => {
+    const APP = "http://localhost:2";
+    const pulley = {
+        id: "pulley",
+        elementId: "e1",
+        microversionId: "m1",
+        groupId: "pulleys",
+        name: "HTD Pulley",
+        vendors: ["AM"],
+        isVisible: true,
+        isGenerated: false,
+        isConfigurable: true
+    };
+    const parameters = [
+        {
+            id: "teeth",
+            name: "Tooth Count",
+            type: "enum",
+            default: "t18",
+            options: [
+                { id: "t18", name: "18T" },
+                { id: "t24", name: "24T" }
+            ],
+            optionConditions: []
+        },
+        {
+            id: "width",
+            name: "Width",
+            type: "quantity",
+            default: "9 mm",
+            quantityType: "LENGTH",
+            defaultValue: 9,
+            min: 1,
+            max: 50,
+            unit: "millimeter"
+        },
+        {
+            id: "simple",
+            name: "Simplified Model",
+            type: "boolean",
+            default: "false",
+            condition: { type: "equal", id: "teeth", value: "t18" }
+        }
+    ];
+    let folder: string;
+    let isAllowed: boolean;
+    let failing: number;
+    let sent: [string, unknown][];
+
+    beforeEach(() => {
+        folder = mkdtempSync(join(tmpdir(), "frcdesign-"));
+        vi.stubEnv("FRCDESIGN_CONFIG_DIR", join(folder, "config"));
+        vi.useFakeTimers({ toFake: ["setTimeout"], shouldAdvanceTime: true });
+        isAllowed = true;
+        failing = 0;
+        sent = [];
+        let looks = 0;
+        const answer = (path: string): Response => {
+            if (path.startsWith("library-version/")) {
+                return Response.json({ version: 7 });
+            }
+            if (path.startsWith("library-data/")) {
+                const screw = {
+                    ...pulley,
+                    id: "screw",
+                    name: "Screw",
+                    isGenerated: true
+                };
+                const hidden = { ...pulley, id: "old", isVisible: false };
+                return Response.json({
+                    groups: { pulleys: { name: "Pulleys" } },
+                    insertables: { old: hidden, pulley, screw }
+                });
+            }
+            if (path.startsWith("configuration/")) {
+                return Response.json({ parameters, records: [] });
+            }
+            if (!isAllowed) {
+                return Response.json({ message: "No" }, { status: 401 });
+            }
+            const isStart = !path.includes("/tr");
+            if (!isStart && failing-- > 0) {
+                return Response.json({ message: "Oops" }, { status: 500 });
+            }
+            if (path.endsWith("/file")) return new Response("ISO-10303-21;");
+            return Response.json(
+                isStart
+                    ? { translationId: "tr" }
+                    : { state: looks++ ? "done" : "active" }
+            );
+        };
+        vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+            const path = url.replace(`${APP}/api/`, "");
+            if (path.startsWith("agent/")) {
+                sent.push([path, init.body && JSON.parse(init.body as string)]);
+            }
+            return Promise.resolve(answer(path));
+        });
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
+        rmSync(folder, { recursive: true });
+    });
+
+    const run = async (...words: string[]) => {
+        const answer = command(
+            ["library", ...words, "--app", APP, "--out", folder],
+            { library } as Installed
+        );
+        const settled = answer.then(
+            () => undefined,
+            () => undefined
+        );
+        await Promise.race([settled, vi.advanceTimersByTimeAsync(60_000)]);
+        return (await answer) as Record<string, unknown> & {
+            files: { step: string };
+        };
+    };
+
+    it("finds parts, and what's left to choose", async () => {
+        expect(await run("find", "htd", "am")).toMatchObject({
+            found: 2,
+            parts: [
+                { part: "pulley", isInPlugin: false, isHidden: false },
+                { part: "old", isHidden: true }
+            ]
+        });
+        expect(
+            await run("options", "htd pulley", "tooth count=24t")
+        ).toMatchObject({
+            choices: { "Tooth Count": "24T" },
+            defaulted: ["Width"],
+            inputs: [{ options: ["18T", "24T"] }, { input: "Width" }]
+        });
+        await expect(run("options", "pulley", "teeth=30T")).rejects.toThrow(
+            "Tooth Count=30T isn't one of 18T, 24T"
+        );
+        await expect(run("options", "pulley", "bore=1")).rejects.toThrow(
+            "no input bore"
+        );
+        await expect(
+            run("options", "pulley", "teeth=24T", "simple=yes")
+        ).rejects.toThrow("Simplified Model isn't an input");
+        expect((await run("options", "old")).part).toBe("old");
+        expect(sent).toEqual([]);
+    });
+
+    it("downloads one in what's chosen, and never the same one twice", async () => {
+        const first = await run("download", "pulley", "teeth=24T");
+        expect(readFileSync(first.files.step, "utf8")).toBe("ISO-10303-21;");
+        expect(first.onshapeCalls).toBe(5);
+        expect(sent.map(([path]) => path)).toEqual([
+            "agent/step-export/insertable/pulley",
+            "agent/step-export/tr",
+            "agent/step-export/tr",
+            "agent/step-export/tr/file"
+        ]);
+        expect(sent[0][1]).toEqual({
+            selection: { teeth: "t24", width: "9 mm", simple: "false" }
+        });
+        const again = await run("download", "pulley", "teeth=24T");
+        expect(again).toMatchObject({ files: first.files, onshapeCalls: 0 });
+        expect(sent).toHaveLength(4);
+        await expect(run("download", "screw")).rejects.toThrow("find and get");
+    });
+
+    it("exports an assembly from its link, through a failed look", async () => {
+        const id = "0123456789abcdef01234567";
+        const link = `https://team.onshape.com/documents/${id}/w/${id}/e/${id}?renderMode=0`;
+        failing = 1;
+        const { files } = await run("export", link);
+        expect(readFileSync(files.step, "utf8")).toBe("ISO-10303-21;");
+        expect(sent[0]).toEqual([
+            "agent/assembly-export",
+            {
+                documentId: id,
+                instanceType: "w",
+                instanceId: id,
+                elementId: id
+            }
+        ]);
+        failing = 100;
+        await expect(run("export", link)).rejects.toThrow("Oops");
+        await expect(
+            run("export", `https://cad.onshape.com/documents/${id}`)
+        ).rejects.toThrow("Give the link to an assembly's tab");
+    });
+
+    it("says how a person allows it", async () => {
+        isAllowed = false;
+        expect(await run("download", "pulley")).toMatchObject({
+            allowed: false,
+            url: expect.stringContaining(`${APP}/aster/connect?key=`) as string
+        });
+        setTimeout(() => (isAllowed = true), 10_000);
+        expect(await run("download", "pulley", "--wait")).toMatchObject({
+            onshapeCalls: 5
+        });
+        expect(sent.at(-1)![0]).toBe("agent/step-export/tr/file");
     });
 });

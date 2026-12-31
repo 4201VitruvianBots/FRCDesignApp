@@ -1,0 +1,112 @@
+{
+  "format": 1,
+  "name": "Climber",
+  "units": "in",
+  "kind": "mechanism",
+  "poses": {
+    "Stowed": {
+      "Left Arm/Tube": -25,
+      "Right Arm/Tube": -24
+    },
+    "One Arm Up": {
+      "Left Arm/Tube": -25
+    }
+  },
+  "linkages": {
+    "Right Arm Gas Spring": {
+      "joins": [
+        "Base/Right Gas Spring Rod.pin",
+        "Right Arm.spring"
+      ],
+      "solves": [
+        "Base/Right Gas Spring Body",
+        "Base/Right Gas Spring Rod"
+      ]
+    },
+    "Left Arm Gas Spring": {
+      "joins": [
+        "Base/Left Gas Spring Rod.pin",
+        "Left Arm.spring"
+      ],
+      "solves": [
+        "Base/Left Gas Spring Body",
+        "Base/Left Gas Spring Rod"
+      ]
+    }
+  },
+  "parts": {
+    "Base": {
+      "assembly": "Climber Base.assembly.json"
+    },
+    "Left Arm": {
+      "assembly": "Climber Left Arm.assembly.json",
+      "at": [
+        7.12,
+        -2.69,
+        2.75
+      ],
+      "moves": {
+        "type": "turn",
+        "axis": "y",
+        "range": [
+          0,
+          17
+        ]
+      },
+      "connectors": {
+        "spring": {
+          "at": [
+            -0.62,
+            2.31815,
+            5.317
+          ],
+          "zAxis": [
+            0,
+            1,
+            0
+          ],
+          "xAxis": [
+            1,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "Right Arm": {
+      "assembly": "Climber Right Arm.assembly.json",
+      "at": [
+        7.12,
+        2.69,
+        2.75
+      ],
+      "moves": {
+        "type": "turn",
+        "axis": "y",
+        "range": [
+          0,
+          17
+        ]
+      },
+      "connectors": {
+        "spring": {
+          "at": [
+            -0.62,
+            -2.31815,
+            5.317
+          ],
+          "zAxis": [
+            0,
+            1,
+            0
+          ],
+          "xAxis": [
+            1,
+            0,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

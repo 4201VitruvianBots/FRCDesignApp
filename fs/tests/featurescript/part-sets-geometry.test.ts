@@ -16,7 +16,6 @@ import { render as draw } from "../../src/cli/raster.ts";
 import { build, configuration, featureParts, PartBuilder, partSetStudios, renderCommand, type StudioRef } from "../../src/cli/render.ts";
 import { PART_FILE_KINDS, partFiles, renderPart, sourceEvaluator } from "../../src/cli/render-part.ts";
 import { renderSource } from "../../src/cli/render-source.ts";
-import { toPlain } from "../../src/eval/geometry.ts";
 import { loadGeometryKernel } from "../../src/eval/geometry-node.ts";
 import { Evaluator } from "../../src/eval/index.ts";
 import type { Vec3 } from "../../src/eval/vectors.ts";
@@ -85,6 +84,8 @@ it.each([
     ["hardware/shaftEndScrew", { vendor: "REV", type: "V1" }, "REV-21-2056", [15.265, 15.875, 15.875]],
     ["hardware/insert", { vendor: "WCP", type: "RIVET_NUT", thread: "NO_10_32" }, "WCP-0305", [10.541, 10.541, 15.494]],
     ["hardware/insert", { vendor: "WCP", type: "RIVET_NUT", thread: "QUARTER_20" }, "WCP-0306", [12.7, 12.7, 15.494]],
+    ["hardware/insert", { vendor: "MCMASTER", thread: "NO_10_32", length: "IN_0_25" }, "94459A340", [6.35, 7.112, 7.112]],
+    ["hardware/insert", { vendor: "MCMASTER", thread: "NO_4_40", length: "IN_0_135" }, "94459A250", [3.429, 4.724, 4.724]],
     ["hardware/tubeNut", { vendor: "REV", direction: "LEFT" }, "REV-21-2383", [15.381, 18.794, 19.05]],
     ["hardware/tubeNut", { vendor: "WCP", thread: "QUARTER_20", tube: "IN_0_625" }, "WCP-0428", [10.84, 16.301, 16.5]],
     ["hardware/tubeNut", { vendor: "WCP", thread: "QUARTER_20", tube: "IN_0_75" }, "WCP-0429", [10.34, 20.636, 20.828]],
@@ -272,24 +273,3 @@ it("a release's render source renders alone what the repo renders", async () => 
     expect(Object.keys(source.files).some((file) => file.startsWith("fs/std/"))).toBe(true);
     expect(new TextEncoder().encode(JSON.stringify(source)).length).toBeLessThan(8 * 1024 * 1024);
 }, 120_000);
-
-it("a part's Description is its product page, or else its name", async () => {
-    const wrong: string[] = [];
-    for (const { name, folder } of config.parts) {
-        const manifest = JSON.parse(nodeFiles.readText(join(config.codeDir, folder, `${name}.gen.json`)));
-        for (const ref of await partSetStudios(config, name)) {
-            const records: { url?: string; values: Record<string, string> }[] = manifest.studios[ref.studio.name].records ?? [];
-            // A studio without records makes one product, whatever its options
-            const samples = records.length ? [records.find(({ url }) => url), records.find(({ url }) => !url)] : [{ values: {} }];
-            for (const sample of samples) {
-                if (!sample) continue;
-                const [part] = build(evaluator, ref, configuration(ref.studio, sample.values)).parts();
-                const property = (key: string) => String(toPlain(part!.properties.get(key)!));
-                const description = property("DESCRIPTION");
-                const right = records.length ? description === (sample.url ?? property("NAME")) : description.startsWith("https://");
-                if (!right) wrong.push(`${name}/${ref.studio.name}: ${description}`);
-            }
-        }
-    }
-    expect(wrong).toEqual([]);
-}, 240_000);

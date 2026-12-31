@@ -95,8 +95,11 @@ electronics' list to place with its model. To add one:
 
 ### Built-in devices
 
-The devices in Robot electronics' list are entries in `ELECTRONICS_DEVICES`, in `electronicsDevices.fs`. Their
-numbers are placeholders but for the Krakens' holes. Prefer defining a device in a Part Studio. To add one to the list
+The devices in Robot electronics' list are entries in `ELECTRONICS_DEVICES`, in `electronicsDevices.fs`. The REV
+PDH's, SystemCore's and Pigeon 2's holes and ports are measured from FRCDesign's models of them (`electronics/`), listed
+in `DEVICE_MODELS`, which also give their models. The Krakens' holes are Robot motor's, and their leads are estimated
+from a photo. The rest are placeholders. Prefer defining
+a device in a Part Studio. To add one to the list
 instead, add a value to `ElectronicsDevice` and its entry:
 
 - `holes`: each mounting hole's center on the mounting face (`boltCircle` and `rectangle` build the usual patterns),
@@ -156,7 +159,9 @@ document. Then, in one Part Studio there:
 
 ## Issues found
 
-- Every device's numbers but the Krakens' holes (Robot motor's, from WCP) are placeholders, not measured.
+- The CANcoder's, PDP 2.0's and Limelight 4's ports are placeholders: FRCDesign has no model of where their wires
+  leave. The Krakens' are estimated from a photo of the ring terminals on a motor's back, the same on the X60 and X44.
+- The SystemCore's 2x2 power connector also carries a CAN pair, which Robot electronics doesn't offer.
 - Insulated diameters, insulation density, bend ratios (5 diameters, 4 for Ethernet), and Ethernet's size and mass
   are typical values, not from a datasheet. The AWG copper diameters and copper's density are exact.
 - Connectors add no mass.

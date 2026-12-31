@@ -21,6 +21,15 @@ are built by `blockMotors/blockMotor.fs`.
 
 Unreleased.
 
+## Wheel angle
+
+Every module takes a **Wheel angle**, from its X to the way its wheel rolls, from -180° to 180°. At the default, 45°, the wheel
+rolls square to the line from the module's frame corner through its middle. So with a module at each corner of a robot, the
+wheels point round its center, and it could turn in place. A mirrored module's angle is measured the same way, so 45° suits
+it too. `turnWheel.fs` turns what each builds at 45°.
+
+The reference's MAXSwerve and Thrifty Swerve Narrow point their wheels at the robot's center instead.
+
 ## Strings
 
 Its labels, descriptions and messages are in [blockSwerves.strings.txt](blockSwerves.strings.txt), which `fs gen` writes.
@@ -87,7 +96,8 @@ Some cylinders are slightly smaller than what they meet: the motors' pads, and t
 
 ### MK4i
 
-Both motors hang beside the wheel, one along each leg of the frame. Each has a powerpole board option, for a Kraken
+Both motors hang beside the wheel, one along each leg of the frame: the one along X drives, and the one along Y steers, by
+the gears in SDS's CAD. Each has a powerpole board option, for a Kraken
 X60. The origin is on top of the plate, 3/16 in. above the frame. In the other SDS modules it's on the frame.
 
 ### MK4n
@@ -139,16 +149,17 @@ coincide.
 The motors are either side of the wheel, one along each leg of the frame. The origin is on the ground under the frame
 corner, 3.75 in. below the frame's top face.
 
-- Drive motor: Kraken X60, NEO Vortex, NEO V1.1 or None.
-- Steer motor: Kraken X60, Kraken X44, NEO Vortex, NEO V1.1 or None.
+- Drive motor: Kraken X60, NEO Vortex, NEO V1.1, NEO V2.0, a Falcon 500 or None.
+- Steer motor: Kraken X60, Kraken X44, NEO Vortex, NEO V1.1, NEO V2.0, a Falcon 500, Thrifty Pulsar or None.
 
 ### MK5n
 
 Both motors are along one leg of the frame. Module type B is type A's mirror image. The origin is on the L plate's
 corner hole, level with the bottom of the pad inside the frame.
 
-- Drive motor: Kraken X60, NEO Vortex, NEO V1.1 or None. A Kraken X60 can have a powerpole board.
-- Steer motor: Kraken X44 or None. Its powerpole board is on by default.
+- Drive motor: Kraken X60, NEO Vortex, NEO V1.1, NEO V2.0, a Falcon 500 or None. A Kraken X60's powerpole board is on by
+  default.
+- Steer motor: Kraken X44, Thrifty Pulsar or None. The X44's powerpole board is on by default.
 
 ### Differences from the reference
 

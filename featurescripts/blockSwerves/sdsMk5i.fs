@@ -15,7 +15,11 @@ const STEER_MOTORS = {
         SdsMk5iSteerMotor.KRAKEN_X60 : BlockMotorType.KRAKEN_X60,
         SdsMk5iSteerMotor.KRAKEN_X44 : BlockMotorType.KRAKEN_X44,
         SdsMk5iSteerMotor.NEO_VORTEX : BlockMotorType.NEO_VORTEX,
-        SdsMk5iSteerMotor.NEO : BlockMotorType.NEO
+        SdsMk5iSteerMotor.NEO : BlockMotorType.NEO,
+        SdsMk5iSteerMotor.NEO_2_0 : BlockMotorType.NEO_2_0,
+        SdsMk5iSteerMotor.FALCON_500_V3 : BlockMotorType.FALCON_500_V3,
+        SdsMk5iSteerMotor.FALCON_500_V1_V2 : BlockMotorType.FALCON_500_V1_V2,
+        SdsMk5iSteerMotor.THRIFTY_PULSAR : BlockMotorType.THRIFTY_PULSAR
     };
 
 /** Builds an MK5i. `definition` holds its feature's parameters (blockSwerves.fs). */
@@ -75,8 +79,8 @@ export function buildSdsMk5i(context is Context, id is Id, definition is map)
                 "forkDrop" : 0 * inch,
                 "cornerHole" : false,
                 "motors" : [
-                    { "center" : DRIVE_CENTER, "clearanceRadius" : MOTOR_CLEARANCE_RADIUS, "direction" : MOTOR_DIRECTION, "motorType" : MK5_DRIVE_MOTORS[definition.driveMotor], "powerpoleBoard" : false },
-                    { "center" : STEER_CENTER, "clearanceRadius" : MOTOR_CLEARANCE_RADIUS, "direction" : MOTOR_DIRECTION, "motorType" : STEER_MOTORS[definition.steerMotor], "powerpoleBoard" : false }
+                    { "center" : DRIVE_CENTER, "clearanceRadius" : MOTOR_CLEARANCE_RADIUS, "direction" : MOTOR_DIRECTION, "motorType" : MK5_DRIVE_MOTORS[definition.driveMotor], "powerpoleBoard" : false, "name" : "drive" },
+                    { "center" : STEER_CENTER, "clearanceRadius" : MOTOR_CLEARANCE_RADIUS, "direction" : MOTOR_DIRECTION, "motorType" : STEER_MOTORS[definition.steerMotor], "powerpoleBoard" : false, "name" : "steer" }
                 ]
-            }, definition.lPlate, definition.lPlateSpacing);
+            }, definition);
 }

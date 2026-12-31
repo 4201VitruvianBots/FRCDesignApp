@@ -1,0 +1,332 @@
+{
+  "format": 1,
+  "name": "Drivetrain",
+  "units": "in",
+  "kind": "drivetrain",
+  "parts": {
+    "Bumpers": {
+      "assembly": "Drivetrain Bumpers.assembly.json"
+    },
+    "Singulator": {
+      "assembly": "Drivetrain Singulator.assembly.json"
+    },
+    "Back Belly Pan": {
+      "step": "step/1678-22-P-0717.step",
+      "material": "polycarbonate"
+    },
+    "Back Rail": {
+      "step": "step/1678-22-P-0711.step",
+      "color": "#adb3ba",
+      "at": [
+        0,
+        25,
+        0
+      ]
+    },
+    "Cross Tube": {
+      "step": "step/1678-22-P-0719.step",
+      "color": "#adb3ba"
+    },
+    "Front Belly Pan": {
+      "step": "step/1678-22-P-0701-.09-6061-x1.step",
+      "color": "#adb3ba"
+    },
+    "Front Rail": {
+      "step": "step/1678-22-P-0711.step",
+      "color": "#adb3ba"
+    },
+    "Left Rail": {
+      "step": "step/1678-22-P-0711.step",
+      "color": "#adb3ba",
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        0,
+        -1,
+        0
+      ]
+    },
+    "Lower Gusset": {
+      "step": "step/1678-22-P-0704-.125-6061-x1.step",
+      "color": "#adb3ba"
+    },
+    "Right Rail": {
+      "step": "step/1678-22-P-0711.step",
+      "color": "#adb3ba",
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        0,
+        1,
+        0
+      ]
+    },
+    "Upper Gusset": {
+      "step": "step/1678-22-P-0705-.125-6061-x1.step",
+      "color": "#adb3ba"
+    },
+    "Back Left Swerve": {
+      "part": "swerves/mk4i",
+      "choices": {
+        "driveMotor": "FALCON_500_V1_V2",
+        "steerMotor": "FALCON_500_V1_V2",
+        "wheelAngle": "45 deg"
+      },
+      "at": [
+        -13,
+        13,
+        3.937
+      ],
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Back Right Swerve": {
+      "part": "swerves/mk4i",
+      "choices": {
+        "driveMotor": "FALCON_500_V1_V2",
+        "steerMotor": "FALCON_500_V1_V2",
+        "wheelAngle": "45 deg"
+      },
+      "at": [
+        13,
+        13,
+        3.937
+      ],
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        0,
+        1,
+        0
+      ]
+    },
+    "Front Left Swerve": {
+      "part": "swerves/mk4i",
+      "choices": {
+        "driveMotor": "FALCON_500_V1_V2",
+        "steerMotor": "FALCON_500_V1_V2",
+        "wheelAngle": "45 deg"
+      },
+      "at": [
+        -13,
+        -13,
+        3.937
+      ],
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        0,
+        -1,
+        0
+      ]
+    },
+    "Front Right Swerve": {
+      "part": "swerves/mk4i",
+      "choices": {
+        "driveMotor": "FALCON_500_V1_V2",
+        "steerMotor": "FALCON_500_V1_V2",
+        "wheelAngle": "45 deg"
+      },
+      "at": [
+        13,
+        -13,
+        3.937
+      ]
+    },
+    "Battery": {
+      "part": "electronics/battery",
+      "choices": {},
+      "at": [
+        0,
+        -11.997401,
+        3.285
+      ],
+      "zAxis": [
+        0,
+        1,
+        0
+      ],
+      "xAxis": [
+        1,
+        0,
+        0
+      ]
+    },
+    "CANivore": {
+      "part": "electronics/canivore",
+      "choices": {},
+      "at": [
+        -3.016039,
+        10.35,
+        3.749921
+      ],
+      "zAxis": [
+        0,
+        0,
+        -1
+      ],
+      "xAxis": [
+        0,
+        1,
+        0
+      ]
+    },
+    "Electronics Plate": {
+      "step": "step/1678-22-P-0702-.09-6061-x1.step",
+      "color": "#adb3ba"
+    },
+    "Pigeon": {
+      "part": "sensors/pigeon",
+      "choices": {},
+      "at": [
+        -0.004252,
+        -2.8,
+        3.24
+      ],
+      "zAxis": [
+        0,
+        0,
+        1
+      ],
+      "xAxis": [
+        0,
+        -1,
+        0
+      ]
+    },
+    "Power Distribution Hub": {
+      "part": "electronics/powerDistributionHub",
+      "choices": {},
+      "at": [
+        1.74085,
+        7.187598,
+        3.75064
+      ],
+      "zAxis": [
+        0,
+        0,
+        -1
+      ],
+      "xAxis": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "Power Terminal Block": {
+      "part": "electronics/terminalBlock",
+      "choices": {},
+      "at": [
+        -8.583662,
+        3.213583,
+        3.749961
+      ],
+      "zAxis": [
+        0,
+        0,
+        -1
+      ],
+      "xAxis": [
+        0,
+        1,
+        0
+      ]
+    },
+    "RoboRIO": {
+      "part": "blockElectronics/blockElectronic",
+      "choices": {
+        "device": "ROBORIO"
+      },
+      "at": [
+        -4.58111,
+        5.3895,
+        2.389
+      ],
+      "zAxis": [
+        0,
+        0,
+        -1
+      ],
+      "xAxis": [
+        0,
+        -1,
+        0
+      ]
+    },
+    "Signal Light": {
+      "part": "electronics/signalLight",
+      "choices": {},
+      "at": [
+        -8.395,
+        5.585,
+        5.84
+      ]
+    },
+    "Signal Light Mount": {
+      "step": "step/RSL Mount.step",
+      "color": "#666b75"
+    },
+    "Left Side Guard": {
+      "step": "step/1678-22-P-0723.step",
+      "color": "#7f7f7f"
+    },
+    "Right Side Guard": {
+      "step": "step/1678-22-P-0722.step",
+      "color": "#7f7f7f"
+    }
+  },
+  "folders": {
+    "Frame": [
+      "Back Belly Pan",
+      "Back Rail",
+      "Cross Tube",
+      "Front Belly Pan",
+      "Front Rail",
+      "Left Rail",
+      "Lower Gusset",
+      "Right Rail",
+      "Upper Gusset"
+    ],
+    "Swerves": [
+      "Back Left Swerve",
+      "Back Right Swerve",
+      "Front Left Swerve",
+      "Front Right Swerve"
+    ],
+    "Electronics": [
+      "Battery",
+      "CANivore",
+      "Electronics Plate",
+      "Pigeon",
+      "Power Distribution Hub",
+      "Power Terminal Block",
+      "RoboRIO",
+      "Signal Light",
+      "Signal Light Mount"
+    ],
+    "Side Guards": [
+      "Left Side Guard",
+      "Right Side Guard"
+    ]
+  }
+}

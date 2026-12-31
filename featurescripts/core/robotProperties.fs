@@ -11,6 +11,8 @@ import(path : "color/colorTables.gen.fs", version : "");
 export const SOLD_LENGTH_TOLERANCE = 0.001 * inch;
 
 export const ALUMINUM = material("Aluminum - 6061", 0.098 * pound / inch ^ 3);
+export const ALUMINUM_5052 = material("Aluminum - 5052", 0.097 * pound / inch ^ 3);
+export const ALUMINUM_6063 = material("Aluminum - 6063", 0.097 * pound / inch ^ 3);
 export const ALUMINUM_7075 = material("Aluminum - 7075", 0.102 * pound / inch ^ 3);
 export const STEEL = material("Steel", 0.284 * pound / inch ^ 3);
 export const STAINLESS_STEEL = material("Stainless Steel", 0.289 * pound / inch ^ 3);
@@ -19,6 +21,8 @@ export const PLASTIC = material("Onyx", 1.18 * gram / centimeter ^ 3);
 export const BRONZE = material("Bronze - SAE 841", 6.4 * gram / centimeter ^ 3);
 /** Free-machining brass, C36000: threaded inserts and gears. */
 export const BRASS = material("Brass", 0.307 * pound / inch ^ 3);
+/** Nickel plated neodymium. */
+export const NEODYMIUM = material("Neodymium magnet", 7.5 * gram / centimeter ^ 3);
 export const NYLON = material("Nylon 6/6", 1.14 * gram / centimeter ^ 3);
 /** Laser sintered (SLS) parts' nylon. */
 export const NYLON_12 = material("Nylon 12", 1.01 * gram / centimeter ^ 3);
