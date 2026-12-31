@@ -145,8 +145,8 @@ function lug(id: string, stud: string, partNumber: string, slug: string, builder
     return {
         id,
         studio: partNumber.toLowerCase(),
-        tab: `4 AWG 90° Lug, ${stud} Stud`,
-        name: `4 AWG 90° Lug, ${stud} Stud`,
+        tab: `4 AWG 90 Degree Lug, ${stud} Stud`,
+        name: `4 AWG 90 Degree Lug, ${stud} Stud`,
         vendor: "FERRULES_DIRECT",
         partNumber,
         url: `https://www.ferrulesdirect.com/products/${slug}`,

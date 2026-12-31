@@ -226,22 +226,6 @@
                 "Drivetrain/Electronics/Belly Pan.pair#10"
             ]
         },
-        "Hub Negative Lead": {
-            "wire": "battery",
-            "gauge": 4,
-            "conductor": "negative",
-            "joint": "sb120",
-            "beside": true,
-            "from": "Drivetrain/Electronics/Power Distribution Hub.batteryNegative",
-            "to": "Drivetrain/Electronics/Breaker Battery Lead.joint",
-            "through": [
-                "Drivetrain/Electronics/Belly Pan.pair#10",
-                "Elevator/Stages/Base Stage/Bottom Rail.leads#1",
-                "Elevator/Stages/Base Stage/Bottom Rail.leads.back#1",
-                "Drivetrain/Electronics/Belly Pan.pair#11",
-                "Drivetrain/Electronics/Connector Shelf.negative"
-            ]
-        },
         "Drivetrain CAN 1": {
             "wire": "can",
             "from": "Drivetrain/Electronics/SystemCore.can0",
@@ -388,19 +372,7 @@
                 "Arm/Arm Gearbox/Arm Motor"
             ],
             "why": "It goes on before the gearbox",
-            "state": "d4df8460"
-        },
-        {
-            "check": "outside-frame",
-            "parts": ["Intake/Left Pivot Plate"],
-            "why": "It's bolted flat to the frame's side, behind the bumpers, so nothing bends it",
-            "state": "9690d56a"
-        },
-        {
-            "check": "outside-frame",
-            "parts": ["Intake/Right Pivot Plate"],
-            "why": "It's bolted flat to the frame's side, behind the bumpers, so nothing bends it",
-            "state": "bbc9469e"
+            "state": "4717e0cb"
         },
         {
             "check": "tool-access",
@@ -410,7 +382,7 @@
                 "Elevator Left Motor Power"
             ],
             "why": "It's tightened when the elevator goes in, before the wiring; cut the zip tie to reach it again",
-            "state": "aafe36da"
+            "state": "be7b0c74"
         }
     ]
 }

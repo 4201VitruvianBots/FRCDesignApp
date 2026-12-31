@@ -61,8 +61,8 @@ messages of its own.
 | Limelight 3G | Limelight 3G Camera | Limelight | None listed | 170 g, assumed | Limelight's STEP file and drawing |
 | Powerpole Pair | Powerpole 45A Pair | WCP | WCP-2529 | 6 g, assumed | FRCDesignLib's Kraken X60 powerpole board (WCP-1380) |
 | Molex SL 2-Pin | Molex SL 2-Pin Locking Housing | AndyMark | am-5222 | 1 g, assumed | The same board |
-| 4 AWG 90° Lug, #10 Stud | 4 AWG 90° Lug, #10 Stud | Ferrules Direct | LBF410 | 12 g | [Ferrules Direct's product page](https://www.ferrulesdirect.com/products/lbf410) |
-| 4 AWG 90° Lug, 1/4 in. Stud | 4 AWG 90° Lug, 1/4 in. Stud | Ferrules Direct | LBF414 | 12 g | [Ferrules Direct's product page](https://www.ferrulesdirect.com/products/lbf414-90-degree-long-barrel-compression-lug-4awg-1-4-stud) |
+| 4 AWG 90 Degree Lug, #10 Stud | 4 AWG 90 Degree Lug, #10 Stud | Ferrules Direct | LBF410 | 12 g | [Ferrules Direct's product page](https://www.ferrulesdirect.com/products/lbf410) |
+| 4 AWG 90 Degree Lug, 1/4 in. Stud | 4 AWG 90 Degree Lug, 1/4 in. Stud | Ferrules Direct | LBF414 | 12 g | [Ferrules Direct's product page](https://www.ferrulesdirect.com/products/lbf414-90-degree-long-barrel-compression-lug-4awg-1-4-stud) |
 | CANrange | CANrange Distance Sensor | WCP | WCP-1699 | 17 g, without its enclosure | [CTRE's guide](https://ctre.download/files/user-manual/CANrange%20User's%20Guide.pdf) |
 | LaserCAN | LaserCAN Distance Sensor | Grapple Robotics | lasercan | 1.9 g, estimated | [Grapple's drawing](https://github.com/GrappleRobotics/LaserCAN/blob/master/LaserCAN-Major-Dimensions.pdf) |
 | CAN Lidar Sensor | CAN Lidar Distance Sensor | AndyMark | am-5684 | 9.7 g, estimated | [AndyMark's specifications](https://docs.andymark.com/frc-electronics/can-sensors/can-lidar-am-5684/specifications) |

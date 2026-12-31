@@ -475,14 +475,14 @@
       ]
     },
     "lbf410": {
-      "name": "4 AWG 90\u00b0 Lug, #10 Stud",
+      "name": "4 AWG 90 Degree Lug, #10 Stud",
       "feature": "libraryElectronicDevice",
       "mateConnector": "mateConnector",
       "location": null,
       "records": [
         {
           "values": {},
-          "name": "4 AWG 90\u00b0 Lug, #10 Stud",
+          "name": "4 AWG 90 Degree Lug, #10 Stud",
           "vendor": "Ferrules Direct",
           "partNumber": "LBF410",
           "material": "Tin-plated copper",
@@ -492,14 +492,14 @@
       ]
     },
     "lbf414": {
-      "name": "4 AWG 90\u00b0 Lug, 1/4 in. Stud",
+      "name": "4 AWG 90 Degree Lug, 1/4 in. Stud",
       "feature": "libraryElectronicDevice",
       "mateConnector": "mateConnector",
       "location": null,
       "records": [
         {
           "values": {},
-          "name": "4 AWG 90\u00b0 Lug, 1/4 in. Stud",
+          "name": "4 AWG 90 Degree Lug, 1/4 in. Stud",
           "vendor": "Ferrules Direct",
           "partNumber": "LBF414",
           "material": "Tin-plated copper",
